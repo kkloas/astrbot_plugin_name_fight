@@ -13,7 +13,8 @@ import { moveMotion } from './moveMotion.js';
 import { profileFor, themeColors } from './moveProfiles.js';
 import { drawMoveTheme } from './moveEffects.js';
 import { judgeMotion, judgeScore, drawJudgeInk } from './judgeBrush.js';
-import { heartBeat, guardPose, plantKnee, drawHeartGuard } from './heartGuard.js';
+import { heartBeat, guardPose, plantKnee, drawHeartGuard, drawHeartBloom } from './heartGuard.js';
+import { waitForInkSprites } from './inkSprites.js';
 import { constrainRig } from './rig.js';
 import { swordSequenceFor } from './swordSequences.js';
 import { drawSwordSequenceEffects } from './swordEffects.js';
@@ -28,7 +29,7 @@ import { heavyTime, heavyReplayTime, heavyHold, heavyShake } from './heavyMotion
 import { isMasterArt, masterMoveFor, drawMasterSash, drawMasterEffects, drawWebSceneBackdrop, drawWebBattleStains, drawWebSceneForeground, waitForMasterAssets } from './wuxiaMasterArts.js';
 import { waitForXianglongAssets } from './xianglongArts.js';
 export async function waitForBattleAssets() {
-    await Promise.all([waitForMasterAssets(), waitForXianglongAssets(), waitForSerpentAssets()]);
+    await Promise.all([waitForMasterAssets(), waitForXianglongAssets(), waitForSerpentAssets(), waitForInkSprites()]);
 }
 // Head, neck, waist, rear elbow/hand, sword elbow/hand, rear knee/foot, front knee/foot.
 const poses = {
@@ -208,7 +209,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     const local = turn ? time - turn.time : -1;
     const events = turn ? battle.events.filter(e => e.action === turn.action) : [];
     const attack = events.find(e => e.type === 'attack');
-    const brush = stance && mode !== 'legacy' && judgeScore(attack);
+    const brush = (webEnhanced || stance) && mode !== 'legacy' && judgeScore(attack);
     const variant = brush ? 'current' : motionVariantFor(battle, attack, mode);
     const technique = (variant === 'legacy' ? legacyTechniqueFor : techniqueFor)(attack, actor);
     const motion = motionPoses(technique, weapon, actor.martialArt.type);
@@ -367,7 +368,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     }
     const death = hp <= 0 ? battle.events.filter(e => e.target === side && e.hpAfter === 0 && e.time <= time).pop() : undefined;
     // A fatal block and its damage are two events in the same action.
-    const saved = refinePose && death && battle.events.some(e => e.action === death.action && e.target === side &&
+    const saved = (refinePose || webEnhanced) && death && battle.events.some(e => e.action === death.action && e.target === side &&
         e.type === 'heal' && e.cause === 'fatal_block' && e.time >= death.time && e.hpAfter > 0);
     if (hp <= 0 && !saved) {
         opacity = 1;
@@ -442,9 +443,9 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
             lift *= 1 - recovery;
         }
     }
-    // The Toy stance opts into the recovery. A real knockout always wins
+    // A real knockout always wins
     // over a previous save, including a second damage event in this turn.
-    const rescue = stance && !reducedMotion && !victory && hp > 0 && events.find(e =>
+    const rescue = (webEnhanced || stance) && !reducedMotion && !victory && hp > 0 && events.find(e =>
         e.type === 'heal' && e.cause === 'fatal_block' && e.target === side && time >= e.time && time-e.time < 830);
     const guard = rescue && guardPose(motion.idle, weapon, heartBeat(rescue, attack, turn, time));
     if (guard?.weight) {
@@ -496,7 +497,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     const turn = state.turn;
     const attack = turn && battle.events.find(e => e.action === turn.action && e.type === 'attack');
     const striker = attack?.actor === 'a' ? battle.attacker : battle.defender;
-    const brush = options.stance && mode !== 'legacy' && judgeScore(attack);
+    const brush = (webEnhanced || options.stance) && mode !== 'legacy' && judgeScore(attack);
     const variant = brush ? 'current' : motionVariantFor(battle, attack, mode);
     const technique = (variant === 'legacy' ? legacyTechniqueFor : techniqueFor)(attack, striker);
     const outcome = attack && battle.events.find(e => e.action === attack.action && (e.cause === 'strike' || e.type === 'dodge'));
@@ -531,6 +532,14 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     ctx.lineCap = 'round';
     stroke(ctx, [[width * .065, 329], [width * .4, 329], [width * .72, 330], [width * .94, 329]], 1, 'rgba(44,49,40,.25)');
     stroke(ctx, [[width * .159, 333], [width * .396, 333]], .6, 'rgba(44,49,40,.15)');
+    // The lotus roots at the feet behind the silhouette. The pulse follows
+    // the chest above it. Neither layer is driven by a guessed HP threshold.
+    const saved = effects && (webEnhanced || options.stance) && turn && !state.ended &&
+        battle.events.find(e => e.action === turn.action && e.type === 'heal' &&
+            e.cause === 'fatal_block' && e.time <= time && time - e.time < 830 &&
+            state.hp[e.target] > 0);
+    const beat = saved && heartBeat(saved, attack, turn, time);
+    if (beat) drawHeartBloom(ctx, frames[saved.target], beat, reducedMotion);
     // Deposit the ink on the paper before painting either silhouette.
     if (effects && brush && turn && frames[attack.actor].armed) {
         const dir = attack.actor === 'a' ? 1 : -1;
@@ -747,6 +756,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         if (attack.martialArtId !== 'zither_duanzhi' && !isNewMove(attack) && !expandedMoveFor(attack) && !masterMoveFor(attack) && (!profile || sample === 'kick' || sample === 'spear'))
             drawImpact(ctx, targetX, y, dir, impactAge, force, attack.action || 0);
     }
+    if (beat) drawHeartGuard(ctx, frames[saved.target], saved.target === 'a' ? 1 : -1, beat, reducedMotion);
     for (const event of battle.events) {
         const age = time - event.time;
         if (age < 0 || age > (event.sourceSkill?.id === 'biyun_xinfa' ? 2600 : 1400))
@@ -760,20 +770,21 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             continue;
         if (options.stance && event.type === 'heal' && event.cause === 'fatal_block' && eventTurn) {
             // Toy already labels this event above the canvas.
-            if (effects && state.hp[side] > 0 && eventTurn === turn && !state.ended)
-                drawHeartGuard(ctx,frames[side],side === 'a' ? 1 : -1,heartBeat(event,attack,eventTurn,time),reducedMotion);
             continue;
         }
         const x = frameAt(side, event.time, eventTurn).x;
         const otherSide = event.fromSide || (event.actor !== side ? event.actor : side === 'a' ? 'b' : 'a');
         const otherX = otherSide ? frameAt(otherSide, event.time, eventTurn).x : x;
         // Reflection originates at the defender, while the HP event targets the attacker.
-        if (effects) {
+        if (effects && event !== saved) {
             const reflected = ['thorns', 'part_counter'].includes(event.cause);
             const owner = reflected ? otherSide : side;
             const visualEvent = event.effect === 'action_spd_stack' ? {...event, stacks: Math.min(5, battle.events.filter(e => e.time <= event.time && (e.target || e.actor) === owner && e.type === 'passive_trigger' && e.effect === 'action_spd_stack').length)} : event;
             drawArtTrigger(ctx, visualEvent, frames[owner], owner === 'a' ? 1 : -1, frames[reflected ? side : otherSide] || frames[owner], age);
         }
+        // The mobile HUD already shows these statuses beside the arena.
+        if (options.stance && event.type === 'status_apply' && state.states[side].slice(-3).includes(event.status))
+            continue;
         if (age > 850)
             continue;
         if (!['damage', 'heal', 'dodge', 'status_apply', 'turn_skip', 'passive_trigger', 'guard'].includes(event.type))

@@ -163,12 +163,12 @@ function DuelView({match,time}:{match:Match;time:number}) {
         return <div key={side} data-side={side}>
           <div className="fighterLabel">
             {f.card?<Portrait card={f.card}/>:<span className="enemySeal">{Array.from(f.name)[0]}</span>}
-            <div><strong>{f.name}</strong><small>{f.martialArt.name}</small></div>
+            <div><strong title={f.name}>{f.name}</strong><small title={f.martialArt.name}>{f.martialArt.name}</small></div>
           </div>
           <div className="vitality" role="meter" aria-label={f.name+'气血'} aria-valuemin={0} aria-valuemax={f.stats.hp} aria-valuenow={hp[side]}>
             <i style={{transform:'scaleX('+trail+')'}}/><i style={{transform:'scaleX('+ratio+')'}}/>
           </div>
-          <b>{hp[side]} / {f.stats.hp}</b>
+          <b>{hp[side]}<span> / {f.stats.hp}</span></b>
         </div>;
       })}
       <span className="crossing" aria-hidden>战</span>

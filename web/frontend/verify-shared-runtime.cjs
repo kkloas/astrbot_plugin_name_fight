@@ -4,7 +4,7 @@ const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(__dirname, '../..');
 const base = process.env.NAME_FIGHT_WEB_URL || 'http://127.0.0.1:5173';
-const output = path.join(root, 'output/playwright/shared-runtime');
+const output = path.join(root, 'output/playwright/runtime-check');
 
 (async () => {
   fs.mkdirSync(output, { recursive: true });
@@ -13,10 +13,18 @@ const output = path.join(root, 'output/playwright/shared-runtime');
     const page = await browser.newPage({ viewport: { width: 1500, height: 960 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    // Exercise the local Vite renderer with the checked-in catalog. The real
+    // admin-only configuration endpoint is covered by the HTTP auth tests.
+    const config = name => JSON.parse(fs.readFileSync(path.join(root, 'configs', name+'.json'), 'utf8'));
+    const arts = config('martial_arts');
+    await page.route(new URL('/api/admin/practice/config', base).href, route => route.fulfill({
+      json: {martialArts: arts, neigong: config('neigong'), qinggong: config('qinggong')},
+    }));
     await page.goto(base + '/motion-preview.html?art=staff_bainiaochaofeng');
     await page.getByRole('button', { name: '暂停', exact: true }).click();
-    const arts = JSON.parse(fs.readFileSync(path.join(root, 'configs/martial_arts.json'), 'utf8'));
-    assert.equal(await page.getByLabel('招式', { exact: true }).locator('option').count(), 126);
+    const listed = await page.getByLabel('招式', { exact: true }).locator('option').allTextContents();
+    const expected = arts.flatMap(art => art.moves.map(move => art.name+' / '+move.name));
+    assert.deepEqual(listed.sort(), expected.sort());
     const metrics = await page.evaluate(async ({ arts, runtime }) => {
       const web = await import('/src/battle/InkStage.tsx');
       const source = await (await fetch('/src/battle/InkStage.tsx')).text();
@@ -32,6 +40,16 @@ const output = path.join(root, 'output/playwright/shared-runtime');
       const canvas = document.createElement('canvas');
       canvas.width = 1000; canvas.height = 430;
       const ctx = canvas.getContext('2d');
+      await bot.waitForBattleAssets();
+      // Observe the canvas, not just network requests. A decoded sprite which
+      // never reaches drawImage must not pass the V3 acceptance check.
+      const painted = new Set();
+      const drawImage = ctx.drawImage.bind(ctx);
+      ctx.drawImage = (image, ...args) => {
+        const key = image.src?.match(/ink-(judge-flourish|heart-lotus)/)?.[1];
+        if (key && ctx.globalAlpha > 0) painted.add(key);
+        drawImage(image, ...args);
+      };
       const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
       for (const art of arts) for (const move of art.moves) {
         if (!techniques[art.id]?.[move.name]) throw Error('Unmapped: ' + art.id + '/' + move.name);
@@ -47,6 +65,27 @@ const output = path.join(root, 'output/playwright/shared-runtime');
               { type: 'damage', time: 1250, action: 1, actor: side, target, cause: 'strike', amount: 320, hpBefore: 1000, hpAfter: 680, maxHp: 1000 },
             { type: 'turn_end', time: 2100, action: 1 }, { type: 'battle_end', time: 2500 },
           ] };
+          if (art.id === 'short_panguanbi') {
+            const options = { webEnhanced:true, sceneTheme:'classic', battleStains:false };
+            const check = (match, time, expected) => {
+              painted.clear();
+              web.draw(ctx, match, time, 1000, false, true, 'mixed', options);
+              if ([...painted].sort().join() !== expected) {
+                throw Error([move.name, side, time, expected, ...painted].join(' / '));
+              }
+            };
+            check(battle, 1220, '');
+            check(battle, 1440, miss ? '' : 'judge-flourish');
+            if (!miss) {
+              const saved = structuredClone(battle);
+              Object.assign(saved.events[3], {amount:1000,hpAfter:0});
+              saved.events.splice(4,0,{type:'heal',time:1290,actor:target,target,action:1,
+                cause:'fatal_block',hpBefore:0,hpAfter:1,amount:1,sourceSkill:{id:'shenzhao_jing'}});
+              check(saved, 1820, 'heart-lotus');
+              check(saved, 1260, 'judge-flourish');
+              check(saved, 1820, 'heart-lotus');
+            }
+          }
           for (const time of [300, 780, 990, 1120, 1250, 1410, 1800]) {
             const frame = web.poseAt(battle, side, time, 1000, stateAt(battle, time).turn, 'current');
             const p = frame.pose.points, s = frame.pose.shoulders;

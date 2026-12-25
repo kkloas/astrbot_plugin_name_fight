@@ -62,7 +62,9 @@ export function previewSkillEvents(skill: Skill | undefined, category: 'neigong'
         events.push({ ...base, time: time + 1200, type: 'damage', cause: 'deferred_damage', amount: 60, hpAfter: 840, maxHp: 1000 });
     } else if (type === 'thorns' || type === 'part_counter') {
       events.push({ ...base, actor: side, target, fromSide: side, type: 'damage', cause: type, amount: 40, hpAfter: 960, maxHp: 1000 });
-    } else if (type === 'regeneration' || type === 'vampirism' || type === 'burst_heal' || type === 'fatal_block') {
+    } else if (type === 'fatal_block') {
+      events.push({ ...base, type: 'heal', cause: type, amount: 1, hpBefore: 0, hpAfter: 1, maxHp: 1000 });
+    } else if (type === 'regeneration' || type === 'vampirism' || type === 'burst_heal') {
       events.push({ ...base, type: 'heal', cause: type, amount: 50, hpAfter: 900, maxHp: 1000 });
     } else {
       events.push({ ...base, type: 'guard', multiplier: .8 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { stateAt, type ReplayBattle } from './replay';
 import { motionVariantFor, type MotionMode } from './motionVariants';
-import { draw, poseAt, type StageOptions } from '../../../../web_animation/battle/InkStage.js';
+import { draw, poseAt, waitForBattleAssets, type StageOptions } from '../../../../web_animation/battle/InkStage.js';
 import { weaponFor } from '../../../../web_animation/battle/martialVisuals.js';
 import type { SceneTheme } from '../../../../web_animation/battle/wuxiaMasterArts';
 export { draw, poseAt };
@@ -56,7 +56,9 @@ export function InkStage({
   useEffect(()=>{
     const observer=new ResizeObserver(paint);
     if(canvas.current) observer.observe(canvas.current);
-    return ()=>observer.disconnect();
+    let active=true;
+    void waitForBattleAssets().then(()=>{ if (active) paint(); });
+    return ()=>{active=false;observer.disconnect();};
   },[]);
   const turn=stateAt(battle,time).turn;
   const attack=turn && battle.events.find(e=>e.type==='attack' && e.action===turn.action);

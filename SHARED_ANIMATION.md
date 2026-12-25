@@ -1,9 +1,10 @@
-# Shared Web and AstrBot animation
+# Shared Toy, Web and AstrBot animation
 
 ## Release baseline
 
-Rules and the three loadout catalogs are based on main commit 2229cda.
-There are 18 martial arts (126 moves), 12 internal arts and 9 lightness arts.
+The current catalog has 21 martial arts (150 moves), 15 internal arts and
+12 lightness arts. Commit 2229cda is the compatibility baseline for the
+original 18 martial arts, 12 internal arts and 9 lightness arts.
 The existing Web roster, growth, inventory and PVE remain available.
 No loadout numbers or PVE stage numbers were retuned in this integration.
 The user accepted the changed fixed-seed PVE results; test_pve.py records that
@@ -11,8 +12,9 @@ snapshot instead of the superseded pre-sync difficulty targets.
 
 ## One renderer
 
-The source of truth is web_animation/battle/*.js. Both the Bot GIF capture page
-and the React InkStage wrapper import these exact modules. The former Web
+The source of truth is web_animation/battle/*.js. The Bot GIF capture page
+and the React InkStage wrapper for Toy and Web import these modules. Toy
+supplies its own figure, stance, camera and HUD. The former Web
 animation .ts modules are typed re-exports, not a second implementation.
 Do not put new choreography into the wrappers. Public .d.ts files describe
 the shared runtime for the Web TypeScript compiler.
@@ -21,7 +23,8 @@ New move scores, fixed-length limb poses and effect emission live in
 web_animation/battle/expandedArts.js. Weapon geometry lives in inkWeapons.js.
 The five added schools each have eight explicit move entries. Their actions
 always select their authored implementation, including in mixed mode.
-Existing schools retain their legacy/current variation.
+The enhanced renderer selects the judge's eight authored brush gestures
+unless legacy mode is requested. See [V3 assets and playback checks](web_animation/battle/INK_VFX_V3_ASSETS.md).
 
 Effects sample absolute replay time and the weapon pose. Do not use wall-clock
 time or Math.random in drawing. Multiple visual strokes must not create extra
@@ -48,7 +51,7 @@ Neither changes ordinary full-health Bot damage rules or consumes combat RNG.
 - node verify-shared-runtime.cjs (running Vite; defaults to port 5173)
 - python verify_bot_gif.py (real Chrome, Pillow and websockets required)
 
-Browser checks cover all 126 moves, both sides and hit/miss cases. Set
+Browser checks cover all 150 moves, both sides and hit/miss cases. Set
 PLAYWRIGHT_MODULE when Playwright is installed outside the frontend directory.
 Set NAME_FIGHT_WEB_URL to test a different local port.
 GIF output and screenshots go to output/, not player data directories.
@@ -63,9 +66,8 @@ the executable, and chromium/chromium-browser are supported fallbacks.
 
 Before deployment, back up the existing plugin data directory and database.
 Inspect git status and preserve local changes before updating.
-The deployed checkout is currently codex/1.3, so git pull alone will not switch
-it to main. After the release has been pushed, explicitly switch the deployment
-checkout to main, set its upstream to origin/main, and pull with --ff-only.
+Check the actual deployed branch and upstream before a separately approved
+deployment. Follow [the release procedure](UPDATE_POLICY.md).
 Restart the actual systemd service only after dependencies are installed.
 Do not guess its service name or replace the Python virtual environment.
 

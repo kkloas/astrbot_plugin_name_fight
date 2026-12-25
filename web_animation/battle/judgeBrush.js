@@ -1,5 +1,7 @@
 import { ease, unit } from './choreography.js';
 import { sampleMotion } from './sampleMotion.js';
+import { drawStripSlicedImage } from './xianglongArts.js';
+import { flourish } from './inkSprites.js';
 
 // Wrist scores in local rig space. Time, wrist x/y, brush angle, shoulder lead,
 // hip compression. Keep the point on the recorded body part at contact (950).
@@ -146,6 +148,37 @@ function stamp(ctx, x, y, age) {
     ctx.restore();
 }
 
+// Press, release and follow-through around the actual contact point. Each
+// mark has its own axis in the writer's local space, including the low sweep.
+function finishStroke(ctx, move, x, y, dir, age, reduced, alpha) {
+    if (!flourish?.complete || !flourish.naturalWidth) return;
+    const verdict = move === '一笔勾销';
+    const sweep = move === '画地为牢';
+    const dot = move === '阎罗点卯';
+    const angle = {
+        '生死立判': 1.43, '铁画银钩': 1.12, '铁案如山': .91, '笔走龙蛇': -.34,
+        '朱笔勾魂': -.53, '一笔勾销': -.13, '画地为牢': .18, '阎罗点卯': .05,
+    }[move];
+    const spread = reduced ? 1 : 1 - (1 - unit(age / 155)) ** 3;
+    const drift = reduced ? 0 : ease(age / 485);
+    const w = (verdict ? 288 : dot ? 88 : sweep ? 196 : 172) * (.55 + .45 * spread);
+    const h = w * (sweep ? .17 : .35) * (1 - drift * .52);
+    const options = {
+        dir, angle, travelOffset: w * (.22 + .21 * spread + .09 * drift),
+        alpha: alpha * (verdict ? 1 : .86), slices: 24, rigidFrom: .67,
+        amp: reduced ? 0 : h * .095, phase: age / 95, freq: 5,
+    };
+    drawStripSlicedImage(ctx, flourish, x, sweep ? 316 : y, w, h, options);
+    if (verdict && (reduced || age >= 85)) {
+        // The final turn of the wrist carries the lifted nib back across
+        // the wet line. This is a second pigment pass, never a second hit.
+        const lift = reduced ? 1 : ease((age-85)/116);
+        drawStripSlicedImage(ctx, flourish, x, y, 132*lift, 29*lift, {
+            ...options, angle:-1.08, travelOffset:86*lift, alpha:alpha*.84*lift,
+        });
+    }
+}
+
 export function drawJudgeInk(ctx, attack, score, local, contact, frameAt, dir, hit, reduced) {
     const age = local-contact;
     if (age < -340 || age > 560) return;
@@ -178,6 +211,7 @@ export function drawJudgeInk(ctx, attack, score, local, contact, frameAt, dir, h
     if (!hit || age < 0) return;
     const [x,y] = tipAt(contact);
     const fade = 1-ease((age-290)/270);
+    finishStroke(ctx,move,x,y,dir,age,reduced,fade);
     ctx.save();
     ctx.globalAlpha *= fade;
     ctx.fillStyle = score.color;

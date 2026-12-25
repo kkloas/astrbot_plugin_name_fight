@@ -29,6 +29,16 @@ def main():
         random.seed(index)
         result = CombatEngine(max_actions=1).battle_with_events(a, b)
         segments.append({"fighter_a": a, "fighter_b": b, "result": result})
+    a, b = fighter("judge"), fighter("guard")
+    a["martial_art"] = deepcopy(next(art for art in arts if art["id"] == "short_panguanbi"))
+    a["martial_art"]["moves"] = [next(m for m in a["martial_art"]["moves"] if m["name"] == "一笔勾销")]
+    a["stats"]["atk"] = 10000
+    b["stats"]["spd"] = 1
+    b["neigong"] = deepcopy(next(skill for skill in internals if skill["id"] == "shenzhao_jing"))
+    random.seed(0)
+    result = CombatEngine(max_actions=1).battle_with_events(a, b)
+    assert any(e.get("cause") == "fatal_block" for e in result["events"])
+    segments.append({"fighter_a": a, "fighter_b": b, "result": result})
     output = render_battle_sequence(segments, str(ROOT / "output" / "bot-smoke"))
     assert output
     with Image.open(output) as gif:

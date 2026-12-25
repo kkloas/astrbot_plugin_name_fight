@@ -8,6 +8,7 @@ import {stance} from './stance.ts';
 import {poseAt} from '../../../web_animation/battle/InkStage.js';
 import {stateAt} from '../../../web_animation/battle/replay.js';
 import {drawJudgeInk,judgeScore} from '../../../web_animation/battle/judgeBrush.js';
+import {drawHeartBloom,drawHeartGuard} from '../../../web_animation/battle/heartGuard.js';
 import {fight} from './combat.ts';
 
 const demo=duel(decode('208525831837'),decode('572872332227'));
@@ -80,6 +81,24 @@ test('the verdict seal is reserved for real contact',()=>{
   assert.deepEqual(labels,[]);
   draw(true);
   assert.deepEqual(labels,['判']);
+});
+
+test('missing sprites still paint a lotus and leave the canvas stack balanced',()=>{
+  let depth=0,petals=0;
+  const gradient=()=>({addColorStop(){}});
+  const ctx=new Proxy({
+    globalAlpha:1, save(){depth++},restore(){assert.ok(depth>0);depth--},
+    createRadialGradient:gradient,createLinearGradient:gradient,
+    bezierCurveTo(){petals++},drawImage(){assert.fail('no Image in headless Node')},
+  },{get:(o,k)=>o[k]??(()=>{})});
+  const frame={x:200,lift:0,pose:{lean:0,points:[,[5,-115],[0,-63]]}};
+  for (const reduced of [false,true]) {
+    drawHeartBloom(ctx,frame,.55,reduced);
+    assert.equal(depth,0);
+    drawHeartGuard(ctx,frame,-1,.55,reduced);
+    assert.equal(depth,0);
+  }
+  assert.ok(petals>0);
 });
 
 test('heart guard grounds the knee through the save, then yields to the next action',()=>{

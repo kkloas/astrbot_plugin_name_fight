@@ -2,6 +2,8 @@
 
 适用于 Toy、Web 和 Bot 20 fps GIF 的新武学、旧招重做、内功与轻功。共用战报和动作时间轴，按各端画布验证。以[降龙十八掌](./xianglongArts.js)的游龙、掌劲、裂地分工为例，画面辨识度来自专属美术、身体发力和实际命中三者的配合。
 
+[判官笔和神照经的提示词、透明素材与三端验证步骤](./INK_VFX_V3_ASSETS.md)
+
 ## 开工与交付
 
 1. **先看原招**。记录技能 ID、触发事件、原有动作、伤害帧、镜像方向和剪影。指定一个最能认出此招的瞬间，写明蓄势、发力、接触、收势各段的形体和用色。只改表现时保留数值、触发条件和战报兼容性。
@@ -109,3 +111,4 @@
   - `node test_master_arts.mjs`、`node test_serpent_motion.mjs`、`node test_inner_light_effects.mjs`、`node test_battle_effects.mjs`
   - `python -m unittest test_new_martial_arts test_shared_release test_battle_visuals test_battle_events test_action_gauge -q`
   - `cd web/frontend && npm run build`
+  - 修改 Toy 时，在 `web/frontend` 执行 `node --test toy/*.test.mjs`、`npm run build:toy` 和 `npm run build:toy:publish`。共享动画还需运行 [Web 与 Bot 验证](../../SHARED_ANIMATION.md#verification)。

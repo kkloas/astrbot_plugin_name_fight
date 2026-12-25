@@ -1,5 +1,6 @@
 import { ease, unit } from './choreography.js';
 import { twoBone } from './sampleMotion.js';
+import { heartLotus } from './inkSprites.js';
 
 // A saved strike leaves ~870 ms to the next turn. Bleeding can also trigger
 // before the survivor's own attack. Yield to that wind-up without delaying it.
@@ -75,6 +76,38 @@ function lotus(ctx,open) {
     ctx.restore();
 }
 
+export function drawHeartBloom(ctx, frame, beat, reduced) {
+    if (beat <= 0 || beat >= 1) return;
+    const open = reduced ? 1 : ease((beat-.18)/.44);
+    const release = reduced ? 0 : ease((beat-.68)/.32);
+    if (open <= 0) return;
+    ctx.save();
+    ctx.translate(frame.x, 325 + frame.lift);
+    ctx.globalAlpha *= ease((beat-.1)/.18) * (1 - ease((beat-.74)/.26));
+    glow(ctx,0,-28,114,.72*open);
+    if (heartLotus?.complete && heartLotus.naturalWidth) {
+        // Unfold from the same root, first the tall cup, then the outer petals.
+        const cup = reduced ? 1 : ease((beat-.13)/.34);
+        const w = 48 + 147*open + 22*release;
+        const h = 116*cup - 14*open + 11*release;
+        ctx.save();
+        ctx.scale(1,.105);
+        ctx.strokeStyle = '#9c671d';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(0,0,w*.61,0,Math.PI*2); ctx.stroke();
+        ctx.restore();
+        ctx.drawImage(heartLotus,-w/2,4-h,w,h);
+        const outer = reduced ? 1 : ease((beat-.32)/.38);
+        if (outer > 0) {
+            ctx.globalAlpha *= outer*.84;
+            ctx.drawImage(heartLotus,-w*.62,6-h*outer*.52,w*1.24,h*outer*.52);
+        }
+    } else {
+        lotus(ctx,open);
+    }
+    ctx.restore();
+}
+
 export function drawHeartGuard(ctx,frame,dir,beat,reduced) {
     if (beat <= 0 || beat >= 1) return;
     const {pose,x,lift} = frame;
@@ -89,7 +122,7 @@ export function drawHeartGuard(ctx,frame,dir,beat,reduced) {
     ctx.globalAlpha *= ease((beat-.09)/.16)*(1-ease((beat-.74)/.26));
     if (!reduced) {
         for(let i=0;i<18;i++) {
-            const a=i*2.4, spread=ease((beat-.1)/.58)*(24+5*(i%7));
+            const a=i*2.4, spread=(1-ease((beat-.08)/.34))*(42+7*(i%7));
             ctx.fillStyle=i%3?'#37332b96':'#b77a21';
             ctx.beginPath();
             const size=(1-open*.76)*(2+i%3);
@@ -98,8 +131,6 @@ export function drawHeartGuard(ctx,frame,dir,beat,reduced) {
         }
     }
     ctx.save(); ctx.globalAlpha*=open;
-    glow(ctx,0,-6,84,.7);
-    lotus(ctx,open);
     if(!reduced) for(let i=0;i<18;i++) {
         const t=unit((beat-.28-(i%5)*.045)/.54);
         ctx.fillStyle=i%2?'#bf7923':'#fff5ae';
@@ -117,6 +148,6 @@ export function drawHeartGuard(ctx,frame,dir,beat,reduced) {
         const a=i*Math.PI/4, radius=i%2?3:r;
         ctx.lineTo(Math.cos(a)*radius,Math.sin(a)*radius);
     }
-    ctx.fill(); ctx.restore();
+    ctx.fill();
     ctx.restore();
 }
