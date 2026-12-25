@@ -3,15 +3,16 @@
 import ast
 import asyncio
 import copy
+import os
 import unittest
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock, patch
 
 from battle_delivery import BattleDeliveryState
 
 
-def load_delivery_method():
+def load_delivery_method(name="_send_battle_sequence_safe"):
     tree = ast.parse(
         Path(__file__).with_name("main.py").read_text(encoding="utf-8-sig")
     )
@@ -19,9 +20,13 @@ def load_delivery_method():
         node
         for node in ast.walk(tree)
         if isinstance(node, ast.AsyncFunctionDef)
-        and node.name == "_send_battle_sequence_safe"
+        and node.name == name
     )
     namespace = {
+        "__file__": __file__,
+        "__package__": None,
+        "logger": Mock(),
+        "os": os,
         "Any": Any,
         "AstrMessageEvent": object,
         "compact_battle_logs": list,
@@ -36,9 +41,21 @@ def load_delivery_method():
 
 class DeliveryHarness:
     deliver = load_delivery_method()
+    animate = load_delivery_method("_send_battle_animation_safe")
 
 
 class BattleSequenceDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_renderer_unavailable_or_disabled_uses_text_fallback(self):
+        bot = DeliveryHarness()
+        bot._render_and_send_battle = AsyncMock()
+        for enabled in (False, True):
+            bot.config = {"enable_gif": enabled}
+            with patch("builtins.__import__", side_effect=ImportError("no renderer")) as imports:
+                result = await bot.animate(None, {}, {}, {})
+            self.assertIs(result, BattleDeliveryState.FAILED)
+            self.assertEqual(imports.call_count, int(enabled))
+        bot._render_and_send_battle.assert_not_awaited()
+
     def setUp(self):
         self.segments = [
             {

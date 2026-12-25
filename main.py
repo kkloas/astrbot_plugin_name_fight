@@ -1215,11 +1215,17 @@ class Main(Star):
         replay_state: dict[str, Any],
         title: str = "江湖对决回放",
     ) -> BattleDeliveryState:
-        data_dir = os.path.join(os.path.dirname(__file__), "data")
+        if not self.config.get("enable_gif", True):
+            return BattleDeliveryState.FAILED
         try:
-            from .web_battle_renderer import render_battle_animation
-        except ImportError:
-            from web_battle_renderer import render_battle_animation
+            data_dir = os.path.join(os.path.dirname(__file__), "data")
+            if __package__:
+                from .web_battle_renderer import render_battle_animation
+            else:
+                from web_battle_renderer import render_battle_animation
+        except Exception as exc:
+            logger.warning(f"[name_fight] animation unavailable, fallback to text: {exc!r}")
+            return BattleDeliveryState.FAILED
         return await self._render_and_send_battle(
             event,
             render_battle_animation,
