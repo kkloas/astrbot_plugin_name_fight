@@ -49,6 +49,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await slider.inputValue(),'1550');
     await shot('demo-sword-brush');
     const brushList=page.getByRole('combobox',{name:'判官笔选招'});
+    await page.setViewportSize({width:320,height:640});
+    await page.evaluate(()=>document.fonts.ready);
+    assert.ok(await page.locator('.showCues button').evaluateAll(buttons=>buttons.every(button=>{
+      const range=document.createRange();
+      range.selectNodeContents(button);
+      return range.getClientRects().length===1 && button.scrollWidth<=button.clientWidth;
+    })), '320px brush cues should fit on one line');
+    await page.setViewportSize({width:390,height:844});
     const names=await brushList.locator('option:enabled').allTextContents();
     assert.equal(new Set(names).size,8);
     await page.emulateMedia({reducedMotion:'no-preference'});

@@ -81,7 +81,8 @@ dialog:has(.exhibition) h2,.battle h2{
 .exhibition .actions button:last-child{background:#213e3d;color:white}
 .exhibition input{accent-color:#315552}
 @media(max-width:360px),(max-height:660px){.crossing{top:17px;font-size:19px}}
-@media(max-width:360px){.showCues:has(select) :is(button,select){font-size:14px}}
+.exhibition .showCues:has(select) :is(button,select){font-size:clamp(12px,4.1vw,16px);white-space:nowrap}
+@media(max-width:360px){.exhibition .showCues{gap:4px}}
 @media(prefers-reduced-motion:reduce){.arenaShot{filter:none!important}}
 .moment .actions button{min-width:40%}
 .verdict{--seal:73%;--hero:23%;position:relative;isolation:isolate;width:min(100%,352px);margin:7px auto 11px;padding-bottom:22px;aspect-ratio:560/204;box-sizing:content-box}
