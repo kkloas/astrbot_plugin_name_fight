@@ -61,6 +61,14 @@ export function drawCurvedFigure(ctx, x, dir, pose, time, weapon, alpha, lift, s
         ctx.quadraticCurveTo(start[0] - 12, start[1] - 7, start[0] - length, start[1] + flutter + 5);
         ctx.stroke();
     }
+    drawHeldWeapon(ctx, pose, time, weapon, sheathed, ink);
+    ctx.restore();
+}
+
+// Called in local rig coordinates so alternative costumes keep the same weapon anchors.
+export function drawHeldWeapon(ctx, pose, time, weapon, sheathed, ink) {
+    const p = pose.points;
+    ctx.save();
     if (sheathed) {
         ctx.strokeStyle = ink;
         ctx.lineWidth = 5;

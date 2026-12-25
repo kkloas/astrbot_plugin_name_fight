@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "lib": ["DOM", "DOM.Iterable", "ES2020", "ES2022.Intl"], "types": ["vite/client"], "allowImportingTsExtensions": true },
+  "include": ["*.ts", "*.tsx"]
+}

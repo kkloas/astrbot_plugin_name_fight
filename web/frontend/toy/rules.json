@@ -1,0 +1,291 @@
+{
+  "HP_BATTLE_SCALE": 2.2,
+  "MAX_FIGHTERS_PER_USER": 5,
+  "ELO_INITIAL_RATING": 1200.0,
+  "ELO_NEWCOMER_K": 112.0,
+  "ELO_STABLE_K": 80.0,
+  "ELO_NEWCOMER_BATTLES": 3,
+  "STAR_POOL_BY_RATING": {
+    "1.0": 340,
+    "1.5": 355,
+    "2.0": 370,
+    "2.5": 385,
+    "3.0": 400,
+    "3.5": 415,
+    "4.0": 430,
+    "4.5": 445,
+    "5.0": 460
+  },
+  "STAR_EXP_REQUIREMENTS": {
+    "1.0": 100,
+    "1.5": 140,
+    "2.0": 190,
+    "2.5": 250,
+    "3.0": 330,
+    "3.5": 400,
+    "4.0": 450,
+    "4.5": 540
+  },
+  "INITIAL_SIX_STAR_CHANCE": 0.003,
+  "INNATE_SIX_STAR_POOL": 510,
+  "SIGNIN_POINTS": 50,
+  "ITEM_CATALOG": {
+    "special_summon_token": {
+      "name": "特殊召唤令",
+      "price": 800,
+      "category": "summon"
+    },
+    "star_exp_pill_s": {
+      "name": "小星尘丹",
+      "price": 45,
+      "star_exp": 50,
+      "category": "growth",
+      "description": "用于角色培养, 增加 50 点星尘经验"
+    },
+    "star_exp_pill_m": {
+      "name": "中星尘丹",
+      "price": 90,
+      "star_exp": 120,
+      "category": "growth",
+      "description": "用于角色培养, 增加 120 点星尘经验"
+    },
+    "breakthrough_pill": {
+      "name": "破境丹",
+      "price": 900,
+      "category": "breakthrough",
+      "description": "五星角色突破至六星时消耗"
+    },
+    "martial_token_basic": {
+      "name": "洗髓符",
+      "price": 220,
+      "category": "martial_basic",
+      "description": "用于随机更换角色武学"
+    },
+    "martial_token_type": {
+      "name": "换宗令",
+      "price": 420,
+      "category": "martial_type",
+      "description": "用于随机更换角色内功或轻功"
+    },
+    "martial_token_choice": {
+      "name": "天机残卷",
+      "price": 500,
+      "category": "martial_choice",
+      "description": "生成三个武学候选并选择其中一个"
+    },
+    "energy_pill": {
+      "name": "行气丹",
+      "price": 80,
+      "energy_restore": 30,
+      "category": "energy",
+      "description": "使用后恢复 30 点历练体力, 最高恢复至 100"
+    }
+  },
+  "BATTLE_POINT_REWARDS": {
+    "accepted_1v1_win": 20,
+    "accepted_1v1_loss": 8,
+    "accepted_3v3_win": 40,
+    "accepted_3v3_loss": 16
+  },
+  "BREAKTHROUGH_BONUS": {
+    "hp": 1.1,
+    "atk": 1.08,
+    "def": 1.08,
+    "spd": 1.05,
+    "crt": 3.0,
+    "eva": 3.0
+  },
+  "BODY_PARTS": {
+    "head": {
+      "label": "头部",
+      "weight": 0.13,
+      "damage_multiplier": 1.35
+    },
+    "chest": {
+      "label": "心口",
+      "weight": 0.24,
+      "damage_multiplier": 1.2
+    },
+    "arm": {
+      "label": "肩臂",
+      "weight": 0.21,
+      "damage_multiplier": 0.9
+    },
+    "abdomen": {
+      "label": "腰腹",
+      "weight": 0.24,
+      "damage_multiplier": 1.0
+    },
+    "leg": {
+      "label": "腿侧",
+      "weight": 0.18,
+      "damage_multiplier": 0.85
+    }
+  },
+  "TEXT_PART_TO_KEY": {
+    "头": "head",
+    "头部": "head",
+    "头顶": "head",
+    "天灵": "head",
+    "面门": "head",
+    "眉心": "head",
+    "太阳穴": "head",
+    "太阳窝": "head",
+    "咽喉": "head",
+    "后脑": "head",
+    "额角": "head",
+    "肩颈": "head",
+    "胸口": "chest",
+    "左胸": "chest",
+    "右胸": "chest",
+    "心口": "chest",
+    "背心": "chest",
+    "双肩": "chest",
+    "肩臂": "arm",
+    "手腕": "arm",
+    "手臂": "arm",
+    "小臂": "arm",
+    "手肘": "arm",
+    "腰腹": "abdomen",
+    "小腹": "abdomen",
+    "肋下": "abdomen",
+    "侧肋": "abdomen",
+    "腹部": "abdomen",
+    "丹田": "abdomen",
+    "背部": "abdomen",
+    "后背": "abdomen",
+    "腰间": "abdomen",
+    "全身": "abdomen",
+    "腿侧": "leg",
+    "下盘": "leg",
+    "脚踝": "leg",
+    "膝弯": "leg",
+    "双腿": "leg"
+  },
+  "STAT_QUALITY_THRESHOLDS": {
+    "hp": [
+      384,
+      427,
+      465,
+      509,
+      553
+    ],
+    "atk": [
+      73,
+      87,
+      99,
+      113,
+      125
+    ],
+    "def": [
+      60,
+      75,
+      87,
+      100,
+      112
+    ],
+    "spd": [
+      46,
+      58,
+      69,
+      81,
+      93
+    ],
+    "crt": [
+      15,
+      21,
+      26,
+      31,
+      35
+    ],
+    "eva": [
+      20,
+      26,
+      31,
+      36,
+      41
+    ]
+  },
+  "STAT_QUALITY_COLORS": [
+    [
+      255,
+      255,
+      255
+    ],
+    [
+      80,
+      255,
+      80
+    ],
+    [
+      50,
+      200,
+      255
+    ],
+    [
+      230,
+      80,
+      255
+    ],
+    [
+      255,
+      190,
+      35
+    ],
+    [
+      150,
+      18,
+      18
+    ]
+  ],
+  "STAT_QUALITY_COMMENTS": {
+    "hp": [
+      "气息虚浮",
+      "本元稍欠",
+      "内息连绵",
+      "根基深厚",
+      "气血如虹",
+      "北冥化生"
+    ],
+    "atk": [
+      "力道未成",
+      "守拙求稳",
+      "蓄势成劲",
+      "锋芒毕露",
+      "所向披靡",
+      "撼天动地"
+    ],
+    "def": [
+      "不堪一击",
+      "轻甲薄阵",
+      "严阵以待",
+      "守势沉雄",
+      "不动如山",
+      "苍山负雪"
+    ],
+    "spd": [
+      "身形迟滞",
+      "步履沉稳",
+      "进退有度",
+      "身轻如燕",
+      "追风逐电",
+      "浮光掠影"
+    ],
+    "crt": [
+      "锋芒未显",
+      "稳中求胜",
+      "偶露峥嵘",
+      "奇锋暗藏",
+      "杀机炽盛",
+      "白虹贯日"
+    ],
+    "eva": [
+      "步法生疏",
+      "舍避就挡",
+      "转圜自如",
+      "闪转腾挪",
+      "飘渺难测",
+      "翩若惊鸿"
+    ]
+  }
+}

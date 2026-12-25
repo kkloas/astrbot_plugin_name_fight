@@ -1,0 +1,346 @@
+import { blocked, compose, deal, restoreHand, ID, validTiles, type Profile } from './names.ts';
+import config from '../../../configs/pve_chapters.json' with { type: 'json' };
+import rules from './rules.json' with { type: 'json' };
+import type { Lobby } from './ladder.ts';
+import { catalogs, code, draw, editions, fivePoints, fighter, fullName, pack, type Edition, type Stats, validHero, validCard, type Card, type Hero, type Skill } from './game.ts';
+
+export const items = { ...rules.ITEM_CATALOG,
+  focus_token: { name: '定向召唤令', price: 120, category: 'summon', description: '任选一项六维偏好，三侠选一' } };
+export type Item = keyof typeof items;
+export const itemKeys = Object.keys(items) as Item[];
+export const slots = rules.MAX_FIGHTERS_PER_USER;
+const requirements: Record<string, number> = rules.STAR_EXP_REQUIREMENTS;
+export const need = (stars: number) => requirements[stars.toFixed(1)] || 0;
+export const levelCost = (level: number) => Math.min(400, 100 + (level - 1) * 25);
+export const bonus = (level: number) => level % 5 ? 8 : 15;
+export const breakthroughLevel = 12;
+export const packLevels = { trio:1, five:2, ten:3, focus:5, special:10, fate:15 } as const;
+export type PackMode = keyof typeof packLevels;
+export const packModes = Object.keys(packLevels) as PackMode[];
+export const firstFateLevel = packLevels.fate;
+export const fateInterval = 10;
+export const firstBoss = '1-6';
+export const duelLimit = 10;
+export const packPrice = 20;
+export const day = () => new Date().toLocaleDateString('sv-SE');
+export const storageKey = 'name-fight:toy:v2';
+export const oldStorageKey = 'name-fight:toy:v1';
+export const tick = config.energy.recovery_seconds * 1000;
+export const maxEnergy = config.energy.maximum;
+type ArenaLedger = Pick<Lobby,'uid'|'coins'|'xp'|'fighters'>;
+export type Save = {
+  arenaLedger?: ArenaLedger;
+  heroes: Hero[]; active: number; team: number[];
+  level: number; xp: number; packs: number; coins: number; signed: string;
+  days: number; visited: string; trainedToday: boolean; duelsToday: number; fatePacks: number; nextFateLevel: number;
+  energy: number; last: number; bag: Record<Item, number>;
+  stars: Record<string, number>; chests: string[];
+  hand?: string[]; forged?: Hero;
+  pending?: { kind?: Edition; focus?: keyof Stats; cards: Card[]; xp: number; bonus: number; selected?: number };
+  summonHand?: string[];
+  summon?: Card; choice?: { slot: number; options: number[]; skill: Skill };
+};
+export type Commit = (fn: (next: Save) => string | void) => void;
+export function canOpen(s: Save, kind: PackMode) {
+  return s.level >= packLevels[kind] || (kind === 'special' && !!s.stars[firstBoss]);
+}
+
+export function tokenLevel(s: Save, id: Item) {
+  if (id === 'focus_token' && !canOpen(s,'focus')) return packLevels.focus;
+  if (id === 'special_summon_token' && !canOpen(s,'special')) return packLevels.special;
+}
+
+export function fresh(): Save {
+  return { heroes: [], active: 0, team: [], level: 1, xp: 0, packs: 10, coins: 0, signed: '',
+    days: 1, visited: day(), trainedToday: false, duelsToday: 0, fatePacks: 0, nextFateLevel: firstFateLevel,
+    energy: maxEnergy, last: Date.now(), stars: {}, chests: [],
+    bag: Object.fromEntries(itemKeys.map(k => [k, 0])) as Record<Item, number> };
+}
+
+export function readSave(): Save {
+  try {
+    const data = localStorage.getItem(storageKey);
+    return parseSave(data || localStorage.getItem(oldStorageKey) || 'null', !data);
+  } catch { return fresh(); }
+}
+
+export function parseSave(text: string, legacy = false): Save {
+  const old = JSON.parse(text);
+  if (!Array.isArray(old?.heroes) || old.heroes.length > slots || !old.heroes.every(validHero)) throw new Error('存档格式错误');
+  const base = fresh();
+  const save: Save = !legacy ? { ...base, ...old } : { ...base, heroes: old.heroes, active: old.active };
+  save.bag = { ...base.bag, ...save.bag };
+  if (old.days === undefined) {
+    // Older versions only recorded the most recent check-in.
+    save.visited = save.signed || day();
+    save.bag.focus_token += Math.floor(save.level / packLevels.focus);
+    if (save.level >= packLevels.special) save.bag.special_summon_token++;
+  }
+  if (old.nextFateLevel === undefined) {
+    // Upgrade existing clears once. A moved weekly counter means the old Lv.20 gift was paid.
+    if (save.stars[firstBoss]) save.bag.special_summon_token++;
+    if (old.nextFate > 7) save.nextFateLevel += fateInterval;
+  } else if (old.nextFateLevel >= 20 && old.nextFateLevel % fateInterval === 0) {
+    // Old saves tracked the next unclaimed milestone (20, 30, ...).
+    save.nextFateLevel = old.nextFateLevel - 20 + firstFateLevel;
+  }
+  grantFatePacks(save);
+  visit(save);
+  if (!save.heroes[save.active]) save.active = 0;
+  for (const key of ['hand','summonHand'] as const) {
+    const hand = save[key];
+    if (hand) save[key] = restoreHand(hand);
+  }
+  if (save.forged && !validHero(save.forged)) delete save.forged;
+  if (legacy) save.team = save.heroes.slice(0,3).map((_, i) => i);
+  if (save.pending && (save.pending.cards.length !== editions[save.pending.kind ?? 'trio']?.size || !save.pending.cards.every(validCard))) delete save.pending;
+  if (save.summon && !validCard(save.summon)) delete save.summon;
+  // Refund a letter-only pack opened in the old version. No stats were drawn yet.
+  if (save.hand && !save.pending) { delete save.hand; save.packs++; }
+  if (save.pending && (!save.hand || !save.pending.cards[save.pending.selected!])) delete save.pending.selected;
+  if (!save.summon) delete save.summonHand;
+  refresh(save);
+  return save;
+}
+
+export function refresh(s: Save, now = Date.now()) {
+  const n = Math.max(0, Math.floor((now - s.last) / tick));
+  s.energy = Math.min(maxEnergy, s.energy + n);
+  s.last = s.energy === maxEnergy ? now : s.last + n * tick;
+}
+
+// Count played dates, not elapsed days. Reopening the same save never duplicates gifts.
+export function visit(s: Save, today = day()) {
+  if (today > s.visited) {
+    s.days++;
+    s.visited = today;
+    s.duelsToday = 0;
+    s.trainedToday = false;
+  }
+}
+
+function grantFatePacks(s: Save) {
+  if (s.level < s.nextFateLevel) return;
+  const count = 1 + Math.floor((s.level - s.nextFateLevel) / fateInterval);
+  s.fatePacks += count;
+  s.nextFateLevel += count * fateInterval;
+}
+
+export function gain(s: Save, xp: number) {
+  s.xp += xp;
+  let packs = 0;
+  while (s.xp >= levelCost(s.level)) {
+    s.xp -= levelCost(s.level);
+    packs += bonus(++s.level);
+    if (s.level % packLevels.focus === 0) s.bag.focus_token++;
+    if (s.level === packLevels.special) s.bag.special_summon_token++;
+  }
+  grantFatePacks(s);
+  s.packs += packs;
+  return packs;
+}
+
+export function sign(s: Save) {
+  visit(s);
+  if (s.signed >= day()) return;
+  s.signed = day();
+  s.coins += rules.SIGNIN_POINTS;
+  s.packs += 2;
+  return '签到成功 · 50 积分 · 侠客包 ×2';
+}
+
+export function openPack(s: Save, kind: PackMode = 'trio', focus: keyof Stats = 'atk') {
+  if (!canOpen(s,kind)) return;
+  visit(s);
+  if (kind === 'special') {
+    if (!s.summon && s.bag.special_summon_token > 0) s.summon = draw(5);
+    return;
+  }
+  if (s.pending || s.forged || s.hand) return;
+  const { cost } = editions[kind];
+  const points = kind === 'five' ? fivePoints : 0;
+  if (s.packs < cost || s.coins < points) return;
+  if (kind === 'focus') {
+    if (!s.bag.focus_token) return;
+    s.bag.focus_token--;
+  }
+  if (kind === 'fate') {
+    if (s.fatePacks <= 0) return;
+    s.fatePacks--;
+  }
+  const cards = pack(kind,focus);
+  s.packs -= cost;
+  s.coins -= points;
+  const xp = 5 * Math.max(1,cost);
+  s.pending = { kind, ...(kind === 'focus' ? {focus} : {}), cards, xp, bonus: gain(s,xp) };
+}
+
+export function beginNaming(s: Save, index: number, special = false) {
+  if (special) {
+    if (s.summon && s.bag.special_summon_token) s.summonHand ??= deal();
+  } else if (s.pending?.cards[index]) {
+    s.pending.selected = index;
+    s.hand ??= deal();
+  }
+}
+
+export function forge(s: Save, parts: string[], profile: Profile, special = false) {
+  const hand = special ? s.summonHand : s.hand;
+  const card = special ? s.summon : s.pending?.cards[s.pending.selected!];
+  if (!card || !hand || !validTiles(parts,hand)) return '请先选定侠客和名字';
+  const hasUserId = parts.includes(ID);
+  const name = compose(parts, profile.nickname);
+  if (!hasUserId && blocked(name)) return '此名因果过重，请换字重铸';
+  if (special && s.forged && fullName(s.forged) === name) return '待入库侠客已用此名，请换个组合';
+  if (s.heroes.some(h => fullName(h) === name)) return '仓库中已有此侠客，请换个组合';
+  card.title = { final_name: name, hasUserId, ...(hasUserId ? {nickname: profile.nickname} : {}) };
+  if (special) {
+    if (s.heroes.length < slots) recruitSummon(s,s.heroes.length);
+    return;
+  }
+  s.forged = { ...card, fights: 0, wins: 0, exp: 0 };
+  delete s.hand;
+  delete s.pending;
+  if (s.heroes.length < slots) storeForged(s,s.heroes.length);
+}
+
+export function storeForged(s: Save, slot: number) {
+  if (!s.forged || slot < 0 || slot > s.heroes.length || slot >= slots || s.choice?.slot === slot) return;
+  enlist(s, s.forged, slot);
+  delete s.forged;
+}
+
+export function recruitSummon(s: Save, slot: number) {
+  if (!s.summon?.title || !s.bag.special_summon_token || slot < 0 ||
+      slot > s.heroes.length || slot >= slots || s.choice?.slot === slot) return;
+  s.bag.special_summon_token--;
+  enlist(s, { ...s.summon, fights: 0, wins: 0, exp: 0 }, slot);
+  delete s.summon;
+  delete s.summonHand;
+}
+
+function enlist(s: Save, hero: Hero, slot: number) {
+  s.heroes[slot] = hero;
+  if (s.team.length < 3 && !s.team.includes(slot)) s.team.push(slot);
+  s.active = slot;
+}
+
+export function buyPack(s: Save) {
+  if (s.coins < packPrice) return;
+  s.coins -= packPrice;
+  s.packs++;
+  return '侠客包 +1 · 现有 ' + s.packs + ' 包';
+}
+
+export function buy(s: Save, id: Item) {
+  if (tokenLevel(s,id) || s.coins < items[id].price) return;
+  s.coins -= items[id].price;
+  s.bag[id]++;
+  return items[id].name + '已放入背包';
+}
+
+function promote(h: Hero, rating: number) {
+  if (h.rating === undefined) h.legacy = true;
+  h.rating = rating;
+}
+
+export function feed(s: Save, id: 'star_exp_pill_s' | 'star_exp_pill_m', all = false) {
+  const h = s.heroes[s.active];
+  if (!h || !s.bag[id]) return;
+  let stars = fighter(h).stars;
+  if (stars >= 5) return '五星后请用破境丹';
+  const count = Math.min(s.bag[id], all ? Math.ceil((need(stars) - (h.exp || 0)) / items[id].star_exp) : 1);
+  h.exp = (h.exp || 0) + count * items[id].star_exp;
+  s.bag[id] -= count;
+  const before = stars;
+  while (stars < 5 && h.exp >= need(stars)) {
+    h.exp -= need(stars);
+    stars += .5;
+    promote(h, stars);
+  }
+  if (stars === 5) h.exp = 0;
+  return stars > before ? '升星成功 · ' + before + ' → ' + stars + ' 星' : '星尘经验 +' + count * items[id].star_exp;
+}
+
+export function breakthrough(s: Save) {
+  const h = s.heroes[s.active];
+  if (!h || fighter(h).stars !== 5 || !s.bag.breakthrough_pill) return;
+  if (s.level < breakthroughLevel) return breakthroughLevel + ' 级可使用破境丹';
+  s.bag.breakthrough_pill--;
+  promote(h, 6);
+  h.ascended = true;
+  return '破境成功 · 六星';
+}
+
+export function restore(s: Save) {
+  if (!s.bag.energy_pill || s.energy >= maxEnergy) return;
+  s.bag.energy_pill--;
+  s.energy = Math.min(maxEnergy, s.energy + items.energy_pill.energy_restore);
+  return '已服行气丹 · 当前体力 ' + s.energy;
+}
+
+export function reroll(s: Save, skill: Skill, choice = false) {
+  const hero = s.heroes[s.active];
+  const id = choice ? 'martial_token_choice' : skill === 'art' ? 'martial_token_basic' : 'martial_token_type';
+  if (!hero || !s.bag[id] || s.choice) return;
+  const f = fighter(hero);
+  const current = { art: f.martialArt, inner: f.neigong, step: f.qinggong }[skill];
+  const pool = catalogs[skill].map((entry, i) => entry.id === current.id ? -1 : i).filter(i => i >= 0);
+  const one = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+  s.bag[id]--;
+  if (choice) {
+    s.choice = { slot: s.active, options: [one(), one(), one()], skill };
+    return '请选择一门武学';
+  }
+  promote(hero, f.stars);
+  hero[skill] = one();
+  return '习得「' + catalogs[skill][hero[skill]!].name + '」';
+}
+
+export function chooseSkill(s: Save, index: number) {
+  if (!s.choice?.options.includes(index)) return;
+  const h = s.heroes[s.choice.slot];
+  promote(h, fighter(h).stars);
+  const skill = s.choice.skill;
+  h[skill] = index;
+  delete s.choice;
+  return '习得「' + catalogs[skill][index].name + '」';
+}
+
+export function settleDuel(s: Save, win: boolean, h = s.heroes[s.active]) {
+  h.fights++;
+  h.wins += Number(win);
+  visit(s);
+  if (s.duelsToday >= duelLimit) return '今日战书奖励已领满，战绩照常记录';
+  s.duelsToday++;
+  const coins = rules.BATTLE_POINT_REWARDS[win ? 'accepted_1v1_win' : 'accepted_1v1_loss'];
+  s.coins += coins;
+  const xp = win ? 15 : 8;
+  gain(s, xp);
+  return '积分 +' + coins + ' · 阅历 +' + xp;
+}
+
+// The preview server returns cumulative totals, including rewards earned while away.
+export function needsCredit(s: Save, totals: ArenaLedger) {
+  const prev = s.arenaLedger?.uid === totals.uid ? s.arenaLedger : undefined;
+  return totals.coins > (prev?.coins ?? 0) || totals.xp > (prev?.xp ?? 0)
+    || totals.fighters.some(f=>f.fights > (prev?.fighters?.find(p=>p.card===f.card)?.fights ?? 0));
+}
+
+export function creditArena(s: Save, totals: ArenaLedger) {
+  const prev = s.arenaLedger?.uid === totals.uid ? s.arenaLedger : undefined;
+  const coins = Math.max(0,totals.coins - (prev?.coins ?? 0));
+  const xp = Math.max(0,totals.xp - (prev?.xp ?? 0));
+  for (const stats of totals.fighters) {
+    const hero = s.heroes.find(h=>code(h)===stats.card);
+    if (!hero) continue;
+    const before = prev?.fighters?.find(f=>f.card===stats.card);
+    hero.fights += Math.max(0,stats.fights - (before?.fights ?? 0));
+    hero.wins += Math.max(0,stats.wins - (before?.wins ?? 0));
+  }
+  s.coins += coins;
+  gain(s,xp);
+  s.arenaLedger = {uid:totals.uid,fighters:totals.fighters,coins:(prev?.coins ?? 0)+coins,xp:(prev?.xp ?? 0)+xp};
+  if (!coins && !xp) return;
+  return '擂台奖励 · 积分 +' + coins + ' · 阅历 +' + xp;
+}

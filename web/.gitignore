@@ -2,4 +2,6 @@
 .venv/
 frontend/node_modules/
 frontend/dist/
+frontend/dist-toy/
+frontend/dist-toy-publish/
 backend/*.log

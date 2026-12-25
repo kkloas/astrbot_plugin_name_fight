@@ -1,0 +1,104 @@
+/* One beat of gold, then a second seal only on a natural six. */
+dialog.spot{
+  --turn:.84s;--life:2.82s;--foil:#ffdc88;
+  position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;
+  overflow:hidden;border:0;border-radius:0;padding:0;background:transparent;color:var(--foil)
+}
+.spot.grade6{--turn:1.6s;--life:3.58s}
+.spot::backdrop{background:transparent}
+.rareScene{
+  position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;isolation:isolate;
+  background:radial-gradient(ellipse at 50% 46%,#b77728 0%,#472a13 33%,#110f10 73%);
+  animation:rareCurtain var(--life) both
+}
+.rareSky,.rareScene:before,.rareScene:after{content:"";position:absolute;inset:0;z-index:-1}
+.grade6 .rareSky{background:radial-gradient(ellipse at 50% 46%,#ffb64d,#8d1b0b 40%,#220909 67%,#110e0e 85%);animation:rareIgnite .26s .78s backwards}
+.rareScene:before,.rareScene:after{
+  z-index:0;inset:-7%;background:var(--river) center bottom/cover;opacity:.46;filter:grayscale(1);
+  mix-blend-mode:luminosity;mask-image:linear-gradient(transparent 20%,#000 82%);animation:rareMist 4s ease-out both
+}
+.rareScene:after{opacity:.46;mix-blend-mode:multiply;transform:scaleX(-1);background-position:30% 90%;animation:none}
+.rareStage{position:relative;z-index:1;container-type:inline-size;width:min(100vw,61svh,480px);aspect-ratio:1;top:-2%}
+.grade6 .rareStage{animation:rareStrike .32s 1.748s both}
+.rareMoon{position:absolute;inset:-10%;width:120%;height:120%;opacity:.8;animation:rareOrbit 4s cubic-bezier(.18,.74,.26,1) both}
+.rareSeal,.rareFace{position:absolute;inset:5% 20%;border-radius:1.4cqw}
+.rareSeal{animation:rareDraw .68s cubic-bezier(.15,.85,.24,1) both}
+.rareSeal i{
+  position:absolute;inset:0;border-radius:inherit;
+  background:url('./pack-moon.png') 50% 99.8%/301% 200.8% no-repeat;
+  box-shadow:0 0 1px 1px #ffe0a4,0 0 30px #ffb32863
+}
+.grade5 .rarePhoenix,.rareSeal .rareDragon{animation:rareHide .22s var(--turn) ease-in both}
+.grade6 .rarePhoenix{clip-path:polygon(0 0,100% 0,100% 25%,0 75%);animation:rareSplit .42s .8s ease-in both;--dx:-40%;--dy:-50%}
+.grade6 .rarePhoenix.split{clip-path:polygon(0 74.9%,100% 24.9%,100% 100%,0 100%);--dx:40%;--dy:50%}
+.rareSeal .rareDragon{background-position:99.9% 99.8%;animation:rareDragon .42s .82s backwards,rareHide .22s var(--turn) ease-in forwards}
+.rareSlash{
+  position:absolute;inset:50% -25% auto;rotate:-36.87deg;height:3px;
+  background:linear-gradient(90deg,transparent,#fff7cc 18% 82%,transparent);
+  box-shadow:0 0 6px 2px #ffec9a,0 0 18px 6px #f42;animation:rareSlash .44s .68s both
+}
+.rareFace{
+  overflow:hidden;display:flex;flex-direction:column;padding:2cqw;background:#21160f;
+  border:1px solid var(--foil);box-shadow:inset 0 0 0 3px #392714,inset 0 0 0 4px #cd964b,0 6px 36px #130908bd,0 0 30px var(--dark);
+  animation:rareTurn .56s calc(var(--turn) + .21s) cubic-bezier(.12,.8,.22,1) both
+}
+.rareFace .portrait{display:block;flex:none;border-radius:0;border:1px solid #e2b76d}
+.rareFace:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 26%,#fff1ba94 48%,transparent 68%);animation:rareGlaze .78s calc(var(--turn) + .44s) both}
+.rarePlaque{
+  position:relative;isolation:isolate;flex:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;
+  border:1px solid #c39653;border-top:0;text-shadow:0 2px 3px #170800;background:linear-gradient(145deg,#17100b,var(--base))
+}
+.rarePlaque:before{content:"";position:absolute;inset:0;z-index:-1;background:var(--river) center 84%/cover;filter:grayscale(1);mix-blend-mode:luminosity;opacity:.22}
+.rarePlaque strong{font:7cqw/1.12 brush,serif;color:#fff2c9}
+.rarePlaque span{font:3.55cqw/1.4 brush,serif;white-space:nowrap}
+.rareCorner{position:absolute;inset:.72cqw auto auto .72cqw;width:8.6cqw;height:8.6cqw;filter:drop-shadow(0 0 1px #160900)}
+.rareCorner:nth-of-type(even){left:auto;right:.72cqw;scale:-1 1}
+.rareCorner:nth-of-type(n+3){top:auto;bottom:.72cqw;rotate:x 180deg}
+.rareWave{
+  position:absolute;inset:-15%;border:2px solid #fff0b5;border-radius:50%;box-shadow:0 0 16px #fff8b6, inset 0 0 36px var(--tone);
+  background:radial-gradient(closest-side,#fff6beaa,#ffe28620 60%,#ffe99977);
+  animation:rareRipple .72s calc(var(--turn) + .17s) ease-out both
+}
+.rareLeaves{position:absolute;inset:0}
+.rareLeaves i{
+  position:absolute;left:50%;top:50%;width:1.2cqw;height:2.4cqw;border-radius:100% 0 100% 0;
+  background:linear-gradient(40deg,#ffe9a5,#e19b26);box-shadow:0 0 5px #ffb02885;
+  animation:rareFlight 2.28s ease-out both
+}
+.rareLeaves i:nth-child(odd){height:1cqw;width:.64cqw;border-radius:0}
+.grade6 .rareLeaves i{animation-duration:3.04s}
+.rareCrown{position:absolute;bottom:99%;width:100%}
+.rareCrown .stars{font-size:8.2cqw;gap:1.35cqw;color:#ffdc78}
+.rareCrown .stars svg{filter:drop-shadow(0 0 4px #ffc43791);animation:rareStar .34s .24s both}
+.rareCrown svg:nth-child(2){animation-delay:.34s}
+.rareCrown svg:nth-child(3){animation-delay:.44s}
+.rareCrown svg:nth-child(4){animation-delay:.54s}
+.rareCrown svg:nth-child(5){animation-delay:.64s}
+.grade6 .rareCrown .stars{animation:rareShift .32s 1.4s backwards}
+.grade6 .rareCrown svg:last-child{animation:rareSixth .5s 1.46s both;color:#fff8cf;filter:drop-shadow(0 0 7px #ffac35)}
+.rareTitle{
+  position:absolute;top:100%;left:7%;width:86%;display:flex;align-items:center;justify-content:center;gap:3cqw;
+  font:12.6cqw/1.3 brush,serif;letter-spacing:.03em;color:#ffe5a4;text-shadow:0 2px 5px #170700,0 0 20px var(--dark);
+  animation:rareTitle .52s calc(var(--turn) + .42s) cubic-bezier(.14,.79,.3,1) both
+}
+.rareTitle:before,.rareTitle:after{content:"";width:15%;height:2cqw;background:linear-gradient(90deg,transparent,#d2ab60) left center/calc(100% - 2cqw) 1px no-repeat,linear-gradient(45deg,transparent 24%,#ffdb84 25% 74%,transparent 75%) right center/2cqw 2cqw no-repeat}
+.rareTitle:after{scale:-1 1}
+.rareSkip{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));height:44px;padding:0 10px;font-size:13px;color:#fff1c9cf}
+@keyframes rareCurtain{0%,100%{opacity:0}5%,94%{opacity:1}}
+@keyframes rareIgnite{from{opacity:0}}
+@keyframes rareMist{from{translate:-4% 3%}to{translate:4% -2%}}
+@keyframes rareOrbit{from{opacity:0;transform:rotate(-85deg) scale(.48)}to{transform:rotate(32deg)}}
+@keyframes rareDraw{from{opacity:0;transform:perspective(760px) rotateY(-70deg) rotateZ(-16deg) scale(.22)}}
+@keyframes rareSplit{to{opacity:0;translate:var(--dx) var(--dy)}}
+@keyframes rareSlash{0%{opacity:0;transform:translateX(48%) scaleX(.02)}30%{opacity:1;transform:scaleX(1)}100%{opacity:0;transform:translateX(-20%) scaleY(5)}}
+@keyframes rareDragon{from{opacity:0;transform:scale(1.4);filter:brightness(2)}70%{transform:scale(.96)}}
+@keyframes rareHide{to{transform:perspective(750px) rotateY(90deg);opacity:.2}}
+@keyframes rareTurn{from{opacity:0;transform:perspective(750px) rotateY(-90deg) scale(1.3)}12%{opacity:1}56%{transform:perspective(750px) rotateY(5deg) scale(1.04)}}
+@keyframes rareGlaze{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+@keyframes rareFlight{0%{opacity:0;transform:translateY(-15cqw)}34%{opacity:1}100%{opacity:0;transform:translateY(calc(-1 * var(--reach))) rotate(330deg)}}
+@keyframes rareRipple{0%{opacity:0;transform:scale(.1)}12%{opacity:.88}100%{opacity:0;transform:scale(1.33)}}
+@keyframes rareStar{from{opacity:0;transform:translateY(-3cqw) scale(2.1) rotate(-64deg)}70%{transform:scale(.9)}}
+@keyframes rareStrike{25%{transform:translateY(1.4%) scale(.985)}55%{transform:translateY(-.6%) scale(1.01)}}
+@keyframes rareShift{from{transform:translateX(4.57cqw)}}
+@keyframes rareSixth{from{opacity:0;transform:translateY(-12cqw) rotate(105deg) scale(5)}60%{opacity:1;transform:scale(.76)}82%{transform:scale(1.2)}}
+@keyframes rareTitle{from{opacity:0;letter-spacing:.17em;transform:translateY(3cqw) scale(1.14)}}

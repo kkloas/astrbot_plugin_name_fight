@@ -1,0 +1,212 @@
+import { Portrait } from './CardView';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { InkStage, poseAt } from '../src/battle/InkStage';
+import { stateAt, statusLabels, useBattlePlayback, victoryLabels } from '../src/battle/replay';
+import { decode, duel } from './game';
+import { direction, extraDistance, framing, lifeTrail, recap } from './battleView';
+import { inkFighter } from './inkFighter';
+import { refinePose } from './inkPose';
+import { stance } from './stance';
+import './battle.css';
+
+type Match = ReturnType<typeof duel>;
+export type Report = { rounds: Match[]; text: string; title: string; stars?: number; arenaReply?: string };
+
+export default function Battle({ report, back, share }: { report: Report; back: () => void; share: () => void }) {
+  const [copied,setCopied] = useState('');
+  const [speed,setSpeed] = useState(1);
+  const [at, setAt] = useState(0);
+  const [review,setReview] = useState<number>();
+  const [finished, setFinished] = useState(false);
+  const pve = report.stars !== undefined;
+  const match = report.rounds[at];
+  const advance = () => {
+    if (at + 1 < report.rounds.length) setAt(at + 1);
+    else setFinished(true);
+  };
+  const outcome = pve ? (report.stars ? '通关' : '惜败') : match.victor === 'a' ? '胜' : match.victor ? '负' : '平局';
+  if (review!==undefined) return <Moment match={report.rounds[review]} close={()=>setReview(undefined)}/>;
+  if (finished) return <section className="results" data-outcome={outcome}>
+    <small>{report.title}</small>
+    <Verdict match={report.rounds[report.rounds.length-1]} outcome={outcome}/>
+    {pve && <strong className="earnedStars" aria-label={report.stars+' 星'}>{[1,2,3].map(i=>
+      <span key={i} aria-hidden>{i<=report.stars!?'★':'☆'}</span>)}</strong>}
+    <p>{report.text}</p>
+    <div className="rounds">{report.rounds.map((r,i) => {
+      const item=recap(r);
+      return <button className="recapRow" key={i} onClick={()=>setReview(i)} aria-label={'回看第'+(i+1)+'场关键回合'}>
+        <span>{r.attacker.name}</span><b>{r.victor === 'a' ? '胜' : r.victor === 'b' ? '负' : '平'}</b><span>{r.defender.name}</span>
+        <small>{item.action ? '第 '+item.action+' 手 · ' : ''}{item.label}</small>
+        <i>回看 ›</i>
+      </button>;
+    })}</div>
+    <button className="primary" onClick={back}>{report.arenaReply ? '返回擂台' : pve ? '返回历练' : '回侠客录培养'}</button>
+    <div className="actions"><button onClick={() => { setSpeed(1); setAt(0); setFinished(false); }}>重看比试</button>
+      {report.arenaReply ? <button onClick={async ()=>{
+        try {await navigator.clipboard.writeText(report.arenaReply!); setCopied('已复制，去原评论下回复吧');}
+        catch {setCopied(report.arenaReply!);}
+      }}>复制战报</button> : !pve && <button onClick={share}>分享战书</button>}</div>
+    {copied && <p role="status" className="letterCopy">{copied}</p>}
+  </section>;
+  return <section className="battle">
+    <h2>{report.title}</h2>
+    {pve && <small>第 {at+1} 场 · 共 {report.rounds.length} 场</small>}
+    <Round key={at} match={match} speed={speed} cycle={()=>setSpeed(speed===4 ? 1 : speed*2)} advance={advance} pve={pve} skip={() => setFinished(true)} />
+  </section>;
+}
+
+// Continue the last round's survivor beside the seal. This is only a visual
+// sample of the replay and never starts a new round or awards anything.
+function Verdict({match,outcome}:{match:Match;outcome:string}) {
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const side=match.victor;
+  const end=match.events.find(e=>e.type==='victory_start');
+  useEffect(()=>{
+    const ctx=canvas.current?.getContext('2d');
+    if(!ctx || !side || !end) return;
+    const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fighter=side==='a'?match.attacker:match.defender;
+    const start=performance.now();
+    let raf=0,last=-Infinity;
+    function paint(now:number) {
+      if(!reduce) raf=requestAnimationFrame(paint);
+      if(!ctx || !side || !end || now-last<32) return;
+      last=now;
+      const t=end.time+1800+(reduce?0:now-start);
+      const frame=poseAt(match,side,t,600,undefined,'mixed',true,refinePose,stance,reduce);
+      ctx.setTransform(2,0,0,2,0,0);
+      ctx.clearRect(0,0,560,204);
+      ctx.translate(side==='a'?129:431,183);
+      const scale=frame.weapon==='whip' ? .75 : frame.weapon==='spear' ? .86 : 1;
+      ctx.scale(scale,scale);ctx.translate(0,-324);
+      inkFighter(ctx,0,side,frame.pose,t,frame.weapon,1,0,frame.sheathed,fighter.martialArt.id||'');
+    }
+    paint(start);
+    return ()=>cancelAnimationFrame(raf);
+  },[match,side,end]);
+  return <div className="verdict" data-winner={side??'draw'}>
+    {side && <canvas ref={canvas} aria-hidden width={1120} height={408}/>}
+    <h1>{outcome}</h1>
+    {side && <small title={match.winner??''}>胜者 · {match.winner}</small>}
+    <em>{side==='b'&&end?.action?'交手 '+end.action+' 回':victoryLabels[end?.victoryKind??(side?'standard':'draw')]}</em>
+  </div>;
+}
+
+function Round({ match, speed, cycle, advance, pve, skip }: { match: Match; speed: number; cycle: ()=>void; advance: () => void; pve: boolean; skip: () => void }) {
+  const play = useBattlePlayback(match);
+  useEffect(() => { play.setSpeed(speed); }, [play.setSpeed,speed]);
+  const ended=play.time>=play.duration;
+  useEffect(() => { if (ended) advance(); }, [ended]);
+  return <>
+    <DuelView match={match} time={play.time}/>
+    <div className="actions">
+      <button onClick={cycle}>{speed} 倍速</button>
+      {pve && <button onClick={advance}>下一场</button>}
+      <button onClick={skip}>跳过动画</button>
+    </div>
+  </>;
+}
+
+// A reproducible match, with no calls to the reward or ladder APIs.
+export function Exhibition() {
+  const [swordBrush,setSwordBrush]=useState(false);
+  // This pair naturally lands all eight brush moves in one recorded duel.
+  const match = useMemo(()=>swordBrush
+    ? duel(decode('2325131800234499')!,decode('6966571200235936')!)
+    : duel(decode('208525831837')!,decode('572872332227')!),[swordBrush]);
+  const play = useBattlePlayback(match);
+  const brushHits = useMemo(()=>swordBrush ? match.defender.martialArt.moves.map(move=>
+    match.events.find(e=>e.type==='attack' && e.actor==='b' && e.move===move.name &&
+      match.events.some(hit=>hit.action===e.action && hit.cause==='strike' && (hit.amount??0)>0))
+  ).filter(e=>e!==undefined) : [],[match,swordBrush]);
+  const cues = swordBrush ? [
+    ['一笔勾销',brushHits.find(e=>e.move==='一笔勾销')],
+    ['有凤来仪',match.events.find(e=>e.move==='有凤来仪')],
+  ] as const : [
+    ['亢龙有悔',match.events.find(e=>e.move==='绝技·亢龙有悔')],
+    ['白蟒索命',match.events.find(e=>e.move==='绝技·白蟒索命')],
+    ['神照护心',match.events.find(e=>e.cause==='fatal_block')],
+  ] as const;
+  return <div className="exhibition">
+    <DuelView match={match} time={play.time}/>
+    <input aria-label="演武进度" type="range" min={0} max={play.duration} step={1}
+      value={Math.round(play.time)} onChange={e=>play.seek(e.target.valueAsNumber)}/>
+    <div className="showCues">
+      {swordBrush && <button onClick={()=>{play.setPlaying(false);play.seek(1550);}}>起势定格</button>}
+      {cues.map(([label,event])=>event &&
+      <button key={label} onClick={()=>{play.seek(event.time-(event.cause?1050:550));play.setPlaying(true);}}>{label}</button>)}
+      {swordBrush && <select aria-label="判官笔选招" value="" onChange={e=>{
+        play.seek(Number(e.target.value)-550); play.setPlaying(true);
+      }}>
+        <option disabled value="">八式</option>
+        {brushHits.map(e=><option key={e.time} value={e.time}>{e.move}</option>)}
+      </select>}
+    </div>
+    <div className="actions"><button onClick={play.replay}>从头播放</button>
+      <button onClick={()=>setSwordBrush(!swordBrush)}>{swordBrush?'掌鞭对招':'剑笔对招'}</button>
+      <button onClick={()=>play.time>=play.duration?play.replay():play.setPlaying(!play.playing)}>
+        {play.playing?'暂停':play.time>=play.duration?'重播':'继续'}</button></div>
+  </div>;
+}
+
+function DuelView({match,time}:{match:Match;time:number}) {
+  const {hp,turn,logs,states}=stateAt(match,time);
+  const cue=direction(match,time,turn);
+  const intro=turn===undefined;
+  const focus=turn?.actor==='a'?62:38;
+  return <>
+    <div className="duelists showPair">
+      {(['a','b'] as const).map(side=>{
+        const f=side==='a'?match.attacker:match.defender;
+        const ratio=hp[side]/f.stats.hp;
+        const trail=lifeTrail(match,side,time,hp[side])/f.stats.hp;
+        return <div key={side} data-side={side}>
+          <div className="fighterLabel">
+            {f.card?<Portrait card={f.card}/>:<span className="enemySeal">{Array.from(f.name)[0]}</span>}
+            <div><strong>{f.name}</strong><small>{f.martialArt.name}</small></div>
+          </div>
+          <div className="vitality" role="meter" aria-label={f.name+'气血'} aria-valuemin={0} aria-valuemax={f.stats.hp} aria-valuenow={hp[side]}>
+            <i style={{transform:'scaleX('+trail+')'}}/><i style={{transform:'scaleX('+ratio+')'}}/>
+          </div>
+          <b>{hp[side]} / {f.stats.hp}</b>
+        </div>;
+      })}
+      <span className="crossing" aria-hidden>战</span>
+    </div>
+    <div className="arenaInk">
+      <div className="arenaShot" style={cue.drain ? {filter:`grayscale(${cue.drain})`} : undefined}>
+        <div className="mistBank"/>
+        <InkStage battle={match} time={time} sceneTheme="classic"
+          motionMode={turn && (turn.actor==='a'?match.attacker:match.defender).martialArt.id==='short_panguanbi'?'current':'mixed'}
+          presentation={{figure:inkFighter,refinePose,stance,extraDistance,
+          frameScene(ctx,frames,width,reduced) {
+            const {scale,offset}=framing(frames,width,reduced?0:cue.zoom,reduced ? .5 : focus/100);
+            ctx.translate(offset,324*(1-scale));ctx.scale(scale,scale);
+          }}}/>
+      </div>
+      <div className="callout" data-side={cue.side} data-finish={cue.finish}>
+        {cue.title&&<span>{cue.title}</span>}
+      </div>
+      <div className="statusRail">{(['a','b'] as const).map(side=><span key={side}>
+        {states[side].slice(-3).map(s=><i key={s}>{statusLabels[s]||s}</i>)}
+      </span>)}</div>
+    </div>
+    <p className="battleLine">
+      <span>{cue.finish?'终局':intro?'开场':'第 '+turn.action+' 手'}</span>
+      {cue.finish?victoryLabels[match.events.find(e=>e.type==='victory_start')?.victoryKind||'standard']:logs[logs.length-1]||'双方抱拳，准备出招'}
+    </p>
+  </>;
+}
+
+// Viewing a decisive exchange never calls the original settlement hooks.
+function Moment({match,close}:{match:Match;close:()=>void}) {
+  const play=useBattlePlayback(match);
+  const moment=useMemo(()=>recap(match),[match]);
+  useEffect(()=>{ play.seek(moment.at); },[moment]);
+  return <section className="battle moment">
+    <h2>关键回合</h2>
+    <DuelView match={match} time={play.time}/>
+    <div className="actions"><button onClick={()=>{play.seek(moment.at);play.setPlaying(true);}}>再看一次</button>
+      <button onClick={close}>返回战报</button></div>
+  </section>;
+}

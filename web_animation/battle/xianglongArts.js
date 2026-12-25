@@ -311,7 +311,7 @@ function drawProceduralInkDragon(ctx, startX, startY, endX, endY, time, alpha, g
     ctx.restore();
 }
 
-export function xianglongMotion(event, time, travel, dodged = false) {
+export function xianglongMotion(event, time, travel, dodged = false, articulated = false) {
     const move = xianglongArt.moves.find((item) => item.name === event?.move);
     if (!move) return undefined;
 
@@ -326,6 +326,7 @@ export function xianglongMotion(event, time, travel, dodged = false) {
 
     const launch = smooth((time - 420) / 420);
     let progress = launch * (1 - recover);
+    let groundStep = 0;
     let lift = 0;
     let opacity = 1;
     let blink = 0;
@@ -343,7 +344,8 @@ export function xianglongMotion(event, time, travel, dodged = false) {
             // Sinking horse stance, left bracing palm, right heavy flat palm push.
             height = mix(74, 59, active);
             lean = -10 * prep * (1 - snapIn) + 23 * snapIn;
-            progress = 0.78 * smooth((time - 420) / 390) * (1 - recover);
+            groundStep = 0.78;
+            progress = groundStep * smooth((time - 420) / 390) * (1 - recover);
             frontOff = [mix(12, 74, snapIn), mix(16, 4, snapIn)];
             rearOff = [mix(-14, -42, active), mix(24, 14, active)];
             break;
@@ -353,7 +355,8 @@ export function xianglongMotion(event, time, travel, dodged = false) {
             const coil = smooth((time - 120) / 360) * (1 - snapIn);
             height = mix(74, 50, coil) + 22 * snapIn;
             lean = -17 * coil + 24 * snapIn;
-            progress = 0.88 * snap(time, 510, 320, 2.4) * (1 - recover);
+            groundStep = 0.88;
+            progress = groundStep * snap(time, 510, 320, 2.4) * (1 - recover);
             frontOff = [mix(-6, 72, snapIn), mix(28, -22, snapIn)];
             rearOff = [mix(-18, -44, active), mix(24, 16, active)];
             break;
@@ -377,7 +380,8 @@ export function xianglongMotion(event, time, travel, dodged = false) {
             const p2 = snap(time, 735, 195, 3.0);
             height = mix(74, 62, active);
             lean = -12 * prep * (1 - p1) + 18 * p1 + 10 * p2;
-            progress = 0.94 * smooth((time - 400) / 410) * (1 - recover);
+            groundStep = 0.94;
+            progress = groundStep * smooth((time - 400) / 410) * (1 - recover);
             const frontPulse = p1 * (1 - 0.52 * smooth((time - 700) / 110)) + 0.52 * snap(time, 855, 95, 2.2);
             frontOff = [mix(12, 74, frontPulse), mix(18, -8, frontPulse)];
             rearOff = [mix(-26, 76, p2), mix(16, 4, p2)];
@@ -428,7 +432,8 @@ export function xianglongMotion(event, time, travel, dodged = false) {
             const youhui = smooth((time - 1020) / 140) * (1 - recover);
             height = mix(74, 53, gather) + 9 * snapIn;
             lean = -16 * gather + 27 * snapIn - 6 * youhui;
-            progress = 0.32 * smooth((time - 430) / 340) * (1 - recover);
+            groundStep = 0.32;
+            progress = groundStep * smooth((time - 430) / 340) * (1 - recover);
             const swirl = Math.sin(clamp(time / 600) * Math.PI * 2) * 14 * gather;
             frontOff = [mix(6 - swirl, 78 - 10 * youhui, snapIn), mix(16 + swirl * 0.5, -2, snapIn)];
             rearOff = [mix(-18 + swirl, 68 - 10 * youhui, snapIn), mix(24 - swirl * 0.5, 4, snapIn)];
@@ -461,6 +466,17 @@ export function xianglongMotion(event, time, travel, dodged = false) {
     const stride = airborne ? 26 : 36 + 21 * smooth((time - 360) / 340) * (1 - recover) + 4 * settle * (1 - follow);
     const backFoot = airborne ? [-stride - 8, -24] : [-stride, 0];
     const frontFoot = airborne ? [stride * 0.78, -32] : [stride, 0];
+    if (articulated && groundStep) {
+        // Close the rear foot first, then step out into the palm. Reversing
+        // the same path on recovery leads with the front foot.
+        const phase = clamp(progress / groundStep);
+        const distance = Math.min(68, Math.max(0, travel - (move.ranged ? 0 : 12)) * groundStep);
+        for (const [i, foot] of [backFoot, frontFoot].entries()) {
+            const swing = smooth(phase * 2 - i);
+            foot[0] += distance * (swing - phase);
+            foot[1] = -20 * Math.sin(Math.PI * swing);
+        }
+    }
     const [backKnee, backFootPt] = twoBone(hip, backFoot, 48, -1);
     const [knee, footPt] = twoBone(hip, frontFoot, 48, -1);
 
@@ -497,7 +513,7 @@ export function drawXianglongEffects(ctx, event, local, sampleAt, target, dir, i
         const domainAlpha = smooth((local - 320) / 180) * (1 - smooth((local - 1080) / 320));
         ctx.save();
         ctx.fillStyle = `rgba(38, 25, 11, ${domainAlpha * (webEnhanced ? 0.26 : 0.14)})`;
-        ctx.fillRect(-40, -40, width + 80, 510);
+        ctx.fillRect(-width / 2, -215, width * 2, 860);
         ctx.restore();
     }
 

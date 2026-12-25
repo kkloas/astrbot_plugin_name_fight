@@ -48,7 +48,7 @@ export function drawStripSlicedImage(
     },
 ): void;
 
-export function xianglongMotion(event: BattleEvent, time: number, travel: number, dodged?: boolean): {
+export function xianglongMotion(event: BattleEvent, time: number, travel: number, dodged?: boolean, articulated?: boolean): {
     x: number;
     lift: number;
     opacity: number;

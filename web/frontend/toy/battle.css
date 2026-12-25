@@ -1,0 +1,86 @@
+/* Shared by live bouts, the exhibition and the end-of-match replay. */
+.battle h2,.results>small{margin:0;letter-spacing:.1em}
+.battle h2{font-size:clamp(23px,4.6svh,32px)}
+dialog:has(.exhibition){width:min(96%,498px);padding:18px 12px 14px;max-height:96svh;overflow:auto}
+dialog:has(.exhibition) h2{margin:0;font-size:27px}
+.duelists.showPair{position:relative;align-items:flex-start;gap:0;margin:16px 0 7px;isolation:isolate}
+.duelists.showPair>div{width:46%;min-width:0;--side:#9e3325;--bright:#b04432;--origin:left}
+.duelists.showPair>div+div{--side:#0e5256;--bright:#31746f;--origin:right}
+.crossing{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%) rotate(-8deg);font:26px brush,serif;color:#88683b}
+.duelists .fighterLabel{gap:7px;min-height:42px}
+.duelists .fighterLabel>div{min-width:0;flex:auto}
+.duelists .fighterLabel strong,.duelists .fighterLabel small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.duelists .fighterLabel strong{font-size:clamp(14px,4vw,17px);color:var(--side)}
+.duelists .fighterLabel small{color:#634f38;font-size:12px}
+.duelists .fighterLabel .portrait,.duelists .enemySeal{width:40px;height:40px;border:1px solid var(--side);border-radius:50%;box-shadow:0 0 0 2px #fbf6e7,0 0 0 3px #9470376b}
+.duelists .enemySeal{background:var(--side);color:#fae8bc}
+.vitality{position:relative;isolation:isolate;height:7px;margin:8px 0 2px;background:#3e30292e;box-shadow:0 0 0 1px #70472e40;transform:skew(-12deg);overflow:hidden;border-radius:1px}
+.vitality i,.vitality:after{position:absolute;inset:0;background:#daa147;transform-origin:var(--origin);content:""}
+.vitality i+i{background:linear-gradient(0deg,var(--side),var(--bright))}
+.vitality:after{background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#fff9d97a calc(20% - 1px) 20%)}
+.duelists.showPair b{color:var(--side);font:600 13px/1.4 Georgia,serif;letter-spacing:.04em}
+.arenaInk{position:relative;isolation:isolate;overflow:hidden;background:#f4efe2;border-block:1px solid #98805c80;box-shadow:0 3px 10px #31230d12}
+.arenaShot{position:relative}
+.mistBank,.mistBank:before,.mistBank:after{position:absolute;inset:0;content:"";pointer-events:none}
+.mistBank:before{background:var(--river) center 77%/100% 145% no-repeat;filter:grayscale(1);opacity:.50}
+.mistBank:after{background:linear-gradient(#faf6eacc,transparent 28%,#fffaf059 45%,#fffaf280 69%,#ebe4d260 76%,#fcf6e6bf 83%,#f6f0e1c7),radial-gradient(ellipse at center,#fffcf16b,transparent 77%)}
+.arenaInk .ink-duel-canvas{position:relative;margin:0;display:block;width:100%;aspect-ratio:600 / 430;border:0;border-radius:0}
+.callout{position:absolute;inset:4.5% 0 auto;pointer-events:none;color:var(--ink);display:flex;justify-content:center;font:clamp(20px,5.7vw,27px)/1.2 brush,KaiTi,serif;text-shadow:0 1px 1px #fff,0 0 9px #fffced}
+.callout span{display:flex;align-items:center;gap:10px;letter-spacing:.07em;max-width:96%;white-space:nowrap;overflow:hidden}
+.callout[data-side=a]{color:#753227}
+.callout[data-side=b]{color:#0c5358}
+.callout span:before,.callout span:after{content:"";height:1px;width:34px;background:linear-gradient(90deg,transparent,currentColor)}
+.callout span:after{transform:rotate(180deg)}
+.callout[data-finish=true]{font-size:clamp(17px,4.7vw,23px)}
+.callout[data-finish=true] span{display:block;text-overflow:ellipsis}
+.callout[data-finish=true] span:before,.callout[data-finish=true] span:after{content:none}
+.statusRail{position:absolute;bottom:2.2%;inset-inline:2%;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.statusRail span{display:flex;gap:3px;flex-wrap:wrap;max-width:49%}
+.statusRail span+span{justify-content:flex-end}
+.statusRail i{color:#653b31;background:#fbf6eac9;padding:2px 5px;font:12px/1.25 KaiTi,serif;border-radius:2px}
+.statusRail span+span i{background:#fbf6eac9;color:#254944}
+.battleLine,.exhibition .battleLine{margin:8px 0;min-height:3.25em;display:flex;justify-content:center;align-items:center;text-align:left;gap:8px;color:var(--ink);font-size:clamp(13px,3.5vw,15px);line-height:1.55}
+.battleLine span{border:1px solid #a35e3d80;color:#8e3925;font-size:12px;flex-shrink:0;letter-spacing:.04em;padding:1px 5px}
+.exhibition input{margin:0 0 8px}
+.showCues button{font:16px brush,serif;background:#fff8e6aa}
+.showCues select{width:19%;padding:0 2px;border:1px solid #98713f;border-radius:3px;font:16px brush,serif;color:#78281f;background-color:#f5e5ce}
+@media(max-width:360px){.showCues:has(select) :is(button,select){font-size:14px}}
+@media(prefers-reduced-motion:reduce){.arenaShot{filter:none!important}}
+.moment .actions button{min-width:40%}
+.verdict{--seal:73%;--hero:23%;position:relative;isolation:isolate;width:min(100%,352px);margin:7px auto 11px;padding-bottom:22px;aspect-ratio:560/204;box-sizing:content-box}
+.verdict[data-winner=b]{--seal:27%;--hero:77%}
+.verdict[data-winner=draw]{--seal:50%}
+.verdict:before{content:"";position:absolute;inset:0 -4%;background:var(--river) center 78%/cover;filter:grayscale(1);opacity:.38;mask-image:radial-gradient(ellipse 57% 64%,#000 31%,transparent 99%);z-index:-1}
+.verdict canvas{position:absolute;inset:0;width:100%;height:auto;pointer-events:none;animation:foldIn .55s ease-out}
+.verdict small,.verdict em{position:absolute;bottom:0;left:var(--hero);transform:translateX(-50%);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:14px/20px KaiTi,serif;color:var(--ink)}
+.verdict em{left:var(--seal);color:#825126;letter-spacing:.12em}
+.results h1{position:absolute;left:var(--seal);top:calc(50% - 11px);translate:-50% -50%;display:grid;place-items:center;width:2.25em;aspect-ratio:1;margin:0;color:#972e1d;font:clamp(37px,13vw,51px)/1 brush,serif;animation:verdict .42s .13s both cubic-bezier(.24,.82,.37,1.25)}
+.earnedStars span{display:inline-block;margin:0 3px;animation:foldIn .32s .38s both ease-out}
+.earnedStars span:nth-child(2){animation-delay:.5s}
+.earnedStars span:nth-child(3){animation-delay:.62s}
+@keyframes foldIn{from{transform:translateY(6px);opacity:0}}
+.results h1:before,.results h1:after{content:"";position:absolute;inset:0;border:3px solid currentColor;border-left-width:7px;border-bottom-width:1px;border-radius:49% 56% 54% 51%;transform:rotate(-22deg)}
+.results h1:after{inset:4% 0 0 4%;opacity:.55;transform:rotate(34deg);border-bottom-width:4px;border-left-width:1px}
+.results[data-outcome="负"] h1,.results[data-outcome="惜败"] h1,.results[data-outcome="平局"] h1{color:#375654}
+@keyframes verdict{from{transform:scale(1.45) rotate(-9deg);opacity:0}}
+.results .rounds{margin:16px auto 6px;border:0;border-block:1px solid #98794f70;border-radius:0;background:#fffaf094}
+.recapRow{width:100%;display:grid;grid-template-columns:1fr 15% 1fr;gap:4px 8px;font-size:15px;padding:9px 0}
+.recapRow+button{border-top:1px dashed var(--line)}
+.recapRow span:first-child,.recapRow small{text-align:left}
+.recapRow span:nth-child(3),.recapRow i{text-align:right}
+.recapRow small{grid-column:1 / 3;color:#64523b}
+.recapRow i{font:14px/1.4 KaiTi,serif;color:var(--red)}
+@media(max-width:360px),(max-height:660px){
+  .duelists.showPair{margin-top:7px;margin-bottom:4px}
+  .duelists .fighterLabel .portrait,.duelists .enemySeal{width:31px;height:31px}
+  .duelists .fighterLabel{min-height:34px}
+  .duelists .fighterLabel strong{font-size:13px}
+  .vitality{margin-top:5px;height:7px}
+  .battleLine,.exhibition .battleLine{margin:4px 0}
+  dialog:has(.exhibition){padding:10px 8px}
+  .battle .actions button{margin-top:0}
+  .shell:has(.battle) main{padding:5px 0}
+}
+@media(prefers-reduced-motion:reduce){
+  .results h1,.verdict canvas,.earnedStars span{animation:none}
+}

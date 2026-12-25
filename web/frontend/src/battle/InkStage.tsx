@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { stateAt, type ReplayBattle } from './replay';
 import { motionVariantFor, type MotionMode } from './motionVariants';
-import { draw, poseAt } from '../../../../web_animation/battle/InkStage.js';
+import { draw, poseAt, type StageOptions } from '../../../../web_animation/battle/InkStage.js';
 import { weaponFor } from '../../../../web_animation/battle/martialVisuals.js';
 import type { SceneTheme } from '../../../../web_animation/battle/wuxiaMasterArts';
 export { draw, poseAt };
@@ -14,6 +14,7 @@ export function InkStage({
   motionMode = 'mixed',
   webEnhanced = true,
   sceneTheme = 'sunset',
+  presentation,
 }: {
   battle: ReplayBattle;
   time: number;
@@ -21,17 +22,18 @@ export function InkStage({
   motionMode?: MotionMode;
   webEnhanced?: boolean;
   sceneTheme?: SceneTheme;
+  presentation?: Pick<StageOptions,'figure'|'frameScene'|'refinePose'|'stance'|'extraDistance'>;
 }) {
   const canvas=useRef<HTMLCanvasElement>(null);
-  const latest=useRef({battle,time,effects,motionMode,webEnhanced,sceneTheme});
-  latest.current={battle,time,effects,motionMode,webEnhanced,sceneTheme};
+  const latest=useRef({battle,time,effects,motionMode,webEnhanced,sceneTheme,presentation});
+  latest.current={battle,time,effects,motionMode,webEnhanced,sceneTheme,presentation};
   const paint=() => {
     const element=canvas.current;
     if(!element) return;
     const width=element.getBoundingClientRect().width;
     const logicalWidth=width<600?600:1000;
     element.style.aspectRatio=`${logicalWidth} / 430`;
-    const ratio=Math.min(window.devicePixelRatio||1,2);
+    const ratio=Math.min(Math.max(window.devicePixelRatio||1,latest.current.presentation?1.75:1),2);
     const w=Math.max(1,Math.round(width*ratio));
     const h=Math.round(w*430/logicalWidth);
     if(element.width!==w || element.height!==h) {element.width=w;element.height=h;}
@@ -46,11 +48,11 @@ export function InkStage({
         window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         latest.current.effects,
         latest.current.motionMode,
-        { webEnhanced: latest.current.webEnhanced, sceneTheme: latest.current.sceneTheme },
+        { webEnhanced: latest.current.webEnhanced, sceneTheme: latest.current.sceneTheme, ...latest.current.presentation },
       );
     }
   };
-  useEffect(paint,[battle,time,effects,motionMode,webEnhanced,sceneTheme]);
+  useEffect(paint,[battle,time,effects,motionMode,webEnhanced,sceneTheme,presentation]);
   useEffect(()=>{
     const observer=new ResizeObserver(paint);
     if(canvas.current) observer.observe(canvas.current);

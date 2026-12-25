@@ -1,0 +1,462 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { blocked } from './names.ts';
+import { code, decode, duel, fighter, pack, packRatings, rollStars, validHero } from './game.ts';
+import { packLevels, packModes, canOpen, forge, storeForged, fresh, gain, feed, breakthrough, openPack, beginNaming, recruitSummon, buyPack, sign, buy, refresh, reroll, chooseSkill, parseSave, visit, restore, tick, readSave, settleDuel } from './progress.ts';
+import { challenge, claim, dailyTrainingXP, stages, relay, leadTeam, unlocked } from './pve.ts';
+
+const hero = { seed: 2, alias: 13, rating: 1, hp: 0, atk: 0, spd: 0, fights: 0, wins: 0 };
+
+test('all 10000 ordinary outcomes, half-star cutoffs, guarantees and fate odds', () => {
+  const counts = Array(11).fill(0);
+  for (let i=0;i<10000;i++) counts[(rollStars(()=>(i+.5)/10000)-1)*2]++;
+  assert.deepEqual(counts,[1000,1800,2100,2000,1600,950,400,99,50,0,1]);
+  assert.equal(rollStars(()=>.9949),5);
+  assert.equal(rollStars(()=>.9999),6);
+  assert.deepEqual(packRatings('fate',()=>.002999),[6,6,6]);
+  assert.deepEqual(packRatings('fate',()=>.003),[5,5,5]);
+  assert.deepEqual(packRatings('ten',()=>0),[1,1,1,1,1,1,1,1,1,4]);
+  assert.deepEqual(packRatings('five',()=>0),[1,1,1,1,3.5]);
+  const rolls=[.999,...Array(9).fill(0)];
+  assert.deepEqual(packRatings('ten',()=>rolls.shift()),[5,1,1,1,1,1,1,1,1,1]);
+});
+
+test('each edition can give an innate six at its first available level',t=>{
+  let rolls=[];
+  t.mock.method(Math,'random',()=>rolls.shift()??.4);
+  for (const kind of ['trio','five','ten','focus']) {
+    const s=fresh();
+    s.level=packLevels[kind];
+    if (kind==='five') sign(s);
+    s.bag.focus_token=1;
+    rolls=[.995,.99999];
+    openPack(s,kind);
+    assert.deepEqual(s.pending.cards.slice(0,2).map(c=>c.rating),[5,6]);
+    beginNaming(s,1);
+    forge(s,['@'],{nickname:'初见'});
+    const c=parseSave(JSON.stringify(s)).heroes[0];
+    assert.equal(c.rating,6);
+    assert.ok(!c.ascended);
+    assert.deepEqual(fighter(decode(code(c))).stats,fighter(c).stats);
+  }
+});
+
+test('level, check-in and pack rewards are issued exactly once', () => {
+  const s = fresh();
+  sign(s); sign(s);
+  assert.equal(s.coins,50);
+  assert.equal(s.packs,12);
+  assert.equal(gain(s,100+125+150+175+1),39);
+  assert.equal(s.level,5);
+  assert.equal(s.xp,1);
+  openPack(s);
+  const pending = structuredClone(s);
+  openPack(s);
+  assert.deepEqual(s,pending);
+  assert.equal(s.packs,50);
+  assert.equal(s.pending.cards.length,3);
+  assert.equal(s.hand,undefined);
+  const expected = 1 + 5;
+  assert.equal(s.xp,expected);
+  beginNaming(s,1);
+  assert.equal(s.hand.length,15);
+  const partner = s.hand.slice(1).find(c => !blocked(s.hand[0]+c));
+  forge(s,[s.hand[0],partner],{nickname:'路人甲'});
+  assert.equal(s.xp,expected);
+  storeForged(s,0);
+  storeForged(s,1);
+  assert.equal(s.heroes.length,1);
+  settleDuel(s,true); settleDuel(s,false);
+  assert.equal(s.coins,78);
+  s.packs = 0;
+  openPack(s);
+  assert.equal(s.pending,undefined);
+  assert.equal(s.hand,undefined);
+});
+
+test('shop, half-star thresholds, breakthrough and special summon preview', () => {
+  const s = fresh();
+  s.heroes.push({ ...hero });
+  const h = s.heroes[0];
+  buy(s,'star_exp_pill_s');
+  assert.equal(s.bag.star_exp_pill_s,0);
+  s.level=20;
+  s.days=7;
+  s.coins = 800 + 900 + 90;
+  for (const id of ['star_exp_pill_m','special_summon_token','breakthrough_pill']) buy(s,id);
+  assert.equal(s.coins,0);
+  feed(s,'star_exp_pill_m');
+  assert.equal(h.rating,1.5);
+  assert.equal(h.exp,20);
+  s.bag.star_exp_pill_m = 30;
+  while(h.rating < 5 && s.bag.star_exp_pill_m) feed(s,'star_exp_pill_m',true);
+  assert.equal(h.rating,5);
+  assert.equal(h.exp,0);
+  assert.equal(s.bag.star_exp_pill_m,11);
+  const before = fighter(h);
+  breakthrough(s);
+  assert.equal(fighter(h).stats.hp, Math.round(before.stats.hp*1.1));
+  assert.equal(s.bag.breakthrough_pill,0);
+  assert.ok(validHero(h));
+  assert.deepEqual(fighter(decode(code(h))), fighter(h));
+  openPack(s,'special');
+  const first = structuredClone(s.summon);
+  openPack(s,'special');
+  assert.deepEqual(s.summon,first);
+  assert.equal(first.rating,5);
+  assert.equal(s.bag.special_summon_token,1);
+  beginNaming(s,0,true);
+  forge(s,['@'],{nickname:'路人甲'},true);
+  assert.equal(s.bag.special_summon_token,0);
+  assert.equal(s.heroes.length,2);
+  recruitSummon(s,1);
+  assert.equal(s.heroes[1].title.final_name,'路人甲');
+  assert.equal(s.summonHand,undefined);
+  assert.equal(s.heroes[1].seed,first.seed);
+  assert.equal(s.bag.special_summon_token,0);
+});
+
+test('skill selection and rerolls update portable challenge snapshots for all three skill types', () => {
+  const s = fresh();
+  s.heroes.push({ ...hero, rating: 4.5 });
+  const h = s.heroes[0];
+  s.bag.martial_token_choice = 3;
+  for (const skill of ['art','step','inner']) {
+    reroll(s,skill,true);
+    const candidates = s.choice.options;
+    assert.equal(new Set(candidates).size,3);
+    chooseSkill(s,candidates[0]);
+    assert.equal(h[skill],candidates[0]);
+    assert.deepEqual(fighter(decode(code(h))),fighter(h));
+  }
+  s.bag.martial_token_basic = 1;
+  const old = h.art;
+  reroll(s,'art');
+  assert.notEqual(h.art,old);
+  assert.deepEqual(fighter(decode(code(h))),fighter(h));
+  for (let seed = 0; seed < 100; seed++) {
+    const rival = {...h,seed,rating:6};
+    const left = duel(h,rival), right = duel(rival,h);
+    assert.deepEqual(left.hp,{a:right.hp.b,b:right.hp.a});
+  }
+});
+
+test('v1 roster and challenges retain the old stats and can progress', () => {
+  const legacy = { ...decode('025054008'), fights: 2, wins: 1 };
+  globalThis.localStorage = { getItem: k => k.endsWith('v1') ? JSON.stringify({heroes:[legacy],active:0}) : null };
+  const s = readSave();
+  delete globalThis.localStorage;
+  assert.deepEqual(s.heroes[0],legacy);
+  assert.deepEqual(s.team,[0]);
+  s.level=20; s.days=7;
+  s.bag.breakthrough_pill = 1;
+  breakthrough(s);
+  assert.equal(code(s.heroes[0]).length,14);
+  assert.deepEqual(fighter(decode(code(s.heroes[0]))),fighter(s.heroes[0]));
+});
+
+test('all 30 stages create bounded relay replays, each survivor carries actual HP', () => {
+  const s = fresh();
+  s.team = [0,1,2];
+  s.heroes = s.team.map(i => ({ ...hero, seed:i*29, rating:6 }));
+  assert.equal(stages.length,30);
+  for (const [i,stage] of stages.entries()) {
+    const result = relay(s,i,1,() => .51);
+    assert.ok(result.rounds.length > 0 && result.rounds.length <= stage.enemies.length + 2);
+    for (const [j,r] of result.rounds.entries()) {
+      assert.ok(r.events.every(e => e.hpAfter === undefined || (e.hpAfter >= 0 && e.hpAfter <= e.maxHp)));
+      if (!j || stage.trait.between_duels || i >= 12) continue;
+      const prev = result.rounds[j-1];
+      if (prev.victor === 'a') assert.equal(r.attacker.currentHp, prev.hp.a);
+      else assert.equal(r.defender.currentHp, prev.hp.b);
+    }
+  }
+});
+
+test('stage locks, first clear, repeat drops, daily energy and chapter chests', () => {
+  const s = fresh();
+  assert.equal(challenge(s,0),undefined);
+  s.team = [0,1,2];
+  s.heroes = s.team.map(i => ({...hero,seed:i+1,rating:6}));
+  assert.equal(challenge(s,1),undefined);
+  assert.equal(challenge(s,0,0,true),undefined);
+  assert.ok(challenge(s,0,0,false,() => .56).stars);
+  assert.equal(s.energy,90);
+  assert.equal(s.coins,20);
+  assert.equal(s.xp,60+dailyTrainingXP-100);
+  assert.equal(s.level,2);
+  s.stars['1-1'] = 3;
+  challenge(s,0,0,true,() => .01);
+  assert.equal(s.bag.star_exp_pill_s,1);
+  assert.equal(s.coins,25);
+  assert.equal(s.xp,80+dailyTrainingXP-100);
+  visit(s,'2099-01-01');
+  assert.equal(s.trainedToday,false);
+  s.stars['1-2'] = 3;
+  claim(s,0,6); claim(s,0,6); claim(s,0,12);
+  assert.equal(s.coins,75);
+  assert.equal(s.chests.length,1);
+  refresh(s,s.last + 3*tick);
+  assert.equal(s.energy,83);
+  s.bag.energy_pill = 2;
+  restore(s); restore(s);
+  assert.equal(s.energy,100);
+  assert.equal(s.bag.energy_pill,1);
+  s.energy=0;
+  assert.equal(challenge(s,0),undefined);
+});
+
+test('shop packs cost exactly one duel win and never consume an in-progress pack', () => {
+  const s=fresh();
+  s.coins=19;
+  buyPack(s);
+  assert.equal(s.coins,19);
+  assert.equal(s.packs,10);
+  openPack(s);
+  const pending=structuredClone(s.pending);
+  s.coins=20;
+  buyPack(s); buyPack(s);
+  assert.equal(s.packs,10);
+  assert.equal(s.coins,0);
+  assert.deepEqual(s.pending,pending);
+  const xp = fresh();
+  assert.equal(gain(xp,100),8);
+  xp.level=4;
+  assert.equal(gain(xp,175),15);
+});
+
+test('one to three distinct allies can venture, but only a full team can sweep',()=>{
+  const s=fresh();
+  s.heroes=[0,1,2,3].map(seed=>({...hero,seed,rating:6}));
+  for (const team of [[],[0,0],[0,1,2,3],[4]]) {
+    s.team=team;
+    assert.equal(challenge(s,0),undefined);
+    assert.equal(s.energy,100);
+  }
+  s.team=[];
+  leadTeam(s,0);
+  assert.equal(challenge(s,0,0,false,()=>.56).stars,1);
+  assert.equal(s.stars['1-1'],1);
+  assert.equal(s.energy,90);
+  leadTeam(s,1);
+  assert.deepEqual(s.team,[1,0]);
+  assert.equal(challenge(s,0,0,false,()=>.56).stars,2);
+  assert.equal(s.stars['1-1'],2);
+  leadTeam(s,2);
+  assert.equal(challenge(s,0,0,false,()=>.56).stars,3);
+  leadTeam(s,3);
+  assert.deepEqual(s.team,[3,2,1]);
+  leadTeam(s,2);
+  assert.deepEqual(s.team,[2,3,1]);
+  s.team=[2];
+  assert.equal(challenge(s,0,0,true),undefined);
+  assert.equal(s.energy,70);
+});
+
+test('multi packs charge once, survive reload and keep one fully named fighter', () => {
+  for (const [kind,size,cost,min] of [['five',5,1,3.5],['ten',10,3,4]]) {
+    const s=fresh();
+    s.level=packLevels[kind];
+    s.coins=10;
+    s.packs=cost-1;
+    openPack(s,kind);
+    assert.equal(s.coins,10);
+    assert.equal(s.pending,undefined);
+    assert.equal(s.xp,0);
+    s.packs++;
+    if (kind==='five') {
+      s.coins=9;
+      openPack(s,kind);
+      assert.equal(s.coins,9);
+      assert.equal(s.packs,1);
+      assert.equal(s.pending,undefined);
+      s.coins++;
+    }
+    openPack(s,kind);
+    assert.equal(s.coins,kind==='five'?0:10);
+    const cards=s.pending.cards;
+    assert.equal(cards.length,size);
+    assert.ok(Math.max(...cards.map(c=>c.rating))>=min);
+    assert.equal(new Set(cards.map(c=>c.art)).size,size);
+    assert.equal(s.packs,0);
+    assert.equal(s.xp,5*cost);
+    beginNaming(s,size-1);
+    const restored=parseSave(JSON.stringify(s));
+    openPack(restored,'trio');
+    assert.deepEqual(restored.pending,s.pending);
+    assert.equal(restored.coins,s.coins);
+    forge(restored,['@'],{nickname:'独孤'});
+    assert.equal(restored.heroes[0].seed,cards.at(-1).seed);
+    assert.equal(restored.active,0);
+    assert.deepEqual(restored.team,[0]);
+    assert.equal(restored.pending,undefined);
+    assert.equal(restored.forged,undefined);
+    assert.equal(parseSave(JSON.stringify(restored)).heroes.length,1);
+  }
+});
+
+test('first boss rewards a special token exactly once and subsequent chapters have no waiting period',()=>{
+  const s=fresh();
+  s.team=[0,1,2];
+  s.heroes=s.team.map(i=>({...hero,seed:i+1,rating:6}));
+  s.stars['1-5']=3;
+  const result=challenge(s,5,0,false,()=>.56);
+  assert.ok(result.stars);
+  assert.match(result.text,/特殊召唤令/);
+  assert.equal(s.bag.special_summon_token,1);
+  const copy=parseSave(JSON.stringify(s));
+  challenge(copy,5,0,false,()=>.56);
+  assert.equal(copy.bag.special_summon_token,1);
+  openPack(copy,'special');
+  assert.equal(copy.summon.rating,5);
+  assert.equal(copy.days,1);
+  assert.equal(unlocked(copy,12),false);
+  copy.stars['2-6']=copy.stars['4-6']=3;
+  assert.equal(unlocked(copy,12),true);
+  assert.equal(unlocked(copy,24),true);
+});
+
+test('milestones open in order and locked packs and tokens never charge',()=>{
+  const s=fresh();
+  for(const [level,available] of [[1,1],[2,2],[3,3],[4,3],[5,4],[9,4],[10,5],[14,5],[15,6]]) {
+    s.level=level;
+    assert.deepEqual(packModes.filter(k=>canOpen(s,k)),['trio','five','ten','focus','special','fate'].slice(0,available));
+    s.coins=2000;
+    s.fatePacks=s.bag.focus_token=s.bag.special_summon_token=1;
+    const copy=structuredClone(s);
+    for(const kind of packModes.slice(available)) openPack(s,kind);
+    if(level<5) buy(s,'focus_token');
+    if(level<10) buy(s,'special_summon_token');
+    assert.deepEqual(s,copy);
+  }
+});
+
+test('previously paid draws and previews can finish below the new level gates',()=>{
+  const old=fresh();
+  old.pending={kind:'ten',cards:pack('ten'),xp:15,bonus:0};
+  old.summon=pack('fate')[0];
+  old.bag.special_summon_token=1;
+  const s=parseSave(JSON.stringify(old));
+  beginNaming(s,2);
+  forge(s,['@'],{nickname:'先来'});
+  beginNaming(s,0,true);
+  forge(s,['@'],{nickname:'后到'},true);
+  assert.deepEqual(s.heroes.map(h=>h.seed),[old.pending.cards[2].seed,old.summon.seed]);
+  assert.equal(s.packs,old.packs);
+  assert.equal(s.bag.special_summon_token,0);
+});
+
+test('fate starts at 15, catches up unpaid milestones and never pays twice',()=>{
+  const s=fresh();
+  s.level=14;
+  gain(s,399);
+  assert.equal(s.fatePacks,0);
+  gain(s,1);
+  assert.deepEqual([s.level,s.fatePacks,s.nextFateLevel],[15,1,25]);
+  for(const [level,oldNext,count,next] of [[14,20,0,15],[16,20,1,25],[20,30,0,25],[25,30,1,35],[34,40,0,35]]) {
+    const saved=parseSave(JSON.stringify({...fresh(),level,nextFateLevel:oldNext}));
+    assert.deepEqual([saved.fatePacks,saved.nextFateLevel],[count,next]);
+    assert.equal(parseSave(JSON.stringify(saved)).fatePacks,count);
+  }
+});
+
+test('training and milestone rewards are independent of visits',()=>{
+  const s=fresh();
+  s.heroes=[{...hero,rating:4.5,exp:500}];
+  s.bag.star_exp_pill_s=1;
+  feed(s,'star_exp_pill_s',true);
+  assert.equal(s.heroes[0].rating,5);
+  assert.equal(s.bag.star_exp_pill_s,0);
+  gain(s,1800);
+  s.coins=800;
+  buy(s,'special_summon_token');
+  assert.equal(s.coins,0);
+  openPack(s,'special');
+  assert.equal(s.summon.rating,5);
+  assert.deepEqual([s.level,s.bag.focus_token,s.bag.special_summon_token],[10,2,2]);
+  s.bag.breakthrough_pill=1;
+  gain(s,674);
+  assert.equal(s.level,11);
+  breakthrough(s);
+  assert.equal(s.bag.breakthrough_pill,1);
+  gain(s,1);
+  assert.equal(s.level,12);
+  breakthrough(s);
+  assert.ok(s.heroes[0].ascended);
+  assert.equal(s.bag.breakthrough_pill,0);
+  gain(s,3175);
+  assert.deepEqual([s.days,s.level,s.fatePacks],[1,20,1]);
+  openPack(s,'fate');
+  assert.ok(s.pending.cards.every(c=>[5,6].includes(c.rating)&&!c.ascended));
+  assert.equal(parseSave(JSON.stringify(s)).fatePacks,0);
+  gain(s,8000);
+  assert.deepEqual([s.level,s.fatePacks,s.nextFateLevel],[40,2,45]);
+  visit(s,'2098-01-04');
+  visit(s,'2098-01-04');
+  visit(s,'2098-01-01');
+  assert.equal(s.days,2);
+  assert.equal(s.fatePacks,2);
+});
+
+test('old previews, level gifts and completed first boss rewards migrate only once',()=>{
+  const legacy={...fresh(),level:20,summon:{...hero,rating:6}};
+  legacy.bag.special_summon_token=1;
+  legacy.stars['1-6']=1;
+  delete legacy.days;
+  delete legacy.nextFateLevel;
+  delete legacy.bag.focus_token;
+  const loaded=parseSave(JSON.stringify(legacy));
+  assert.deepEqual([loaded.bag.special_summon_token,loaded.bag.focus_token,loaded.fatePacks],[3,4,1]);
+  assert.deepEqual(parseSave(JSON.stringify(loaded)).bag,loaded.bag);
+  assert.equal(parseSave(JSON.stringify(loaded)).fatePacks,1);
+  beginNaming(loaded,0,true);
+  forge(loaded,['@'],{nickname:'旧友'},true);
+  assert.equal(loaded.heroes[0].rating,6);
+  assert.equal(loaded.bag.special_summon_token,2);
+  const paid=parseSave(JSON.stringify({...legacy,days:8,nextFate:14,fatePacks:0}));
+  assert.equal(paid.fatePacks,0);
+  assert.equal(paid.nextFateLevel,25);
+});
+
+test('focus uses one token and selects the strongest of three equal builds for every stat', t=>{
+  const s=fresh();
+  s.level=5;
+  openPack(s,'focus','eva');
+  assert.equal(s.pending,undefined);
+  s.bag.focus_token=1;
+  openPack(s,'focus','eva');
+  assert.equal(s.bag.focus_token,0);
+  assert.equal(s.packs,10);
+  assert.equal(parseSave(JSON.stringify(s)).pending.focus,'eva');
+  let rolls=[];
+  t.mock.method(Math,'random',()=>rolls.shift()??.4);
+  for (const stat of ['hp','atk','def','spd','crt','eva']) {
+    rolls=[...Array(18).fill(.5),.1,.8];
+    const cards=pack('focus',stat);
+    const c=cards[0];
+    assert.equal(fighter(c).stats[stat],Math.max(...[5000,1000,8000].map(seed=>fighter({...c,seed}).stats[stat])));
+    assert.deepEqual(fighter(decode(code(c))).stats,fighter(c).stats);
+  }
+});
+
+test('full roster never overwrites without confirmation and long-code rewards stop at ten per day',()=>{
+  const s=fresh();
+  s.heroes=Array.from({length:5},(_,alias)=>({...hero,alias}));
+  const before=structuredClone(s.heroes);
+  openPack(s);
+  beginNaming(s,0);
+  forge(s,['@'],{nickname:'小白'});
+  assert.deepEqual(s.heroes,before);
+  const draft=parseSave(JSON.stringify(s));
+  draft.choice={slot:1,options:[1,2,3],skill:'art'};
+  storeForged(draft,1);
+  assert.deepEqual(draft.heroes,before);
+  storeForged(draft,2);
+  assert.equal(draft.heroes[2].title.final_name,'小白');
+  for(let i=0;i<11;i++) settleDuel(draft,true);
+  assert.equal(draft.coins,200);
+  assert.equal(draft.heroes[2].wins,11);
+  visit(draft,'2099-01-01');
+  settleDuel(draft,true);
+  assert.equal(draft.coins,220);
+});

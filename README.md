@@ -4,7 +4,7 @@
 
 # Name Fight · 名字武林
 
-**基于姓名哈希生成侠客的 AstrBot 群聊武侠对战插件 × Web 实时水墨演武平台**
+**Name Fight 三端合集 · Bilibili Toy 掌上名战江湖 × Web 水墨演武 × AstrBot 群聊对战**
 
 [![AstrBot Plugin](https://img.shields.io/badge/AstrBot-Plugin-7c3aed?style=flat-square)](https://github.com/AstrBotDevs/AstrBot)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -15,6 +15,22 @@
 [🎬 动画演示](#水墨战斗动画演示) · [✨ 核心特色](#核心特色) · [🚀 一分钟上手](#新手一分钟上手) · [📖 养成与玩法教程](#完整玩法与养成教程) · [🌐 Web 端与观战](#web-端pve-历练与观战) · [📜 完整指令表](#完整指令速查表) · [🛠️ 安装与部署](#安装与部署)
 
 </div>
+
+## 从哪里开始
+
+| 版本 | 使用场景 | 入口 |
+| --- | --- | --- |
+| Bilibili Toy | 手机竖屏开包、铸名、历练、战书与本机擂台 | [运行、打包与平台接入状态](./web/frontend/toy/README.md) · [源码](./web/frontend/toy/) |
+| Web | 账号、在线对战、历练、世界 Boss、观战 | [前端](./web/frontend/src/) · [服务端](./web/backend/) · [部署](#安装与部署) |
+| Bot | AstrBot 群聊指令、战斗结算与 GIF 回放 | [插件入口](./main.py) · [指令表](#完整指令速查表) · [渲染器](./web_battle_renderer.py) |
+
+三端共用[战斗动画](./SHARED_ANIMATION.md)和[水墨特效 V3 规范](./web_animation/battle/INK_VFX_REFERENCE.md)。Web 与 Bot 由 Python 结算。Toy 有独立存档与 TypeScript 战斗实现，通过对照测试验证规则。下文的群聊指令和 Web 登录说明不适用于 Toy。
+
+### 分支用途
+
+- `main` 汇集三端。新功能从这里开分支，按对应客户端测试后再合入。
+- `dev-web` 是早期 Web 开发来源。`codex/web-practice-update`、`codex/live-bot-spectator` 的改动已并入主线。历史 Bot 基线保留作比对。
+- [独立 Bot 发行分支](https://github.com/kkloas/astrbot_plugin_name_fight/tree/release-plugin-1-4-2) 面向插件安装，目录与存储方式独立。同步修复时按功能移植，避免删除 Web 或覆盖共享账号逻辑。
 
 ---
 

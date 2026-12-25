@@ -12,6 +12,8 @@ import { sampleMove } from './sampleMotion.js';
 import { moveMotion } from './moveMotion.js';
 import { profileFor, themeColors } from './moveProfiles.js';
 import { drawMoveTheme } from './moveEffects.js';
+import { judgeMotion, judgeScore, drawJudgeInk } from './judgeBrush.js';
+import { heartBeat, guardPose, plantKnee, drawHeartGuard } from './heartGuard.js';
 import { constrainRig } from './rig.js';
 import { swordSequenceFor } from './swordSequences.js';
 import { drawSwordSequenceEffects } from './swordEffects.js';
@@ -110,7 +112,7 @@ function stroke(ctx, points, width, color) {
     points.slice(1).forEach(p => ctx.lineTo(...p));
     ctx.stroke();
 }
-function fighter(ctx, x, side, pose, time, weapon, alpha = 1, lift = 0, sheathed = false, artId, trailSamples) {
+function classicFighter(ctx, x, side, pose, time, weapon, alpha = 1, lift = 0, sheathed = false, artId, trailSamples) {
     if (isMasterArt(artId))
         drawMasterSash(ctx, side, time, alpha, artId, trailSamples);
     drawCurvedFigure(ctx, x, (side === 'a' ? 1 : -1) * (pose.facing || 1), pose, time, weapon, alpha, lift, sheathed, artId);
@@ -181,15 +183,21 @@ function motionPoses(technique, weapon, type) {
     }
     return { idle, gather, strike };
 }
-export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhanced = false) {
+function homeX(side, width, extraDistance) {
+    return side === 'a' ? width * .235 - extraDistance / 2 : width * .765 + extraDistance / 2;
+}
+export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhanced = false, refinePose, stance, reducedMotion = false, extraDistance = 0) {
     battle = visualBattle(battle);
     const dir = side === 'a' ? 1 : -1;
     const actor = side === 'a' ? battle.attacker : battle.defender;
     const weapon = weaponFor(actor);
-    const home = width * (side === 'a' ? .235 : .765);
+    const home = homeX(side, width, extraDistance);
     const ranged = weapon === 'needles' || weapon === 'zither';
     const reach = weapon === 'spear' ? 210 : weapon === 'brush' ? 113 : weapon === 'unarmed' ? 94 : 165;
-    const travel = ranged ? 0 : width * .53 - reach;
+    // Melee closes the whole extra gap. The ink whip can uncoil across it
+    // from a much shorter step because its tip follows the target below.
+    const approach = webEnhanced && weapon === 'whip' ? extraDistance * .22 : extraDistance;
+    const travel = ranged ? 0 : width * .53 - reach + approach;
     let x = home;
     let lift = 0;
     let opacity = 1, blink = 0;
@@ -200,10 +208,15 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     const local = turn ? time - turn.time : -1;
     const events = turn ? battle.events.filter(e => e.action === turn.action) : [];
     const attack = events.find(e => e.type === 'attack');
-    const variant = motionVariantFor(battle, attack, mode);
+    const brush = stance && mode !== 'legacy' && judgeScore(attack);
+    const variant = brush ? 'current' : motionVariantFor(battle, attack, mode);
     const technique = (variant === 'legacy' ? legacyTechniqueFor : techniqueFor)(attack, actor);
     const motion = motionPoses(technique, weapon, actor.martialArt.type);
-    let pose = blend(motion.idle, motion.gather, .05 + Math.sin(time / 530) * .025);
+    // Author the resting targets before blending, so attacks and reactions
+    // can use the same entry/exit pose without moving the strike keyframes.
+    if (stance) motion.idle = stance(motion.idle, { side, time, weapon: state.weaponsReady[side] ? weapon : 'unarmed',
+        victory: hp > 0 ? victory : undefined, reducedMotion });
+    let pose = stance ? motion.idle : blend(motion.idle, motion.gather, .05 + Math.sin(time / 530) * .025);
     const outcome = events.find(e => e.type === 'dodge' || (e.type === 'damage' && e.cause === 'strike'));
     const victim = turn?.actor === 'a' ? battle.defender : battle.attacker;
     const impact = impactFor(outcome, victim.stats.hp, technique);
@@ -275,21 +288,33 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
             // The preceding choreography is the retained f39413d animation path.
             const authoredTime = attack.martialArtId === 'short_shenghuoling' ? holyTime(t, contact) :
                 attack.martialArtId === 'sword_xuantie' ? heavyTime(t, contact) : attack.martialArtId === 'staff_bainiaochaofeng' ? phoenixTime(t, contact, attack.move) : attack.martialArtId === 'whip_baimang' ? serpentTime(t, contact) : attack.martialArtId === 'fist_qishang' ? qishangTime(t, contact) : t;
-            const moveFrame = variant === 'current' && attack && (webEnhanced && attack.martialArtId === 'whip_baimang'
+            const moveFrame = brush ? judgeMotion(brush, t, contact, travel, outcome) :
+                variant === 'current' && attack && (webEnhanced && attack.martialArtId === 'whip_baimang'
                 ? serpentMotion(attack, authoredTime, travel, true)
-                : moveMotion(attack, authoredTime, travel, weapon, outcome?.type === 'dodge'));
+                : moveMotion(attack, authoredTime, travel, weapon, outcome?.type === 'dodge', Boolean(refinePose)));
             if (moveFrame) {
                 const frame = moveFrame;
                 const transition = ['fist_qishang', 'staff_bainiaochaofeng', 'whip_baimang'].includes(attack.martialArtId) ? smooth(authoredTime / 140) : smooth(t / 140) * (1 - smooth((t - 1620) / 120));
                 x = home + dir * frame.x;
                 pose = blend(motion.idle, frame.pose, transition);
+                // Let the waist initiate the step before the hands leave a
+                // weapon-specific guard. Recover the guard during the bound
+                // without changing the feet, strike frames or contact time.
+                if (stance && (t < 300 || t > 1440) && ['sword', 'blade', 'katana', 'brush', 'needles'].includes(weapon)) {
+                    const follow = smooth(t / 300) * (1 - smooth((t - 1440) / 300));
+                    const arms = blend(motion.idle, frame.pose, follow);
+                    pose.points[4] = arms.points[4];
+                    pose.points[6] = arms.points[6];
+                    pose.sword = arms.sword;
+                }
                 if (attack.martialArtId === 'whip_baimang') {
                     const other = side === 'a' ? 'b' : 'a';
-                    const defenderFrame = poseAt(battle, other, time, width, turn, mode);
-                    const shift = (defenderFrame.x - width * (other === 'a' ? .235 : .765)) * dir;
+                    const origin = homeX(other, width, extraDistance);
+                    const target = stance && outcome?.type === 'dodge' ? origin :
+                        poseAt(battle, other, time, width, turn, mode, webEnhanced, refinePose, stance, reducedMotion, extraDistance).x;
                     if (webEnhanced) {
-                        pose.whip = inkWhipPath(attack.move, authoredTime, frame.pose.points[6], [(defenderFrame.x - x) * dir, -95 - frame.lift]);
-                    } else pose.whip = frame.pose.whip.map((p, j, arr) => [p[0] + shift * smooth(j / (arr.length - 1)), p[1]]);
+                        pose.whip = inkWhipPath(attack.move, authoredTime, stance ? pose.points[6] : frame.pose.points[6], [(target - x) * dir, -95 - frame.lift]);
+                    } else pose.whip = frame.pose.whip.map((p, j, arr) => [p[0] + (target - origin) * dir * smooth(j / (arr.length - 1)), p[1]]);
                 }
                 if (attack.martialArtId === 'short_shenghuoling' || attack.martialArtId === 'fist_qishang' || isMasterArt(attack.martialArtId)) {
                     pose.facing = frame.pose.facing;
@@ -340,10 +365,14 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     if (skip && skipAge >= 0 && skipAge < 1520 && hp > 0) {
         pose = blend(motion.idle, skip.reason === 'disarmed' ? poses.pickup : poses.hit, Math.sin(Math.PI * clamp(skipAge / 1520)) * .85);
     }
-    if (hp <= 0) {
+    const death = hp <= 0 ? battle.events.filter(e => e.target === side && e.hpAfter === 0 && e.time <= time).pop() : undefined;
+    // A fatal block and its damage are two events in the same action.
+    const saved = refinePose && death && battle.events.some(e => e.action === death.action && e.target === side &&
+        e.type === 'heal' && e.cause === 'fatal_block' && e.time >= death.time && e.hpAfter > 0);
+    if (hp <= 0 && !saved) {
         opacity = 1;
         blink = 0;
-        const death = battle.events.filter(e => e.target === side && e.hpAfter === 0 && e.time <= time).pop();
+        const reaction = pose, reactionX = x;
         pose = blend(poses.hit, poses.fallen, smooth((time - (death?.time || time)) / 560));
         const deathTurn = battle.events.find(e => e.type === 'turn_start' && e.action === death?.action);
         const deathAttack = battle.events.find(e => e.type === 'attack' && e.action === death?.action);
@@ -354,6 +383,17 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
         }
         if (death?.cause === 'strike')
             x -= dir * (18 + impact.force * 40) * smooth((time - death.time) / 240);
+        if (refinePose && death && time - death.time < 145) {
+            const fall = smooth((time - death.time) / 145);
+            pose = blend(reaction, pose, fall);
+            x = reactionX + (x - reactionX) * fall;
+        }
+    }
+    else if (victory && stance) {
+        pose = motion.idle;
+        x = home;
+        lift = blink = 0;
+        opacity = 1;
     }
     else if (victory) {
         opacity = 1;
@@ -395,30 +435,54 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
         const recovery = smooth((local - contact - 470) / 260);
         if (recovery > 0) {
             const whip = pose.whip;
-            const restingPose = blend(motion.idle, motion.gather, .05 + Math.sin(time / 530) * .025);
+            const restingPose = stance ? motion.idle : blend(motion.idle, motion.gather, .05 + Math.sin(time / 530) * .025);
             pose = blend(pose, restingPose, recovery);
             pose.whip = whip;
             x += (home - x) * recovery;
             lift *= 1 - recovery;
         }
     }
+    // The Toy stance opts into the recovery. A real knockout always wins
+    // over a previous save, including a second damage event in this turn.
+    const rescue = stance && !reducedMotion && !victory && hp > 0 && events.find(e =>
+        e.type === 'heal' && e.cause === 'fatal_block' && e.target === side && time >= e.time && time-e.time < 830);
+    const guard = rescue && guardPose(motion.idle, weapon, heartBeat(rescue, attack, turn, time));
+    if (guard?.weight) {
+        pose = blend(pose, guard.pose, guard.weight);
+        // Anchor both feet through the weight-bearing part of the kneel.
+        // A reflected blow can save the attacker at the far end of a lunge.
+        // Sample the instant before the guard so the retreat cannot drag it.
+        let ground = home;
+        if (turn.actor !== side && outcome?.type === 'damage')
+            ground -= dir*(12+impact.force*20);
+        else if (attack && attack.time < rescue.time)
+            ground = poseAt(battle, side, rescue.time-1, width, turn, mode, webEnhanced, refinePose, stance, reducedMotion, extraDistance).x;
+        x += (ground-x)*guard.weight;
+        lift *= 1-guard.weight;
+        blink *= 1-guard.weight;
+        opacity += (1-opacity)*guard.weight;
+    }
     pose = constrainRig(pose);
+    if (refinePose)
+        pose = refinePose(pose, { time, lift, art: attack?.actor === side && variant === 'current' ? attack.martialArtId : undefined });
+    if (guard?.weight) plantKnee(pose,guard.weight);
     if (pose.whip && attack?.martialArtId === 'whip_baimang' && turn?.actor === side) {
-        const recovery = smooth((local - contact - 470) / 260);
-        if (recovery > 0) {
+        const rest = Math.max(stance ? 1 - smooth(local / 240) : 0, smooth((local - contact - 470) / 260));
+        if (rest > 0) {
             const hand = pose.points[6], angle = pose.sword;
             const cos = Math.cos(angle), sin = Math.sin(angle);
             pose.whip = pose.whip.map((point, index, all) => {
                 const u = index / (all.length - 1), rx = 8 + 171 * u;
                 const ry = Math.sin(u * 8.1 - time / 100) * Math.sin(u * Math.PI) * 19;
                 const resting = [hand[0] + rx * cos - ry * sin, hand[1] + rx * sin + ry * cos];
-                return [point[0] + (resting[0] - point[0]) * recovery, point[1] + (resting[1] - point[1]) * recovery];
+                return [point[0] + (resting[0] - point[0]) * rest, point[1] + (resting[1] - point[1]) * rest];
             });
         }
     }
     return { x, pose, lift, opacity, blink, weapon: state.weaponsReady[side] ? weapon : 'unarmed', technique, armed: state.weaponsReady[side], sheathed, variant };
 }
 export function draw(ctx, battle, time, width, reducedMotion, effects, mode, options = {}) {
+    const fighter = options.figure || classicFighter;
     battle = visualBattle(battle);
     ctx.clearRect(0, 0, width, 430);
     drawBossBackdrop(ctx, battle, width);
@@ -426,12 +490,14 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     const sceneTheme = options?.sceneTheme || (webEnhanced ? 'sunset' : 'classic');
     const showStains = options?.battleStains ?? (webEnhanced && sceneTheme !== 'classic');
     const state = stateAt(battle, time);
-    const frameAt = (side, at, turn) => poseAt(battle, side, at, width, turn, mode, webEnhanced);
+    const extraDistance = options.extraDistance ?? 0;
+    const frameAt = (side, at, turn) => poseAt(battle, side, at, width, turn, mode, webEnhanced, options.refinePose, options.stance, reducedMotion, extraDistance);
     const frames = { a: frameAt('a', time, state.turn), b: frameAt('b', time, state.turn) };
     const turn = state.turn;
     const attack = turn && battle.events.find(e => e.action === turn.action && e.type === 'attack');
     const striker = attack?.actor === 'a' ? battle.attacker : battle.defender;
-    const variant = motionVariantFor(battle, attack, mode);
+    const brush = options.stance && mode !== 'legacy' && judgeScore(attack);
+    const variant = brush ? 'current' : motionVariantFor(battle, attack, mode);
     const technique = (variant === 'legacy' ? legacyTechniqueFor : techniqueFor)(attack, striker);
     const outcome = attack && battle.events.find(e => e.action === attack.action && (e.cause === 'strike' || e.type === 'dodge'));
     const victim = attack?.actor === 'a' ? battle.defender : battle.attacker;
@@ -454,6 +520,8 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         ctx.fillStyle = `rgba(32,39,35,${focus * .17})`;
         ctx.fillRect(0, 0, width, 430);
     }
+    // Fit the entire action layer, including weapons, particles and hit labels.
+    options.frameScene?.(ctx, frames, width, reducedMotion);
     if (effects && !reducedMotion && attack?.martialArtId === 'sword_xuantie' && force.hit)
         ctx.translate(...heavyShake(attack.move, impactAge));
     if (effects && !reducedMotion && attack?.martialArtId !== 'sword_xuantie' && force.heavy && impactAge >= 0 && impactAge < 220) {
@@ -463,6 +531,12 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     ctx.lineCap = 'round';
     stroke(ctx, [[width * .065, 329], [width * .4, 329], [width * .72, 330], [width * .94, 329]], 1, 'rgba(44,49,40,.25)');
     stroke(ctx, [[width * .159, 333], [width * .396, 333]], .6, 'rgba(44,49,40,.15)');
+    // Deposit the ink on the paper before painting either silhouette.
+    if (effects && brush && turn && frames[attack.actor].armed) {
+        const dir = attack.actor === 'a' ? 1 : -1;
+        drawJudgeInk(ctx, attack, brush, turnLocal, (outcome?.time ?? turn.time+950)-turn.time,
+            t => frameAt(attack.actor,turn.time+t,turn), dir, force.hit, reducedMotion);
+    }
     for (const side of ['a', 'b']) {
         const frame = frames[side];
         const actor = side === 'a' ? battle.attacker : battle.defender;
@@ -477,7 +551,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         if (effects && state.hp[side] > 0)
             drawArtAura(ctx, frame, dir, state.states[side], time, state.stacks[side]);
         const local = turn ? time - turn.time : -1;
-        if (effects && actor.martialArt.id !== 'zither_duanzhi' && attack?.actor === side && !isNewMove(attack) && !expandedMoveFor(attack) && !masterMoveFor(attack))
+        if (effects && !brush && actor.martialArt.id !== 'zither_duanzhi' && attack?.actor === side && !isNewMove(attack) && !expandedMoveFor(attack) && !masterMoveFor(attack))
             drawPreparation(ctx, technique, x, dir, local, ['needles', 'zither'].includes(weapon));
         ctx.restore();
         const dodging = battle.events.find(e => e.type === 'dodge' && e.target === side && time >= e.time - 100 && time < e.time + 550);
@@ -504,6 +578,8 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
                     ghostPose = constrainRig({ ...ghostPose, points });
                 }
                 const offset = (i - (ghostPoses.length - 1) / 2) * 30;
+                if (options.refinePose)
+                    ghostPose = options.refinePose(ghostPose, { time, lift, art: actor.martialArt.id });
                 fighter(ctx, x + dir * offset, side, ghostPose, time, weapon, fade * 0.22 * frame.opacity, lift, frame.sheathed, actor.martialArt.id);
             }
         }
@@ -531,9 +607,11 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             }
             ctx.restore();
         }
-        const sashSamples = effects && !reducedMotion && isMasterArt(actor.martialArt.id)
-            ? Array.from({ length: 6 }, (_, k) => frameAt(side, Math.max(0, time - k * 28), turn))
-            : undefined;
+        const sashSamples = !effects || reducedMotion ? undefined : options.figure
+            ? [frameAt(side, Math.max(turn?.time || 0, time - 105), turn)]
+            : isMasterArt(actor.martialArt.id)
+                ? Array.from({ length: 6 }, (_, k) => frameAt(side, Math.max(0, time - k * 28), turn))
+                : undefined;
         fighter(ctx, x, side, pose, time, weapon, frame.opacity, lift, frame.sheathed, actor.martialArt.id, sashSamples);
         drawBossPresence(ctx, battle, side, frame, time, state, effects, reducedMotion);
         if (!frame.armed && weaponFor(actor) !== 'unarmed') {
@@ -548,7 +626,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             ctx.restore();
         }
     }
-    if (effects && attack?.actor) {
+    if (effects && attack?.actor && !brush) {
         const side = attack.actor;
         const actor = side === 'a' ? battle.attacker : battle.defender;
         const dir = side === 'a' ? 1 : -1;
@@ -559,7 +637,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         const targetSide = side === 'a' ? 'b' : 'a';
         // A missed attack passes through the original position instead of tracking
         // the dodging fighter and looking like a successful hit.
-        const targetX = outcome?.type === 'dodge' ? width * (side === 'a' ? .765 : .235) : frames[targetSide].x;
+        const targetX = outcome?.type === 'dodge' ? homeX(targetSide, width, extraDistance) : frames[targetSide].x;
         const age = contactTime(time - attack.time, (outcome?.time || attack.time + 400) - attack.time, force.hold);
         const emission = outcome && time > outcome.time ? frameAt(side, outcome.time, turn) : frame;
         const sample = variant === 'current' ? sampleMove(attack) : undefined;
@@ -677,6 +755,15 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         if (!side)
             continue;
         const eventTurn = battle.events.find(e => e.type === 'turn_start' && e.action === event.action);
+        if (options.stance && event.type === 'guard' && event.sourceSkill?.id === 'shenzhao_jing' &&
+            battle.events.some(e => e.action === event.action && e.target === side && e.cause === 'fatal_block' && e.time <= time))
+            continue;
+        if (options.stance && event.type === 'heal' && event.cause === 'fatal_block' && eventTurn) {
+            // Toy already labels this event above the canvas.
+            if (effects && state.hp[side] > 0 && eventTurn === turn && !state.ended)
+                drawHeartGuard(ctx,frames[side],side === 'a' ? 1 : -1,heartBeat(event,attack,eventTurn,time),reducedMotion);
+            continue;
+        }
         const x = frameAt(side, event.time, eventTurn).x;
         const otherSide = event.fromSide || (event.actor !== side ? event.actor : side === 'a' ? 'b' : 'a');
         const otherX = otherSide ? frameAt(otherSide, event.time, eventTurn).x : x;
@@ -724,8 +811,16 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         ctx.fillStyle = event.type === 'heal' ? '#405b45' : event.type === 'damage' ? '#892f27' : '#353b32';
         ctx.strokeStyle = 'rgba(250,249,237,.88)';
         ctx.lineWidth = 3;
-        ctx.strokeText(text, x, labelY - phase * 22);
-        ctx.fillText(text, x, labelY - phase * 22);
+        let labelX = x;
+        if (extraDistance) {
+            // The camera follows the attacker, but long status labels must
+            // remain readable even when their owner dodges to the margin.
+            const { a, e } = ctx.getTransform();
+            const pad = ctx.measureText(text).width / 2 + 6;
+            labelX = Math.max(pad - e / a, Math.min(x, (ctx.canvas.width - e) / a - pad));
+        }
+        ctx.strokeText(text, labelX, labelY - phase * 22);
+        ctx.fillText(text, labelX, labelY - phase * 22);
         ctx.restore();
     }
     if (webEnhanced && effects && !reducedMotion) {

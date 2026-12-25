@@ -145,8 +145,8 @@ function score(p, t) {
     keys.push([950, contact], [1040, contact], [1140, follow], [1240, guard], [1740, guard]);
     return sample(keys, t);
 }
-export function moveMotion(event, t, travel, weapon, missed = false) {
-    const master = masterMotion(event, t, travel, missed);
+export function moveMotion(event, t, travel, weapon, missed = false, articulated = false) {
+    const master = masterMotion(event, t, travel, missed, articulated);
     if (master) return master;
     const expanded = expandedMotion(event, t, travel);
     if (expanded) return expanded;

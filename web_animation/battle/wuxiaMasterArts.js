@@ -115,8 +115,8 @@ export function masterTechnique(event, fighter) {
     };
 }
 
-export function masterMotion(event, time, travel, dodged = false) {
-    if (event?.martialArtId === 'palm_xianglong') return xianglongMotion(event, time, travel, dodged);
+export function masterMotion(event, time, travel, dodged = false, articulated = false) {
+    if (event?.martialArtId === 'palm_xianglong') return xianglongMotion(event, time, travel, dodged, articulated);
     const art = masterArts[event?.martialArtId];
     const move = masterMoveFor(event);
     if (!art || !move) return undefined;
@@ -141,7 +141,7 @@ export function masterMotion(event, time, travel, dodged = false) {
     let lean = -9 * prep + 26 * launch;
     let rearAngle = -2.35;
     let rearReach = 48;
-    let twoHanded = false;
+    let grip = 0;
 
     switch (move.style) {
         case 'rise': {
@@ -153,13 +153,9 @@ export function masterMotion(event, time, travel, dodged = false) {
             reach = 48 + 28 * ease(strike);
             height = 78 - 15 * crouch + 6 * ease(strike);
             lean = 12 * crouch + 13 * ease(strike);
-            if (wipe > 0.05) {
-                rearAngle = mix(-1.2, 0.35, wipe);
-                rearReach = 44;
-            } else {
-                rearAngle = -2.55;
-                rearReach = 54;
-            }
+            const guide = articulated ? smooth(wipe / 0.5) : Number(wipe > 0.05);
+            rearAngle = mix(-2.55, mix(-1.2, 0.35, wipe), guide);
+            rearReach = mix(54, 44, guide);
             break;
         }
         case 'crescent': {
@@ -261,7 +257,7 @@ export function masterMotion(event, time, travel, dodged = false) {
             arm = mix(0.1, -2.45, charge * (1 - flash)) + 2.52 * flash;
             sword = mix(-0.4, -2.85, charge * (1 - flash)) + 2.92 * flash;
             reach = mix(44, 78, flash);
-            rearAngle = flash > 0.4 ? -2.7 : 0.65;
+            rearAngle = articulated ? mix(0.65, Math.PI * 2 - 2.7, flash) : flash > 0.4 ? -2.7 : 0.65;
             rearReach = 52;
             break;
         }
@@ -271,7 +267,8 @@ export function masterMotion(event, time, travel, dodged = false) {
             reach = 54 + 24 * ease(strike);
             height = 72;
             lean = -12 * prep + 29 * launch;
-            twoHanded = time > 450 && time < 1050;
+            grip = articulated ? smooth((time - 330) / 120) * (1 - smooth((time - 1050) / 140))
+                : Number(time > 450 && time < 1050);
             break;
         }
         case 'crush': {
@@ -280,7 +277,7 @@ export function masterMotion(event, time, travel, dodged = false) {
             reach = 58 + 20 * ease(strike);
             height = 75 - 8 * follow;
             lean = -14 * prep + 28 * ease(strike);
-            twoHanded = true;
+            grip = 1;
             break;
         }
         case 'upper': {
@@ -312,7 +309,7 @@ export function masterMotion(event, time, travel, dodged = false) {
             sword = arm + 0.18;
             reach = 52 + 24 * Math.max(first * (1 - second), second);
             lean = 25 * launch;
-            twoHanded = second > 0.2;
+            grip = articulated ? smooth((time - 710) / 135) : Number(second > 0.2);
             break;
         }
         case 'ground_wave': {
@@ -326,7 +323,7 @@ export function masterMotion(event, time, travel, dodged = false) {
             arm = mix(-2.25, 0.56, slam);
             sword = mix(-2.55, 0.48, slam);
             reach = 56 + 20 * slam;
-            twoHanded = true;
+            grip = 1;
             break;
         }
         case 'storm': {
@@ -336,7 +333,7 @@ export function masterMotion(event, time, travel, dodged = false) {
             reach = 54 + 22 * cleave;
             height = 78 - 8 * cleave;
             lean = -13 * prep * (1 - cleave) + 28 * cleave;
-            twoHanded = true;
+            grip = 1;
             break;
         }
         case 'domain_blade': {
@@ -351,7 +348,7 @@ export function masterMotion(event, time, travel, dodged = false) {
             arm = mix(-2.35 * gather, 0.52, cleave);
             sword = mix(-2.65 * gather, 0.46, cleave);
             reach = 56 + 22 * cleave;
-            twoHanded = true;
+            grip = 1;
             break;
         }
     }
@@ -370,7 +367,8 @@ export function masterMotion(event, time, travel, dodged = false) {
     let frontTarget = [shoulders[1][0] + Math.cos(arm) * reach, shoulders[1][1] + Math.sin(arm) * reach];
     let rearTarget = [shoulders[0][0] + Math.cos(rearAngle) * rearReach, shoulders[0][1] + Math.sin(rearAngle) * rearReach];
 
-    if (twoHanded) {
+    if (grip > 0) {
+        const freeHand = frontTarget.slice();
         const gripGap = 15;
         for (let i = 0; i < 8; i++) {
             for (const [root, off] of [[shoulders[1], 0], [shoulders[0], gripGap]]) {
@@ -383,7 +381,12 @@ export function masterMotion(event, time, travel, dodged = false) {
                 }
             }
         }
-        rearTarget = [frontTarget[0] - gripGap * Math.cos(sword), frontTarget[1] - gripGap * Math.sin(sword)];
+        const handle = [frontTarget[0] - gripGap * Math.cos(sword), frontTarget[1] - gripGap * Math.sin(sword)];
+        if (grip < 1) {
+            // Bring the supporting hand in under the hilt before closing the grip.
+            rearTarget = [mix(rearTarget[0], handle[0], grip), mix(rearTarget[1], handle[1], grip) + 14 * Math.sin(Math.PI * grip)];
+            frontTarget = frontTarget.map((v, i) => mix(freeHand[i], v, grip));
+        } else rearTarget = handle;
     }
 
     const [elbow, hand] = twoBone(shoulders[1], frontTarget, 40, 1);
@@ -1030,7 +1033,8 @@ export function drawMasterEffects(ctx, event, local, sampleAt, target, dir, impa
         ctx.fillStyle = event.martialArtId === 'sword_xuanmo'
             ? `rgba(8, 18, 28, ${domainAlpha * (webEnhanced ? 0.52 : 0.30)})`
             : `rgba(32, 9, 10, ${domainAlpha * (webEnhanced ? 0.54 : 0.32)})`;
-        ctx.fillRect(-40, -40, width + 80, 510);
+        // The action camera can follow a dash past the edge of the stage.
+        ctx.fillRect(-width / 2, -215, width * 2, 860);
         ctx.restore();
     }
 

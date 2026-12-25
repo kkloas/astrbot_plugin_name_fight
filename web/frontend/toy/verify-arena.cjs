@@ -1,0 +1,166 @@
+// Use the project's existing browser harness. Isolated HTTP + SQLite, never a user's arena.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { once } = require('node:events');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const output = path.resolve(__dirname,'../../../output/playwright/toy');
+const url = 'http://127.0.0.1:4199/';
+(async()=>{
+  const {createArena,serve}=await import('./arena-service.mjs');
+  const {fresh,storageKey}=await import('./progress.ts');
+  const {decode}=await import('./game.ts');
+  const arena=createArena();
+  const server=serve(arena,0);
+  await once(server,'listening');
+  const service='http://127.0.0.1:'+server.address().port+'/arena';
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  const errors=[];
+  const snap=async (page,name)=>{
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForTimeout(150);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name);
+    await page.screenshot({path:path.join(output,'pvp-'+name+'.png'),fullPage:true});
+  };
+  const field=(p,k)=>p.evaluate(({key,k})=>JSON.parse(localStorage.getItem(key))[k],{key:storageKey,k});
+  const click=async (p,label)=>p.getByRole('button',{name:label,exact:true}).click();
+  const player=async (card,platform=false)=>{
+    const p=await browser.newPage({viewport:{width:390,height:844},permissions:['clipboard-read','clipboard-write'],reducedMotion:'reduce'});
+    p.setDefaultTimeout(4200);
+    p.on('pageerror',e=>errors.push(e.message));
+    await p.route('http://127.0.0.1:4201/arena',async route=>{
+      if (platform) errors.push('hosted client reached local service');
+      const response=await route.fetch({url:service,headers:{...route.request().headers(),origin:new URL(p.url()).origin}});
+      await route.fulfill({response});
+    });
+    if(platform) await p.addInitScript(()=>{
+      window.toy={
+        getRankList:async function({period,withScoreNote}){
+          if(period!=='week'||!withScoreNote)throw Error('missing rank params');
+          return this.score ? [{rank:1,nickname:'来客',...this.score},{rank:2,nickname:'无快照玩家',score:1250}] : [];
+        },
+        getMyRank:async function(){return {ranked:!!this.score,rank:1};},
+        submitScore:async function(data){this.score=data;}
+      };
+    });
+    await p.goto(card.startsWith('0157') ? url.replace('127.0.0.1','localhost') : url);
+    const save=fresh();
+    save.heroes.push({...decode(card),wins:0,fights:0});
+    save.team=[0];
+    await p.evaluate(({key,save})=>localStorage.setItem(key,JSON.stringify(save)),{key:storageKey,save});
+    await p.reload();
+    await click(p,'擂台');
+    return p;
+  };
+  try {
+    const a=await player('0748131800113403');
+    const b=await player('0157571200302409');
+    await click(a,'侠客录');
+    await click(a,'分享战书');
+    await click(a,'摆擂生成六位码');
+    await click(a,'摆下擂台');
+    await a.getByRole('button',{name:'刷新对手'}).waitFor();
+    await snap(a,'rank');
+    await click(a,'战书');
+    const ticket=await a.locator('.post strong').textContent();
+    await a.bringToFront();
+    await click(a,'复制战书');
+    await a.getByText('已复制 · 六位码仅限连接此擂台的玩家').waitFor();
+    const text=await a.evaluate(()=>navigator.clipboard.readText());
+    assert.ok(text.includes(ticket));
+    await b.bringToFront();
+    await b.evaluate(text=>{
+      const clipboardData=new DataTransfer();
+      clipboardData.setData('text',text);
+      window.dispatchEvent(new ClipboardEvent('paste',{clipboardData}));
+    },text);
+    await b.locator('.opponent .portrait').waitFor();
+    await snap(b,'invite');
+    await click(b,'接下战书');
+    await b.getByRole('button',{name:'1 倍速'}).waitFor();
+    await click(b,'跳过动画');
+    await snap(b,'reply');
+    assert.equal(await field(b,'coins'),20);
+    await click(b,'重看比试');
+    await click(b,'跳过动画');
+    await click(b,'复制战报');
+    await click(b,'返回擂台');
+    await b.reload();
+    await click(b,'擂台');
+    await click(b,'去摆擂');
+    await click(b,'摆下擂台');
+    await b.getByRole('button',{name:'刷新对手'}).waitFor();
+    assert.equal(await field(b,'coins'),20);
+    await a.bringToFront();
+    await a.reload();
+    await a.locator('.duelDot').waitFor();
+    await click(a,'擂台');
+    await a.locator('.arenaTabs sup').waitFor();
+    await snap(a,'unread');
+    await a.getByRole('button',{name:/恩怨录/}).click();
+    await a.locator('.duelDot').waitFor({state:'detached'});
+    await snap(a,'log');
+    await click(a,'回放');
+    await a.getByRole('button',{name:'1 倍速'}).waitFor();
+    await click(a,'跳过动画');
+    assert.equal(await a.locator('.results h1').textContent(),'负');
+    await click(a,'返回擂台');
+    await click(a,'复仇');
+    await click(a,'跳过动画');
+    await click(a,'返回擂台');
+    assert.equal(await field(a,'coins'),0);
+    await click(a,'英雄榜');
+    await click(a,'挑战');
+    await a.getByText('确认约战').waitFor();
+    await click(a,'取消');
+    await click(a,'排位');
+    await a.locator('.rankCandidate .readOpponent').click();
+    await click(a,'内功');
+    await click(a,'关闭功法详解');
+    await click(a,'挑战');
+    assert.match(await a.locator('.rankConfirm').textContent(),/飞雪/);
+    assert.equal(await a.locator('canvas').count(),0);
+    await click(a,'取消');
+    await click(a,'挑战');
+    await snap(a,'confirm');
+    await click(a,'确认排位');
+    await a.getByRole('button',{name:'1 倍速'}).waitFor();
+    await click(a,'跳过动画');
+    await snap(a,'settled');
+    await click(a,'返回擂台');
+    await a.getByText('1,144',{exact:true}).waitFor();
+    assert.equal(await field(a,'coins'),8);
+    await click(a,'英雄榜');
+    await snap(a,'board');
+    await a.setViewportSize({width:320,height:568});
+    await snap(a,'small');
+    await click(a,'恩怨录');
+    await snap(a,'history');
+    await b.reload();
+    await click(b,'擂台');
+    await b.getByText(/Elo 1,256/).waitFor();
+    assert.equal(await field(b,'coins'),25);
+    await b.reload();
+    await click(b,'擂台');
+    await b.getByText(/Elo 1,256/).waitFor();
+    assert.equal(await field(b,'coins'),25);
+    assert.equal((await field(b,'heroes'))[0].wins,3);
+    assert.equal((await field(b,'heroes'))[0].fights,3);
+    await click(b,'侠客录');
+    await click(b,'分享战书');
+    await b.getByRole('button',{name:/复制本机擂台码/}).waitFor();
+    const p=await player('0748131800113403',true);
+    await click(p,'英雄榜');
+    await p.getByRole('button',{name:/提交本周战力/}).click();
+    await p.getByText('本周第 1 名').waitFor();
+    await snap(p,'sdk');
+    await click(p,'切磋');
+    await click(p,'跳过动画');
+    assert.equal(await p.locator('.results h1').textContent(),'平局');
+    assert.deepEqual(errors,[]);
+    console.log('Two players passed · 1144 / 1256 · short codes, copy, read, revenge, rewards, mock SDK');
+  } finally {
+    await browser.close();
+    server.close();
+    arena.close();
+  }
+})().catch(e=>{ console.error(e);process.exitCode=1; });

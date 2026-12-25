@@ -33,7 +33,7 @@ export const masterMoves: { id: string; name: string; type: string; move: string
 export function isMasterArt(id?: string): boolean;
 export function masterMoveFor(event?: BattleEvent): MasterMove | undefined;
 export function masterTechnique(event?: BattleEvent, fighter?: ReplayFighter): Technique | undefined;
-export function masterMotion(event: BattleEvent, time: number, travel: number, dodged?: boolean): {
+export function masterMotion(event: BattleEvent, time: number, travel: number, dodged?: boolean, articulated?: boolean): {
     x: number;
     lift: number;
     opacity: number;
