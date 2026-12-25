@@ -31,7 +31,8 @@ New internal and lightness effects are triggered by recorded engine events.
 Unified VFX authoring & asset pipeline standards (pure-white-to-alpha matting,
 zero-overlap strip-sliced wave animation, 4-phase impact rhythm, Bot fallback
 contrast rules, and `palm_xianglong` / `whip_baimang` reference implementations)
-are documented in `web_animation/battle/INK_VFX_REFERENCE.md`. Use
+are documented in [V3 for Toy, Web and Bot](web_animation/battle/INK_VFX_REFERENCE.md).
+New and reworked skills require dedicated ImageGen art and render evidence. Use
 `tools/ink_asset_pipeline.py` to process raw artwork and
 `tools/local_preview_server.py --port 0` for dual-canvas local inspection.
 

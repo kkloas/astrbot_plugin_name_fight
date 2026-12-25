@@ -1,6 +1,21 @@
-# 水墨武学动画与特效统一制作标准（V2）
+# 水墨武学动画与特效统一制作标准（V3）
 
-本规范是项目内 **Web 端增强水墨剧场** 与 **Bot 端 20fps GIF 导出** 的统一动画/特效制作与验收标准，适用于后续所有新增武学、翻新旧武学及外部协作参考。
+适用于 Toy、Web 和 Bot 20 fps GIF 的新武学、旧招重做、内功与轻功。共用战报和动作时间轴，按各端画布验证。以[降龙十八掌](./xianglongArts.js)的游龙、掌劲、裂地分工为例，画面辨识度来自专属美术、身体发力和实际命中三者的配合。
+
+## 开工与交付
+
+1. **先看原招**。记录技能 ID、触发事件、原有动作、伤害帧、镜像方向和剪影。指定一个最能认出此招的瞬间，写明蓄势、发力、接触、收势各段的形体和用色。只改表现时保留数值、触发条件和战报兼容性。
+2. **用 ImageGen 制作专属主素材**。新建与重构都必须执行。按动作拆分主体、气劲、命中爆发和余韵，可让同门多招复用同一套笔触。每张只画一个可独立运动的元素，写清朝向、锚点与安全边距。人物、兵器骨骼、背景、文字、印章和 UI 分开绘制。程序线条、粒子、光圈用作细节或加载失败时的回退，不能替代专属主素材交付。
+3. **处理与归档**。白底墨迹和黑底白毒按第 2 节处理。原生透明 PNG 保留连续 Alpha，跳过二次抠底。黑底脚本针对白蟒做了青碧映射，金色与朱砂请使用原生透明或白底路线。浅纸、深底各查一遍杂边和裁切。原图存本地 `assets/raw/`，只提交运行时 `assets/ink-*.png`。记录生成提示词、处理方式、成品路径、加载与绘制入口。
+4. **接入共享动画**。素材预加载纳入 `waitForBattleAssets()`，由回放时间和关节锚点驱动。长条按笔势展开，保持刚性部位轮廓，花瓣等分层开合。检查首帧加载、镜像、收势和低动态模式。命中才落墨，闪避只留轨迹，内功只响应真实事件。保留无图回退，禁止改变战斗随机序列。
+5. **分端验收**。Toy 在 320 与 390 像素竖屏检查长名字、气血、招式与状态互不遮挡。战场底图和雾层保持中性灰白，人物及招式可用色。Web 检查标准与增强画境，Bot 检查 20 fps 实际导出。分别检查左右出招、1 倍速完整回放、慢放接触帧、闪避或未触发分支。首播、拖动和重播同一时刻应一致。
+
+### 合并前随改动提交的验收记录
+
+- [ ] 技能与触发条件、分段动作、提示词和素材清单齐全。
+- [ ] 给出透明成品、预加载及绘制位置。正常路径实际绘制了图片，强制缺图也能回放。
+- [ ] 提供实际战斗截图与 1 倍速片段或可复现的预览入口，记录左右朝向、命中和未命中的观察结果，明确未测平台。临时截图与录像不进仓库。
+- [ ] 执行第 6 节检查和所涉及客户端的测试。只有程序绘制、素材未被使用或只通过构建，均不能判为视觉验收通过。
 
 ---
 
@@ -19,7 +34,7 @@
    - **传统水墨/重墨类（如降龙、刀剑裂地）**：使用生图工具生成严格 **纯白底（`#FFFFFF`）** 特效图。
    - **白色毒液/亮色能量类（如白蟒软鞭的乳白毒液巨蟒与青鞭白毒弧光）**：使用生图工具生成严格 **纯黑底（`#000000`）** 特效图（若用白底去背会把白色毒液当成背景抠空；纯黑底才能保留高不透明度的乳白毒液与青碧流光）。
    - 所有原图禁带杂景、人物、文字与印章，四周保留充足纯色边距，统一留档在 `web_animation/battle/assets/raw/`。
-2. **无损 Alpha 剥离**：运行本地管线脚本 [tools/ink_asset_pipeline.py](file:///D:/NFIGHTPLUS/tools/ink_asset_pipeline.py)：
+2. **无损 Alpha 剥离**：运行本地管线脚本 [tools/ink_asset_pipeline.py](../../tools/ink_asset_pipeline.py)：
    ```powershell
    # 纯白底水墨类 -> 透明 RGBA
    py -3.10 tools/ink_asset_pipeline.py white-to-alpha <raw_white.png> <output_rgba.png> --max-width 1800
@@ -39,7 +54,7 @@
 
 ## 3. Canvas 绘制原语与防伪影规范
 
-- **条带切片波动（`drawStripSlicedImage`，见 [xianglongArts.js](file:///D:/NFIGHTPLUS/web_animation/battle/xianglongArts.js)）**：
+- **条带切片波动（`drawStripSlicedImage`，见 [xianglongArts.js](./xianglongArts.js)）**：
   - 对单张水墨长图（如《亢龙有悔》游龙、《绝技·白蟒索命》白蟒、`ink-whip-sweep.png` 挥鞭墨浪），将图像纵向切分为多条带并按绝对时间做正弦波浪偏移。
   - **严禁切片重叠（overlap）**：半透明水墨条带若重叠哪怕 `0.75px`，叠加处就会出现明显的黑色竖条纹网格！必须使用严丝合缝的连续边界 `u0 -> u1`（零重叠）绘制。
   - **刚体头部保护（`rigidFrom`）**：龙首、蟒首等精密五官结构区域（如 `u >= 0.62`）不得被切片上下错位，必须通过 `rigidFrom` 作为一整块连续贴图直接锚定绘制，仅对躯干/尾部做波动。
@@ -50,7 +65,7 @@
 
 ## 4. 三层舞台架构与四段打击感节奏
 
-- **严格三层绘制顺序（见 [InkStage.js](file:///D:/NFIGHTPLUS/web_animation/battle/InkStage.js)）**：
+- **严格三层绘制顺序（见 [InkStage.js](./InkStage.js)）**：
   1. **底层**：动态画境 / 地面战斗墨渍 / 脚底影圈 / 阵法裂地光环
   2. **中层**：多姿态残影 / 11 点固定骨长 IK 人物 / 飘带 / 兵刃与软鞭本体
   3. **顶层**：招式水墨贴图与游龙大招 / 命中溅墨与冲击波 / 浮动伤害字与篆印 / 前景风动飘叶雪星
@@ -65,14 +80,14 @@
 
 ---
 
-## 5. 双端同源、Bot/Web 特效对齐与确定性红线
+## 5. 三端同源、Bot/Web 特效对齐与确定性红线
 
 - **绝对确定性**：所有动作与特效必须是绝对回放时间 `time` 的纯函数，**禁止 `Math.random()`、`Date.now()` 或帧间累加器**；需要随机感一律使用确定性哈希 `seed(n)`，确保暂停、0.25x 慢放、任意拖动进度条 100% 可复现。
 - **Bot 端与 Web 端招式特效对齐架构（`{ webEnhanced: true, sceneTheme: 'classic', battleStains: false }`）**：
   - **为什么早先 Bot 与 Web 特效不一致**：并非 Canvas 绘制招式贴图的性能瓶颈，而是因为 **GIF 帧间差分压缩对全屏动态背景极度敏感**（一旦绘制全屏动态渐变、飘落竹叶/风雪或持续累积的地面残迹，GIF 每一帧的大面积像素都在变化，文件体积会暴涨数倍），而旧逻辑把「全屏动态风景」和「招式级 PNG 贴图/切片特效」绑在了同一个 `webEnhanced` 开关上；此外无头导出时 `document.images` 不会自动等待 JS `new Image()` 异步贴图解码。
   - **现在的解耦对齐方案**：
-    1. 在 [InkStage.js](file:///D:/NFIGHTPLUS/web_animation/battle/InkStage.js) 中将「招式特效增强（`webEnhanced: true`）」与「画境背景（`sceneTheme`）/地面残迹（`battleStains`）」解耦；
-    2. 在 [capture.js](file:///D:/NFIGHTPLUS/web_animation/capture.js) 中传入 `{ webEnhanced: true, sceneTheme: 'classic', battleStains: false }`，并在 `prepareExport()` 中 `await waitForBattleAssets()` 等待全部招式 PNG 贴图预解码完毕；
+    1. 在 [InkStage.js](./InkStage.js) 中将「招式特效增强（`webEnhanced: true`）」与「画境背景（`sceneTheme`）/地面残迹（`battleStains`）」解耦；
+    2. 在 [capture.js](../capture.js) 中传入 `{ webEnhanced: true, sceneTheme: 'classic', battleStains: false }`，并在 `prepareExport()` 中 `await waitForBattleAssets()` 等待全部招式 PNG 贴图预解码完毕；
     3. 这样 Bot 端**既拥有与 Web 端 100% 对齐的招式贴图、22~30 条带正弦波浪游动、多姿态残影与高分段软鞭特效**，又**保持纯静态 `ink-bg.png` 宣纸背景（零 `createLinearGradient`、零全屏动态噪点）**，兼顾满配特效表现与轻量 GIF 体积。
   - 当显式传入 `webEnhanced === false` 或极端离线环境下贴图未就绪时，仍保留高对比度的纯 Canvas 程序化主视觉回退。
 - **表现不改规则**：残影、多段连挥与特效粒子均为纯视觉表现，不产生额外攻击或状态事件。
@@ -82,9 +97,9 @@
 ## 6. 本地标杆案例与验证工作流
 
 - **推荐对照源码**：
-  - **《降龙十八掌》（`palm_xianglong`）**：[xianglongArts.js](file:///D:/NFIGHTPLUS/web_animation/battle/xianglongArts.js) — 完整的「纯白底去背 + 四段脆快节奏 + 条带波浪游龙 + 羽化震地裂纹 + Bot 程序墨龙回退」标杆实现。
-  - **《白蟒软鞭》（`whip_baimang`）**：[serpentMotion.js](file:///D:/NFIGHTPLUS/web_animation/battle/serpentMotion.js) — 复用 `drawStripSlicedImage` 与 `brushPoly` 改造旧武学的标杆（重墨白蟒首+游动躯干+鞭梢扫浪贴图，并保持软鞭收招连续性）。
-  - **《玄墨剑典》/《赤霄断魂刀》**：[wuxiaMasterArts.js](file:///D:/NFIGHTPLUS/web_animation/battle/wuxiaMasterArts.js) — 兵器挥斩丝带、多姿态残影与太极阵法标杆。
+  - **《降龙十八掌》（`palm_xianglong`）**：[xianglongArts.js](./xianglongArts.js) — 完整的「纯白底去背 + 四段脆快节奏 + 条带波浪游龙 + 羽化震地裂纹 + Bot 程序墨龙回退」标杆实现。
+  - **《白蟒软鞭》（`whip_baimang`）**：[serpentMotion.js](./serpentMotion.js) — 复用 `drawStripSlicedImage` 与 `brushPoly` 改造旧武学的标杆（重墨白蟒首+游动躯干+鞭梢扫浪贴图，并保持软鞭收招连续性）。
+  - **《玄墨剑典》/《赤霄断魂刀》**：[wuxiaMasterArts.js](./wuxiaMasterArts.js) — 兵器挥斩丝带、多姿态残影与太极阵法标杆。
 - **本地交互预览**：
   ```powershell
   python tools/local_preview_server.py --port 0

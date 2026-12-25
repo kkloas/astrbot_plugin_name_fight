@@ -275,5 +275,5 @@ pip install -r requirements.txt
 | [BOT_PLAYER_GUIDE.md](./BOT_PLAYER_GUIDE.md) | AstrBot 内置 LLM 机器人玩家工具与自动化对局说明 |
 | [BALANCE_MODEL.md](./BALANCE_MODEL.md) | 战斗数值模型、六维权重与武学强度评估体系 |
 | [COMBAT_FLOW.md](./COMBAT_FLOW.md) | 回合引擎事件流、状态触发与动作时间轴规范 |
-| [INK_VFX_REFERENCE.md](./web_animation/battle/INK_VFX_REFERENCE.md) | 水墨特效美术规范、白底去背工具与双画布预览服务器 |
+| [INK_VFX_REFERENCE.md](./web_animation/battle/INK_VFX_REFERENCE.md) | Toy、Web、Bot 水墨特效 V3 规范、ImageGen 素材管线与验收清单 |
 | [CHANGELOG.md](./CHANGELOG.md) | 历史版本变更记录 |
