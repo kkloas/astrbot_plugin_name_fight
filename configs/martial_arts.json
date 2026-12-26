@@ -2585,5 +2585,225 @@
         "effects": []
       }
     ]
+  },
+  {
+    "id": "claw_jiuyin",
+    "name": "九阴白骨爪",
+    "type": "unarmed",
+    "description": "出自《九阴真经》下卷的森寒奇功，原本乃堂堂正正的摧坚神爪，修至凌厉处五指如钩、劲贯指端，抓风过处墨影翻涌，阴寒刺骨、专破要害。",
+    "combat_summary": "高速诡谲的袭杀流爪法。出手迅疾且身法灵动，偏向锁击头部与肩臂，集撕裂流血、破甲与迟缓于一身，节奏压制力极强。",
+    "stat_modifiers": {
+      "atk": 1.08,
+      "spd": 1.09,
+      "crt": 1.12,
+      "eva": 1.06
+    },
+    "target_bias": {
+      "head": 1.25,
+      "chest": 1.05,
+      "abdomen": 0.9,
+      "arm": 1.2,
+      "leg": 0.85
+    },
+    "crit_reactions": [
+      "阴风破骨，五道幽紫爪劲骤然透入经脉！{defender} 闷哼一声倒退数步，受创处寒意直窜心口！",
+      "指锋如铁钩生生撕裂护体真气！{defender} 脸色骤青，只觉伤口处又寒又痛、气机大乱！",
+      "这一爪快若鬼魅、狠逾刀锋，{defender} 仓促格挡却仍被爪风割破防线，脚下连连踉跄！"
+    ],
+    "moves": [
+      {
+        "name": "阴风探爪",
+        "damage_multiplier": 0.9,
+        "template": "{attacker} 屈指成钩，身随阴风欺进，一式「{move_name}」疾抓 {defender} 的{body_part}。",
+        "effects": []
+      },
+      {
+        "name": "穿心裂骨",
+        "damage_multiplier": 0.99,
+        "template": "{attacker} 五指攒聚幽紫寒芒，一招「{move_name}」直刺带抓，狠狠抠向 {defender} 的{body_part}！",
+        "effects": []
+      },
+      {
+        "name": "鬼爪锁脉",
+        "damage_multiplier": 0.94,
+        "template": "{attacker} 身形骤化虚影掠至背后，「{move_name}」携双道阴寒锁链爪风反扣 {defender} 的{body_part}，迟滞其筋脉运转！",
+        "effects": [
+          {
+            "type": "slowed",
+            "chance": 0.24,
+            "duration": 2,
+            "spd_multiplier": 0.84
+          }
+        ]
+      },
+      {
+        "name": "残月勾魂",
+        "damage_multiplier": 1.02,
+        "template": "{attacker} 轻身跃起凌空反折，掠出一钩墨紫残月，「{move_name}」锋利指风自上而下撕裂 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "bleeding",
+            "chance": 0.34,
+            "duration": 2,
+            "atk_scale": 0.22
+          }
+        ]
+      },
+      {
+        "name": "五指断筋",
+        "damage_multiplier": 1.08,
+        "template": "{attacker} 贴身疾闪连出三爪交错抓落，「{move_name}」道道玄紫爪痕齐齐轰碎 {defender} {body_part}的护体劲力！",
+        "effects": [
+          {
+            "type": "armor_broken",
+            "chance": 0.24,
+            "duration": 2,
+            "def_multiplier": 0.8
+          }
+        ]
+      },
+      {
+        "name": "幽冥漫天",
+        "damage_multiplier": 1.18,
+        "template": "{attacker} 仰身后掠凌空舒袖召引阴云，三叠斜飞爪雨伴随脚下幽冥黑雾，「{move_name}」铺天盖地罩向 {defender} 的{body_part}！",
+        "effects": []
+      },
+      {
+        "name": "摧坚神爪",
+        "damage_multiplier": 1.3,
+        "template": "{attacker} 鬼魅般数度残影挪移，催动四道白骨寒爪自高空、斜上方、背后与低位齐齐合围扑下，「{move_name}」撕裂 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "bleeding",
+            "chance": 0.38,
+            "duration": 3,
+            "atk_scale": 0.26
+          }
+        ]
+      },
+      {
+        "name": "绝技·九阴噬魂",
+        "damage_multiplier": 1.42,
+        "template": "天穹骤暗，太极幽漩当空旋转！{attacker} 悬身举臂引落九幽邪罡，绝技「{move_name}」化作遮天白骨巨爪自云端垂直轰落，直镇 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "weakened",
+            "chance": 0.28,
+            "duration": 2,
+            "atk_multiplier": 0.85
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "flute_yuxiao",
+    "name": "玉箫剑法",
+    "type": "short_weapon",
+    "description": "东邪黄药师所创桃花岛绝学，以碧玉长箫代剑，招式清雅飘逸却暗藏凌厉杀机。融箫音奇门、点穴手法与沧海浪势于一体，落英纷飞间专攻周身要害大穴。",
+    "combat_summary": "灵动多变的控制爆发流短兵武学。速度与闪避俱佳，偏重打击手臂、头部与胸口要害，兼具虚弱、迟缓、破甲与流血手段，攻防节奏极难捉摸。",
+    "stat_modifiers": {
+      "atk": 1.06,
+      "spd": 1.1,
+      "crt": 1.09,
+      "eva": 1.07
+    },
+    "target_bias": {
+      "head": 1.15,
+      "chest": 1.1,
+      "abdomen": 0.9,
+      "arm": 1.25,
+      "leg": 0.85
+    },
+    "crit_reactions": [
+      "碧玉箫锋如惊鸿掠影直点大穴！{defender} 浑身一震，只觉半边经脉酸麻欲裂，踉跄倒退数步！",
+      "清越箫音竟夹带排山潮劲震透胸臆！{defender} 脸色一白，护体真气如潮退般骤然溃散！",
+      "落英缤纷间杀机暗藏，{defender} 尚未辨清虚实便被玉箫连点要害，气血翻涌难安！"
+    ],
+    "moves": [
+      {
+        "name": "箫史乘龙",
+        "damage_multiplier": 0.9,
+        "template": "{attacker} 轻步垫进、玉箫平指，一式「{move_name}」如青龙探首直点 {defender} 的{body_part}。",
+        "effects": []
+      },
+      {
+        "name": "山外清音",
+        "damage_multiplier": 0.97,
+        "template": "{attacker} 旋腕挥箫划出一轮青碧音弧，「{move_name}」清越灵动地扫向 {defender} 的{body_part}。",
+        "effects": []
+      },
+      {
+        "name": "兰花点穴",
+        "damage_multiplier": 0.94,
+        "template": "{attacker} 欺身疾进连点三处大穴，「{move_name}」玉锋带起瓣瓣桃花震散 {defender} {body_part}的发力劲道！",
+        "effects": [
+          {
+            "type": "weakened",
+            "chance": 0.26,
+            "duration": 2,
+            "atk_multiplier": 0.85
+          }
+        ]
+      },
+      {
+        "name": "响隔楼台",
+        "damage_multiplier": 1.03,
+        "template": "{attacker} 横箫就唇清啸一声，「{move_name}」催出重重碧玉音波穿透虚空震向 {defender} 的{body_part}，迟滞其步法！",
+        "effects": [
+          {
+            "type": "slowed",
+            "chance": 0.26,
+            "duration": 2,
+            "spd_multiplier": 0.85
+          }
+        ]
+      },
+      {
+        "name": "落英缤纷",
+        "damage_multiplier": 1.09,
+        "template": "{attacker} 凌空旋身起舞，漫天绯红桃花剑影随箫锋卷出，「{move_name}」层层剥碎 {defender} {body_part}的护体真气！",
+        "effects": [
+          {
+            "type": "armor_broken",
+            "chance": 0.24,
+            "duration": 2,
+            "def_multiplier": 0.82
+          }
+        ]
+      },
+      {
+        "name": "凤曲长鸣",
+        "damage_multiplier": 1.18,
+        "template": "{attacker} 伏身沉腰反手挑箫，「{move_name}」引动一道翠墨长虹自地腾空，旋即凌厉折落扑向 {defender} 的{body_part}！",
+        "effects": []
+      },
+      {
+        "name": "碧波逐浪",
+        "damage_multiplier": 1.28,
+        "template": "{attacker} 玉箫轻点地面，骤然引动三叠青墨海浪自脚下翻涌拔起，「{move_name}」挟碎玉浪锋狠狠掀卷 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "bleeding",
+            "chance": 0.3,
+            "duration": 2,
+            "atk_scale": 0.24
+          }
+        ]
+      },
+      {
+        "name": "绝技·碧海潮生曲",
+        "damage_multiplier": 1.44,
+        "template": "潮生碧海，落英满天！{attacker} 踏浪悬空横吹玉箫，绝技「{move_name}」引动碧玉音波与沧海巨涛自渊底狂卷而上，伴漫天花雨倾泻镇压 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "weakened",
+            "chance": 0.26,
+            "duration": 2,
+            "atk_multiplier": 0.85
+          }
+        ]
+      }
+    ]
   }
 ]

@@ -138,5 +138,33 @@
       "damage_bonus_ratio": 0.13,
       "trigger_msg": "【游龙】{name} 步若游龙掠开锋芒，顺势沉腰蓄起排山掌劲！"
     }
+  },
+  {
+    "id": "luoxuan_jiuying",
+    "name": "螺旋九影",
+    "description": "《九阴真经》上卷绝顶轻功，集身法、步法与罡气于一体。提气拔身间可骤然旋起九道虚实难辨的幽墨残影，起手便抢占先机，腾挪之际更令敌手难以捕捉真身。",
+    "combat_summary": "先手压制与高机动兼备的上乘身法。开局必定抢得首回合先机，同时保有优秀的常态速度与闪避，极度契合快攻撕裂流派。",
+    "spd_multiplier": 1.11,
+    "eva_bonus": 8.5,
+    "special_effect": "【九影】战斗开始时，无视双方速度属性，必定获得首回合的绝对先手权。",
+    "special_effect_data": {
+      "type": "battle_start_first_strike",
+      "trigger_msg": "【九影】{name} 身化九道螺旋幽影，开场便抢占绝对先机！"
+    }
+  },
+  {
+    "id": "qimen_bagua_bu",
+    "name": "奇门八卦步",
+    "description": "桃花岛奇门五行身法，暗合八卦九宫生克之变。行步间翠风卷瓣、虚实难测，越是身陷重围绝境，越能借卦位生门骤然抢回先机。",
+    "combat_summary": "绝境反杀型高闪避步法。常态身法轻灵飘逸，气血首次跌破危急线时可借奇门生门瞬间获得一次额外出手，与碧海心经配合堪称绝配。",
+    "spd_multiplier": 1.07,
+    "eva_bonus": 9.0,
+    "special_effect": "【奇门】当生命值首次跌破22%时，无视当前行动条与速度差，瞬间获得一次额外的出手机会（单场战斗限一次）。",
+    "special_effect_data": {
+      "type": "low_hp_extra_action",
+      "trigger_hp_ratio": 0.22,
+      "limit": 1,
+      "trigger_msg": "【奇门】{name} 踏入桃花奇门生门阵眼，化险为夷瞬间夺回一次额外出手！"
+    }
   }
 ]

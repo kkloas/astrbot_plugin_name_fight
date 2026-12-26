@@ -316,5 +316,52 @@
         "trigger_msg": "【擒龙混元功】苍金龙罡轰然外放，护体真气陡然暴涨！"
       }
     ]
+  },
+  {
+    "id": "jiuyin_zhenjing",
+    "name": "九阴真经",
+    "description": "武林至高总纲，以“天之道，损有余而补不足”为旨。内息阴阳调和、绵绵若存，寻常交锋时周身护持匀称无懈，危急之际更能引动疗伤篇易筋锻骨之法，迅速稳住重创气脉。",
+    "combat_summary": "全能均衡的绝境回春内功。气血与防御底子扎实、周身减伤均匀无罩门，血线跌破危急阈值时可激发一次高额回血逆转战局。",
+    "hp_multiplier": 1.15,
+    "def_multiplier": 1.11,
+    "part_guard": {
+      "head": 0.91,
+      "chest": 0.89,
+      "abdomen": 0.9,
+      "arm": 0.91,
+      "leg": 0.91
+    },
+    "passives": [
+      {
+        "type": "burst_heal",
+        "trigger_hp_ratio": 0.36,
+        "heal_ratio": 0.22,
+        "limit": 1,
+        "trigger_msg": "【九阴真经】总纲逆转周天，玄阴生机骤涌，重创气血瞬间回稳！"
+      }
+    ]
+  },
+  {
+    "id": "bihai_xinjing",
+    "name": "碧海心经",
+    "description": "桃花岛镇岛内功，取法东海潮汐吐纳之理。平素气机清雅如风平浪静，一旦遭遇绝命杀招，潜藏丹田的沧海潮力便会瞬间化作碧波莲影护住心脉，力挽狂澜。",
+    "combat_summary": "绝境护心型内功。身板均衡且兼顾头胸臂防护，承受致命一击时可激发一次「碧波护心」强行锁血保命，为后手翻盘创造绝佳契机。",
+    "hp_multiplier": 1.18,
+    "def_multiplier": 1.16,
+    "part_guard": {
+      "head": 0.89,
+      "chest": 0.88,
+      "abdomen": 0.91,
+      "arm": 0.87,
+      "leg": 0.91
+    },
+    "passives": [
+      {
+        "type": "fatal_block",
+        "limit": 1,
+        "survive_hp": 1,
+        "trigger_msg": "【碧海心经】碧波护心，潮声荡开绝命杀机，于生死一线硬生生稳住心脉！"
+      }
+    ]
   }
 ]

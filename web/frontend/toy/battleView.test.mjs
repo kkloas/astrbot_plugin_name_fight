@@ -320,5 +320,5 @@ test('all move poses support either figure, both facings, weapon rendering and s
       total++;
     }
   }
-  assert.equal(total,150);
+  assert.equal(total,166);
 });

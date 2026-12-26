@@ -2,8 +2,8 @@
 
 ## Release baseline
 
-The current catalog has 21 martial arts (150 moves), 15 internal arts and
-12 lightness arts. Commit 2229cda is the compatibility baseline for the
+The current catalog has 23 martial arts (166 moves), 17 internal arts and
+14 lightness arts. Commit 2229cda is the compatibility baseline for the
 original 18 martial arts, 12 internal arts and 9 lightness arts.
 The existing Web roster, growth, inventory and PVE remain available.
 No loadout numbers or PVE stage numbers were retuned in this integration.
@@ -58,7 +58,7 @@ Neither changes ordinary full-health Bot damage rules or consumes combat RNG.
 - node verify-shared-runtime.cjs (running Vite; defaults to port 5173)
 - python verify_bot_gif.py (real Chrome, Pillow and websockets required)
 
-Browser checks cover all 150 moves, both sides and hit/miss cases. Set
+Browser checks cover all 166 moves, both sides and hit/miss cases. Set
 PLAYWRIGHT_MODULE when Playwright is installed outside the frontend directory.
 Set NAME_FIGHT_WEB_URL to test a different local port.
 GIF output and screenshots go to output/, not player data directories.

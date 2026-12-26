@@ -33,7 +33,7 @@
 两张均由内置 ImageGen 生成原生透明 PNG，保留原始 Alpha 和着色，不走白蟒的青色映射。[inkSprites.js](./inkSprites.js) 通过静态 URL 引入，[waitForBattleAssets](./InkStage.js) 统一等待。缺图时保留笔迹、溅墨与程序莲瓣。
 
 - Toy 在「玩法 → 观看演武 → 剑笔对招 → 一笔勾销」查看出笔。切回掌鞭对招选「神照护心」。默认 1 倍速，拖动进度复看命中。检查 320 与 390 像素宽的灰白山水、角色轮廓、招式名和气血。演武不会结算奖励。
-- Web 在 `web/frontend` 运行 `npm run dev` 后，另开终端在同目录执行 `node verify-shared-runtime.cjs`。使用仓库配置作为本地预览数据，检查 150 招、双方朝向、命中与闪避。另对八式记录真实画布贴图调用，回退时间后复查护心。
+- Web 在 `web/frontend` 运行 `npm run dev` 后，另开终端在同目录执行 `node verify-shared-runtime.cjs`。使用仓库配置作为本地预览数据，检查 166 招、双方朝向、命中与闪避。另对八式记录真实画布贴图调用，回退时间后复查护心。
 - Bot 在仓库根目录执行 `python verify_bot_gif.py`。第六段用一笔勾销与神照经构造真实免死战报，检查 20 fps 导出。不会向群聊发送消息。
 - 运行 `node --test web/frontend/toy/*.test.mjs` 检查无图回退、笔尖部位、免死与战报一致性。浏览器验证画面与本地原图分别留在 `output/` 和 `web_animation/battle/assets/raw/`，无需打入成品。
 

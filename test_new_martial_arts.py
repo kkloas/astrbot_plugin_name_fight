@@ -1,4 +1,4 @@
-"""Two additive martial arts: acquisition, real effects and replay contracts."""
+"""Additive martial arts: acquisition, real effects and replay contracts."""
 import json
 import random
 import subprocess
@@ -12,7 +12,7 @@ from engine import CombatEngine
 from test_battle_events import BattleEventsTests, fighter
 
 ROOT = Path(__file__).parent
-NEW_IDS = {"sword_danyu", "blade_jingchao"}
+NEW_IDS = {"sword_danyu", "blade_jingchao", "claw_jiuyin", "flute_yuxiao"}
 
 
 class NewMartialTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class NewMartialTests(unittest.TestCase):
             ["git", "show", "2229cda:configs/martial_arts.json"], cwd=ROOT).decode("utf-8"))
         self.assertEqual(self.arts[:len(previous)], previous)
         self.assertEqual(len(previous), 18)
-        self.assertEqual([a["id"] for a in self.arts[18:]], ["sword_xuanmo", "blade_chixiao", "palm_xianglong"])
+        self.assertEqual([a["id"] for a in self.arts[18:]], ["sword_xuanmo", "blade_chixiao", "palm_xianglong", "claw_jiuyin", "flute_yuxiao"])
         self.assertEqual(len({a["id"] for a in self.arts}), len(self.arts))
 
     def test_generation_and_reroll_pools(self):
@@ -44,6 +44,17 @@ class NewMartialTests(unittest.TestCase):
             for mode in ("basic", "choice", "type"):
                 self.assertIn(art, self.repo._martial_pool_by_mode(old, mode))
                 self.assertNotIn(art, self.repo._martial_pool_by_mode(art, mode))
+
+    def test_new_inner_and_light_skills_are_available_for_rerolls(self):
+        for category, ids in (
+            ("neigong", ["jiuyin_zhenjing", "bihai_xinjing"]),
+            ("qinggong", ["luoxuan_jiuying", "qimen_bagua_bu"]),
+        ):
+            skills = getattr(self.repo, category)
+            self.assertEqual([skill["id"] for skill in skills[-2:]], ids)
+            for current in (skills[0], *skills[-2:]):
+                pool = self.repo._random_pool_for_category({category: current}, category)
+                self.assertEqual([item for item in skills if item != current], pool)
 
     def test_all_moves_one_hit_and_text_parity(self):
         checker = BattleEventsTests()

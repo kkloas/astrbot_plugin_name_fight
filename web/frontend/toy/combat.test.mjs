@@ -24,10 +24,18 @@ test('catalog extension preserves old heroes, draft, stats, codes and historical
   assert.deepEqual(duel(rival,base).hp,{a:52,b:0});
 });
 
-test('new draws include all three additions and keep star rolls even on duplicate portraits',t=>{
-  t.mock.method(Math,'random',()=>.99999);
-  const f=fighter(draw());
-  assert.deepEqual([f.martialArt.name,f.neigong.name,f.qinggong.name],['降龙十八掌','擒龙混元功','游龙踏步']);
+test('draws reach each appended set and keep star rolls even on duplicate portraits',t=>{
+  const rolls=[];
+  t.mock.method(Math,'random',()=>rolls.shift() ?? .99999);
+  for (const [offset,names] of [
+    [3,['降龙十八掌','擒龙混元功','游龙踏步']],
+    [2,['九阴白骨爪','九阴真经','螺旋九影']],
+    [1,['玉箫剑法','碧海心经','奇门八卦步']],
+  ]) {
+    rolls.push(.5,.5,...['art','inner','step'].map(k=>1-(offset-.5)/catalogs[k].length));
+    const f=fighter(draw(5));
+    assert.deepEqual([f.martialArt.name,f.neigong.name,f.qinggong.name],names);
+  }
   const trio=pack('trio').map(fighter);
   assert.equal(new Set(trio.map(c=>c.martialArt.id)).size,3);
   assert.equal(new Set(trio.map(c=>c.portrait)).size,3);

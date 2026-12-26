@@ -182,6 +182,19 @@ const extendedBase = 42000;
 const oldRadices = [21, 15, 12] as const;
 const newRadices = [22, 16, 13] as const;
 
+// V2 never emitted triples that fit V1. Pair those unused slots with
+// the new combinations in fixed catalog order, independently for each tier.
+const extraSlots = new Map<number,number>();
+const extraSkills = new Map<number,number>();
+for (let a=0; a<24; a++) for (let n=0; n<18; n++) for (let q=0; q<15; q++) {
+  if (a<22 && n<16 && q<13) continue;
+  const i = extraSlots.size;
+  const slot = Math.floor(i/180)*208 + Math.floor(i/12)%15*13 + i%12;
+  const skills = (a*18+n)*15+q;
+  extraSlots.set(skills,slot);
+  extraSkills.set(slot,skills);
+}
+
 export function code(c: Card) {
   const build = builds.findIndex(b => b.hp === c.hp && b.atk === c.atk && b.spd === c.spd);
   let body = String(c.seed * 100 + c.alias).padStart(6, '0');
@@ -200,7 +213,9 @@ export function code(c: Card) {
     const tier = c.ascended ? 10 : c.rating === 6 ? 9 : c.rating * 2 - 2;
     const extended = (c.art ?? -1) >= originalSize.art || (c.inner ?? -1) >= originalSize.inner || (c.step ?? -1) >= originalSize.step;
     const [a,n,q] = extended ? newRadices : oldRadices;
-    const loadout = (extended ? extendedBase : 0) +
+    const extra = (c.art ?? -1)>=21 || (c.inner ?? -1)>=15 || (c.step ?? -1)>=12;
+    const slot = extra ? extraSlots.get((((c.art ?? -1)+1)*18+(c.inner ?? -1)+1)*15+(c.step ?? -1)+1) : undefined;
+    const loadout = slot !== undefined ? extendedBase + tier*a*n*q + slot : (extended ? extendedBase : 0) +
       ((tier * a + (c.art ?? -1) + 1) * n + (c.inner ?? -1) + 1) * q + (c.step ?? -1) + 1;
     body += String(loadout).padStart(5, '0');
   }
@@ -233,8 +248,16 @@ export function decode(s: string): Card | null {
   }
   if (s.length > 9) {
     let loadout = Number(s.slice(-6, -1));
-    const [a,n,q] = loadout >= extendedBase ? newRadices : oldRadices;
-    if (loadout >= extendedBase) loadout -= extendedBase;
+    let [a,n,q]:number[] = loadout >= extendedBase ? [...newRadices] : [...oldRadices];
+    if (loadout >= extendedBase) {
+      loadout -= extendedBase;
+      const size = a*n*q;
+      const skills = extraSkills.get(loadout % size);
+      if (skills !== undefined) {
+        [a,n,q] = [24,18,15];
+        loadout = Math.floor(loadout/size)*a*n*q + skills;
+      }
+    }
     for (const [k, radix] of [['step',q], ['inner',n], ['art',a]] as const) {
       if (loadout % radix) c[k] = loadout % radix - 1;
       loadout = Math.floor(loadout / radix);

@@ -56,6 +56,30 @@ class PracticeTests(unittest.TestCase):
         for route in routes:
             self.assertIn(web_app.require_web_admin, [dependency.call for dependency in route.dependant.dependencies])
 
+    def test_jiuyin_and_peach_blossom_loadouts(self):
+        catalog = web_app.practice_config(self.identity)
+        categories = ("martialArts", "neigong", "qinggong")
+        sets = [
+            ("claw_jiuyin", "jiuyin_zhenjing", "luoxuan_jiuying"),
+            ("flute_yuxiao", "bihai_xinjing", "qimen_bagua_bu"),
+        ]
+        fighters = []
+        for art, inner, step in sets:
+            for key, skill in zip(categories, (art, inner, step)):
+                self.assertIn(skill, {entry["id"] for entry in catalog[key]})
+            fighters.append(web_app.PracticeFighter(
+                name=art, martialArtId=art, neigongId=inner, qinggongId=step,
+                stats={"hp": 800, "atk": 100, "def": 60, "spd": 60, "crt": 0, "eva": 0},
+            ))
+        result = web_app.practice_battle(web_app.PracticeBattle(
+            attacker=fighters[0], defender=fighters[1]), self.identity)
+        for side, expected in zip(("attacker", "defender"), sets):
+            fighter = result[side]
+            self.assertEqual(tuple(fighter[k]["id"] for k in ("martialArt", "neigong", "qinggong")), expected)
+            self.assertEqual(len(fighter["martialArt"]["moves"]), 8)
+        self.assertTrue(any(e.get("effect") == "battle_start_first_strike" and
+                            e["sourceSkill"]["id"] == "luoxuan_jiuying" for e in result["events"]))
+
     def test_random_and_battle_preserve_database_and_requested_stats(self):
         with closing(sqlite3.connect(self.path)) as connection:
             before = list(connection.iterdump())
