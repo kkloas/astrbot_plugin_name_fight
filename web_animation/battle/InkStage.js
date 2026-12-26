@@ -1,5 +1,6 @@
+import { dryStroke } from './dryBrush.js';
 import { visualBattle, drawBossPresence, drawBossBackdrop } from './bossVisuals.js';
-import {drawArtTrigger,drawArtFootwork,drawArtAura} from './innerLightEffects.js';
+import {drawArtTrigger,drawArtFootwork,drawArtAura,waitForInnerLightAssets} from './innerLightEffects.js';
 import { qishangTime, qishangReplayTime, qishangEffects, qishangBody } from './qishangMotion.js';
 import { serpentTime, serpentReplayTime, serpentMotion, inkWhipPath, waitForSerpentAssets } from './serpentMotion.js';
 import { phoenixTime, phoenixReplayTime } from './phoenixMotion.js';
@@ -28,8 +29,10 @@ import { holyTime, holyReplayTime, holySample } from './holyMotion.js';
 import { heavyTime, heavyReplayTime, heavyHold, heavyShake } from './heavyMotion.js';
 import { isMasterArt, masterMoveFor, drawMasterSash, drawMasterEffects, drawWebSceneBackdrop, drawWebBattleStains, drawWebSceneForeground, waitForMasterAssets } from './wuxiaMasterArts.js';
 import { waitForXianglongAssets } from './xianglongArts.js';
+import { waitForJiuyinAssets } from './jiuyinArts.js';
+import { waitForYuxiaoAssets } from './yuxiaoArts.js';
 export async function waitForBattleAssets() {
-    await Promise.all([waitForMasterAssets(), waitForXianglongAssets(), waitForSerpentAssets(), waitForInkSprites()]);
+    await Promise.all([waitForMasterAssets(), waitForXianglongAssets(), waitForJiuyinAssets(), waitForYuxiaoAssets(), waitForInnerLightAssets(), waitForSerpentAssets(), waitForInkSprites()]);
 }
 // Head, neck, waist, rear elbow/hand, sword elbow/hand, rear knee/foot, front knee/foot.
 const poses = {
@@ -194,7 +197,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     const weapon = weaponFor(actor);
     const home = homeX(side, width, extraDistance);
     const ranged = weapon === 'needles' || weapon === 'zither';
-    const reach = weapon === 'spear' ? 210 : weapon === 'brush' ? 113 : weapon === 'unarmed' ? 94 : 165;
+    const reach = weapon === 'spear' ? 210 : weapon === 'flute' ? 132 : weapon === 'brush' ? 113 : weapon === 'unarmed' ? 94 : 165;
     // Melee closes the whole extra gap. The ink whip can uncoil across it
     // from a much shorter step because its tip follows the target below.
     const approach = webEnhanced && weapon === 'whip' ? extraDistance * .22 : extraDistance;
@@ -223,6 +226,8 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     const impact = impactFor(outcome, victim.stats.hp, technique);
     if (attack?.martialArtId === 'sword_xuantie' && impact.hit) impact.hold = heavyHold(attack.move);
     if (attack?.martialArtId === 'palm_xianglong' && impact.hit) impact.hold = Math.max(impact.hold, masterMoveFor(attack)?.ultimate ? 88 : 56);
+    if (attack?.martialArtId === 'claw_jiuyin' && impact.hit) impact.hold = Math.max(impact.hold, masterMoveFor(attack)?.ultimate ? 86 : 54);
+    if (attack?.martialArtId === 'flute_yuxiao' && impact.hit) impact.hold = Math.max(impact.hold, masterMoveFor(attack)?.ultimate ? 86 : 52);
     if (attack?.martialArtId === 'whip_baimang' && impact.hit) impact.hold = Math.max(impact.hold, attack.move === '绝技·白蟒索命' ? 82 : 48);
     const contact = outcome && turn ? outcome.time - turn.time : 950;
     const actionTime = contactTime(local, contact, impact.hold);
@@ -231,7 +236,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
             const t = actionTime;
             const stepProgress = clamp((t - 380) / 460);
             const p = actor.qinggong?.id === 'lightning_flash' ? smooth(stepProgress ** 1.5) :
-                actor.qinggong?.id === 'shadow_drift' || actor.qinggong?.id === 'taxue_wuhen' ? smooth(stepProgress) : stepProgress;
+                actor.qinggong?.id === 'shadow_drift' || actor.qinggong?.id === 'taxue_wuhen' || actor.qinggong?.id === 'luoxuan_jiuying' || actor.qinggong?.id === 'qimen_bagua_bu' ? smooth(stepProgress) : stepProgress;
             const aerial = technique.motion === 'leap' || technique.motion === 'kick';
             const draw = technique.motion === 'draw';
             const advance = draw ? smooth((t - 745) / 205) : p * .76 + smooth((t - 840) / 110) * .24;
@@ -331,16 +336,20 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
             if (outcome.type === 'dodge' && age > -120 && age < 630) {
                 const f = age < 80 ? smooth((age + 120) / 200) : 1 - smooth((age - 130) / 500);
                 const footwork = actor.qinggong?.id;
-                const avoid = footwork === 'earth_root' ? poses.low : footwork === 'swan_shadow' || footwork === 'phantom_lotus' || footwork === 'zongyun_ti' ? poses.bound :
+                const avoid = footwork === 'earth_root' ? poses.low : footwork === 'swan_shadow' || footwork === 'phantom_lotus' || footwork === 'zongyun_ti' || footwork === 'luoxuan_jiuying' || footwork === 'qimen_bagua_bu' ? poses.bound :
                     footwork === 'lightning_flash' ? poses.dash : poses.dodge;
                 pose = blend(motion.idle, avoid, f);
-                x -= dir * (footwork === 'earth_root' ? 22 : footwork === 'lightning_flash' ? 80 : footwork === 'taxue_wuhen' ? 72 : 62) * f;
+                x -= dir * (footwork === 'earth_root' ? 22 : footwork === 'lightning_flash' ? 80 : footwork === 'luoxuan_jiuying' || footwork === 'qimen_bagua_bu' ? 74 : footwork === 'taxue_wuhen' ? 72 : 62) * f;
                 if (footwork === 'swan_shadow')
                     lift = -48 * f;
                 if (footwork === 'phantom_lotus')
                     lift = -32 * f;
                 if (footwork === 'taxue_wuhen')
                     lift = -36 * f;
+                if (footwork === 'luoxuan_jiuying')
+                    lift = -38 * f;
+                if (footwork === 'qimen_bagua_bu')
+                    lift = -40 * f;
                 if (footwork === 'zongyun_ti')
                     lift = -56 * f;
             }
@@ -420,7 +429,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
         lift = 0;
         if (kind === 'clutch' && won && age > 950)
             pose = blend(finish, poses.victoryRest, .06 + .04 * Math.sin(age / 190));
-        const length = { sword: 99, katana: 112, blade: 107, spear: 140, brush: 45 }[weapon];
+        const length = { sword: 99, katana: 112, blade: 107, spear: 140, flute: 86, brush: 45 }[weapon];
         if (length && pose.sword > 0 && pose.sword < Math.PI / 2) {
             pose = { ...pose, sword: Math.min(pose.sword, Math.asin(clamp((-pose.points[6][1] - 5) / length))) };
         }
@@ -446,7 +455,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     // A real knockout always wins
     // over a previous save, including a second damage event in this turn.
     const rescue = (webEnhanced || stance) && !reducedMotion && !victory && hp > 0 && events.find(e =>
-        e.type === 'heal' && e.cause === 'fatal_block' && e.target === side && time >= e.time && time-e.time < 830);
+        e.type === 'heal' && e.cause === 'fatal_block' && e.sourceSkill?.id !== 'bihai_xinjing' && e.target === side && time >= e.time && time-e.time < 830);
     const guard = rescue && guardPose(motion.idle, weapon, heartBeat(rescue, attack, turn, time));
     if (guard?.weight) {
         pose = blend(pose, guard.pose, guard.weight);
@@ -482,6 +491,9 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     }
     return { x, pose, lift, opacity, blink, weapon: state.weaponsReady[side] ? weapon : 'unarmed', technique, armed: state.weaponsReady[side], sheathed, variant };
 }
+const swanOpening = event => event.type === 'passive_trigger' &&
+    event.sourceSkill?.id === 'swan_shadow' && event.effect === 'battle_start_first_strike';
+
 export function draw(ctx, battle, time, width, reducedMotion, effects, mode, options = {}) {
     const fighter = options.figure || classicFighter;
     battle = visualBattle(battle);
@@ -505,6 +517,8 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     const force = impactFor(outcome, victim.stats.hp, technique);
     if (attack?.martialArtId === 'sword_xuantie' && force.hit) force.hold = heavyHold(attack.move);
     if (attack?.martialArtId === 'palm_xianglong' && force.hit) force.hold = Math.max(force.hold, masterMoveFor(attack)?.ultimate ? 88 : 56);
+    if (attack?.martialArtId === 'claw_jiuyin' && force.hit) force.hold = Math.max(force.hold, masterMoveFor(attack)?.ultimate ? 86 : 54);
+    if (attack?.martialArtId === 'flute_yuxiao' && force.hit) force.hold = Math.max(force.hold, masterMoveFor(attack)?.ultimate ? 86 : 52);
     if (attack?.martialArtId === 'whip_baimang' && force.hit) force.hold = Math.max(force.hold, attack.move === '绝技·白蟒索命' ? 82 : 48);
     const impactAge = outcome ? time - outcome.time : -1;
     const turnLocal = turn ? time - turn.time : -1;
@@ -536,7 +550,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     // the chest above it. Neither layer is driven by a guessed HP threshold.
     const saved = effects && (webEnhanced || options.stance) && turn && !state.ended &&
         battle.events.find(e => e.action === turn.action && e.type === 'heal' &&
-            e.cause === 'fatal_block' && e.time <= time && time - e.time < 830 &&
+            e.cause === 'fatal_block' && e.sourceSkill?.id !== 'bihai_xinjing' && e.time <= time && time - e.time < 830 &&
             state.hp[e.target] > 0);
     const beat = saved && heartBeat(saved, attack, turn, time);
     if (beat) drawHeartBloom(ctx, frames[saved.target], beat, reducedMotion);
@@ -568,13 +582,16 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         const multiPoseGhosts = webEnhanced && effects && !reducedMotion && attack?.actor === side &&
             ((attack.martialArtId === 'sword_xuanmo' && attack.move === '泼墨回风') ||
              (attack.martialArtId === 'blade_chixiao' && attack.move === '狂煞乱舞') ||
-             (attack.martialArtId === 'palm_xianglong' && attack.move === '双龙取水'));
+             (attack.martialArtId === 'palm_xianglong' && attack.move === '双龙取水') ||
+             (attack.martialArtId === 'claw_jiuyin' && (attack.move === '五指断筋' || attack.move === '摧坚神爪')));
         if (multiPoseGhosts && local >= 590 && local <= 1345) {
             const ghostPoses = attack.move === '狂煞乱舞'
                 ? [poses.overhead, poses.low, poses.rise, poses.slash]
                 : attack.move === '双龙取水'
                     ? [poses.low, poses.palm, poses.rise]
-                    : [poses.low, poses.rise, poses.slash];
+                    : attack.move === '摧坚神爪'
+                        ? [poses.dash, poses.bound, poses.slash, poses.reverse]
+                        : [poses.low, poses.rise, poses.slash];
             for (let i = 0; i < ghostPoses.length; i++) {
                 const age = local - (590 + i * 85);
                 if (age < 0 || age > 500) continue;
@@ -594,7 +611,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         }
         if (effects && (moving || dodging)) {
             const qinggong = actor.qinggong?.id;
-            const shadows = multiPoseGhosts ? 0 : qinggong === 'earth_root' ? 0 : qinggong === 'shadow_drift' || qinggong === 'shadow_fragrance' || qinggong === 'taxue_wuhen' ? 4 : qinggong === 'zongyun_ti' ? 3 : 2;
+            const shadows = multiPoseGhosts ? 0 : qinggong === 'earth_root' ? 0 : qinggong === 'shadow_drift' || qinggong === 'shadow_fragrance' || qinggong === 'taxue_wuhen' || qinggong === 'luoxuan_jiuying' || qinggong === 'qimen_bagua_bu' ? 4 : qinggong === 'zongyun_ti' ? 3 : 2;
             for (let i = shadows; i > 0; i--) {
                 const past = frameAt(side, Math.max(0, time - i * 35), turn);
                 fighter(ctx, past.x, side, past.pose, time - i * 35, past.weapon, .18 / i * past.opacity, past.lift, past.sheathed, actor.martialArt.id);
@@ -621,6 +638,12 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             : isMasterArt(actor.martialArt.id)
                 ? Array.from({ length: 6 }, (_, k) => frameAt(side, Math.max(0, time - k * 28), turn))
                 : undefined;
+        // A recorded opening belongs behind its owner, even in older replays.
+        if (effects && (!actor.qinggong?.id || actor.qinggong.id === 'swan_shadow')) {
+            const opening = battle.events.find(e => swanOpening(e) && (e.target || e.actor) === side &&
+                e.time <= time && time - e.time < 1150);
+            if (opening) drawArtTrigger(ctx, opening, frame, dir, frames[side === 'a' ? 'b' : 'a'], time - opening.time, reducedMotion);
+        }
         fighter(ctx, x, side, pose, time, weapon, frame.opacity, lift, frame.sheathed, actor.martialArt.id, sashSamples);
         drawBossPresence(ctx, battle, side, frame, time, state, effects, reducedMotion);
         if (!frame.armed && weaponFor(actor) !== 'unarmed') {
@@ -653,7 +676,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         const profile = variant === 'current' ? profileFor(attack) : undefined, weapon = weaponFor(actor);
         const ranged = weapon === 'needles' || weapon === 'zither';
         const foot = attack.weaponType === 'leg';
-        const tipReach = ({ sword: 99, katana: 112, blade: 107, spear: 140, brush: 45, unarmed: 0, needles: 0, zither: 0, heavy_sword: 110, tokens: 43, whip: 184 })[weapon] || 0;
+        const tipReach = ({ sword: 99, katana: 112, blade: 107, spear: 140, flute: 86, brush: 45, unarmed: 0, needles: 0, zither: 0, heavy_sword: 110, tokens: 43, whip: 184 })[weapon] || 0;
         const tipAt = (source) => {
             const joint = source.pose.points[foot ? 10 : 6];
             return [source.x + dir * (joint[0] + Math.cos(source.pose.sword) * tipReach), 324 + source.lift + joint[1] + Math.sin(source.pose.sword) * tipReach];
@@ -684,7 +707,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
                 const hand = pose.pose.points[6];
                 const angle = pose.pose.sword;
                 const world = (p) => [pose.x + facingDir * p[0], 324 + pose.lift + p[1]];
-                const tipLocal = weapon === 'blade' ? [105, -24] : weapon === 'unarmed' ? [12, 0] : [100, 0];
+                const tipLocal = weapon === 'blade' ? [105, -24] : weapon === 'flute' ? [86, 0] : weapon === 'unarmed' ? [12, 0] : [100, 0];
                 return {
                     hand: world(hand),
                     rearHand: world(pose.pose.points[4]),
@@ -726,18 +749,16 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         }
         else if (profile && turn && time - turn.time > 650 && impactAge < 570) {
             // Sample the same poses as the figure, so trails follow the actual tip.
-            const trace = Array.from({ length: 13 }, (_, i) => {
-                const at = Math.max(turn.time + 650, time - (12 - i) * 14);
-                const past = frameAt(side, at, turn);
-                return { point: tipAt(past), opacity: past.opacity };
-            });
-            ctx.save();
-            for (let i = 1; i < trace.length; i++) {
-                ctx.globalAlpha = (i / trace.length) * .65 * (1 - clamp((impactAge - 80) / 280)) * Math.min(trace[i - 1].opacity, trace[i].opacity);
-                stroke(ctx, [trace[i - 1].point, trace[i].point], (weapon === 'spear' ? 8 : ranged ? 2 : 6) * (i / trace.length), themeColors[profile.theme]);
-                stroke(ctx, [trace[i - 1].point, trace[i].point], 1, '#f4f7ee');
+            const trace = [];
+            for (let i = 12; i >= 0; i--) {
+                const past = frameAt(side, Math.max(turn.time + 650, time - i * 14), turn);
+                // Don't bridge a hidden pose with ink during a disappearing step.
+                if (past.opacity > 0) trace.push(tipAt(past));
+                else trace.length = 0;
             }
-            ctx.restore();
+            const thickness = weapon === 'spear' ? 16 : ranged ? 5 : foot ? 17 : 13;
+            const fade = 1 - clamp((impactAge - 80) / 280);
+            dryStroke(ctx, trace, thickness, themeColors[profile.theme], .72 * fade * frame.opacity);
             // Leave the burst at contact while the figure recovers, rather than
             // dragging the snow cloud back to the attacker's home position.
             const source = impactAge > 0 ? emission : frame;
@@ -776,7 +797,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         const otherSide = event.fromSide || (event.actor !== side ? event.actor : side === 'a' ? 'b' : 'a');
         const otherX = otherSide ? frameAt(otherSide, event.time, eventTurn).x : x;
         // Reflection originates at the defender, while the HP event targets the attacker.
-        if (effects && event !== saved) {
+        if (effects && event !== saved && !swanOpening(event)) {
             const reflected = ['thorns', 'part_counter'].includes(event.cause);
             const owner = reflected ? otherSide : side;
             const visualEvent = event.effect === 'action_spd_stack' ? {...event, stacks: Math.min(5, battle.events.filter(e => e.time <= event.time && (e.target || e.actor) === owner && e.type === 'passive_trigger' && e.effect === 'action_spd_stack').length)} : event;
@@ -805,7 +826,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             }
         }
         const text = event.type === 'damage' ? `${event.crit ? '暴击 ' : ['thorns', 'part_counter'].includes(event.cause) ? '反震 ' : event.cause === 'deferred_damage' ? '暗劲 ' : event.cause === 'bleeding' ? '流血 ' : event.cause === 'poisoned' ? '毒伤 ' : ''}-${event.amount}` :
-            event.type === 'heal' ? (event.cause === 'fatal_block' ? '神照护心' : `+${event.amount}`) : event.type === 'dodge' ? '闪' :
+            event.type === 'heal' ? (event.cause === 'fatal_block' ? (event.sourceSkill?.id === 'bihai_xinjing' ? '碧波护心' : '神照护心') : `+${event.amount}`) : event.type === 'dodge' ? '闪' :
                 event.type === 'guard' ? ((event.multiplier || 1) > 1 ? '罩门受创' : `${event.sourceSkill?.name || '真气'}护体`) :
                 event.type === 'passive_trigger' ? (event.sourceSkill?.name || '身法触发') :
                 event.type === 'turn_skip' ? (event.reason === 'disarmed' ? (weaponFor(side === 'a' ? battle.attacker : battle.defender) === 'unarmed' ? '重整架势' : '拾回兵刃') : '气机受阻') :

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const load = async (name) => import(`data:text/javascript;base64,${Buffer.from(await readFile(new URL(`./web_animation/battle/${name}.js`, import.meta.url))).toString('base64')}`);
 const { stateAt } = await load('replay');
-const { drawAura, drawTrigger } = await load('inkEffects');
+import { drawAura, drawTrigger } from './web_animation/battle/inkEffects.js';
 const battle = {
     attacker: { currentHp: 100, stats: { hp: 100 } },
     defender: { currentHp: 100, stats: { hp: 100 } },
@@ -37,6 +37,21 @@ function drawingContext() {
         },
     });
     return { ctx, marks: () => calls.filter(name => ['stroke', 'fill', 'fillRect'].includes(name)).length };
+}
+// A paused tip leaves no dot. Reversals and repeated samples at the hit
+// stop must still produce finite, reproducible outlines after seeking.
+const { dryStroke, flick } = await load('dryBrush');
+const still = drawingContext();
+dryStroke(still.ctx, [[10, 0], [10, 0]], 18, '#394443', 1);
+flick(still.ctx, [10, 0], [10, 0], 3, '#394443');
+assert.equal(still.marks(), 0);
+for (const style of ['', 'plum', 'feather', 'tide']) {
+    const { ctx, marks } = drawingContext();
+    const trace = [[0, 5], [30, 12], [100, 60], [100, 60], [30, 12]];
+    dryStroke(ctx, trace, 18, '#394443', 0, style);
+    assert.equal(marks(), 0);
+    dryStroke(ctx, trace, 18, '#394443', .8, style);
+    assert.ok(marks() > 1, 'Brush must draw a wash and a split edge');
 }
 const triggers = [
     { type: 'heal', cause: 'fatal_block', sourceSkill: { id: 'shenzhao_jing' } },

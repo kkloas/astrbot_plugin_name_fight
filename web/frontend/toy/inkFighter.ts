@@ -114,7 +114,7 @@ export const inkFighter:FigurePainter=(ctx,x,side,pose,time,weapon,alpha,lift,sh
     const [u,v]=backHand;
     const extend=Math.max(0,Math.min(1,(-hip[1]-38)/25));
     const spread=(reach:number)=>extend*Math.max(0,Math.min(1,(reach-19)/19));
-    if(weapon==='sword'||weapon==='brush'||weapon==='whip'){
+    if(weapon==='sword'||weapon==='brush'||weapon==='flute'||weapon==='whip'){
       const f=spread(back[0]-u);
       const drop=weapon==='whip'?0:Math.min(1,Math.max(0,(v-back[1]-46)/17));
       brush(backHand,[u-(10-7*drop)*f,v+(3+7*drop)*f],2.8*f,1.1*f,far,.6*f);

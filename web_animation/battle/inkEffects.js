@@ -1,3 +1,4 @@
+import { dryArc } from './dryBrush.js';
 const clamp = (v) => Math.max(0, Math.min(1, v));
 function arc(ctx, x, y, r, start, end, color, width = 1) {
     ctx.strokeStyle = color;
@@ -35,14 +36,14 @@ export function drawAura(ctx, x, y, states, time, stacks = 1) {
         const layers = Math.max(1, Math.min(5, stacks));
         for (let i = 0; i < layers; i++) {
             const phase = time / 1300 + i * 1.25;
-            arc(ctx, x, y - 76, 36 + i * 6, phase, phase + 2.8, '#9e05d6', 1.8);
+            dryArc(ctx, x, y - 76, 36 + i * 6, 36 + i * 6, phase, 2.8, 2.6, '#775777', .72);
         }
-        ellipse(ctx, x, y - 2, 34 + layers * 5, 7, '#a905d6', 1.5);
+        dryArc(ctx, x, y - 2, 34 + layers * 5, 7, -.5, 4.5, 2, '#916383', .62);
     }
     if (states.includes('deferred_damage')) {
         for (let i = 0; i < 3; i++) {
             const phase = time / 700 + i * 2.094;
-            arc(ctx, x, y - 72, 19 + i * 7, phase, phase + 1.9, '#d63605', 2);
+            dryArc(ctx, x, y - 72, 19 + i * 7, 19 + i * 7, phase, 1.9, 3, '#a64632', .76);
         }
     }
     if (states.includes('stunned')) {
@@ -175,20 +176,20 @@ export function drawTrigger(ctx, event, x, otherX, age) {
     }
     else if (effect === 'damage_defer' || effect === 'deferred_damage') {
         const release = effect === 'deferred_damage';
-        const color = release ? '#d61105' : '#d65205';
+        const color = release ? '#922f29' : '#b45d36';
         for (let i = 0; i < 9; i++) {
             const phase = clamp((age - i * 18) / 650);
             const radius = release ? 15 + phase * 65 : 65 - phase * 46;
             const angle = i * 2.399 + phase * 3;
-            arc(ctx, x, 257, radius, angle, angle + .8, color, 2.7);
+            dryArc(ctx, x, 257, radius, radius, angle, .8, 4, color, fade * .86);
         }
-        ellipse(ctx, x, 257, 24 + open * 9, 35 + open * 13, color, 2);
+        dryArc(ctx, x, 257, 24 + open * 9, 35 + open * 13, -2 + p, 4.8, 2.6, color, fade * .7);
     }
     else if (effect === 'stacking_defense') {
         const layers = Math.max(1, Math.min(5, event.stacks || 1));
         for (let i = 0; i < layers; i++)
-            cloud(ctx, x, 310 - i * 23 - p * 12, 25 + open * (25 + i * 4), '#b005d6', open);
-        ellipse(ctx, x, 324, 30 + open * 44, 8, '#a005d6', 2);
+            cloud(ctx, x, 310 - i * 23 - p * 12, 25 + open * (25 + i * 4), '#835b82', open);
+        dryArc(ctx, x, 324, 30 + open * 44, 8, -.35, 4.2, 2.8, '#8b5e82', fade * .7);
     }
     else if (effect === 'part_counter') {
         const color = '#0589d6';
@@ -337,8 +338,8 @@ export function drawTrigger(ctx, event, x, otherX, age) {
     }
     else if (event.type === 'passive_trigger') {
         const strong = effect === 'low_hp_extra_action';
-        const color = strong ? '#d605c4' : '#05d6b1';
-        ellipse(ctx, x, 323, 28 + open * 46, 5 + open * 7, color, 1.4);
+        const color = strong ? '#865477' : '#46786d';
+        dryArc(ctx, x, 323, 28 + open * 46, 5 + open * 7, -.55, 4.6, 2.3, color, fade * .7);
         for (let i = 0; i < 6; i++) {
             const phase = strong ? (p < .35 ? 1 - p / .35 : (p - .35) / .65) : open;
             const a = i * 2.399 + p * 3, r = 18 + phase * 58;
@@ -349,7 +350,7 @@ export function drawTrigger(ctx, event, x, otherX, age) {
         }
         if (strong) {
             for (let i = 0; i < 3; i++)
-                arc(ctx, x, 258, 25 + open * 30 + i * 8, p * 5 + i * 2, p * 5 + i * 2 + 1.7, color, 2);
+                dryArc(ctx, x, 258, 25 + open * 30 + i * 8, 25 + open * 30 + i * 8, p * 5 + i * 2, 1.7, 3, color, fade * .8);
         }
         else {
             for (const direction of [-1, 1]) {

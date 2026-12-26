@@ -11,7 +11,7 @@ import './motionPreview.css';
 import { api } from '../api';
 import { previewCount, previewSkillEvents, skillStages, type Skill } from './skillPreview';
 
-type Config = { neigong: Skill[]; qinggong: Skill[] };
+type Config = { martialArts?: {id:string}[]; neigong: Skill[]; qinggong: Skill[] };
 
 const samples = [
   {id:'sword_falling_plum',name:'落梅剑法',move:'寒枝点雪',type:'sword'},
@@ -24,7 +24,7 @@ const arts:Record<string,[string,string]>={
   staff_yuejiaqiang:['岳家枪法','staff'],sword_ittoryu:['北辰一刀流','sword'],sword_xiaoyaowuxiang:['逍遥无相剑','sword'],
   hidden_baoyulihua:['暴雨梨花针','hidden_weapon'],zither_duanzhi:['断指离弦琴','musical_instrument'],
 };
-const moves=[
+const renderedMoves=[
   ...masterMoves,
   ...samples,
   ...Object.entries(moveProfiles).filter(([id])=>!isNewArt(id)&&!isExpandedArt(id)&&!isMasterArt(id)).flatMap(([id,profiles])=>Object.keys(profiles)
@@ -38,12 +38,22 @@ const isDedicatedArt=(id:string)=>isNewArt(id)||isExpandedArt(id)||isMasterArt(i
 function MotionPreview() {
   const [config, setConfig] = useState<Config | null>(null);
   const [accessError, setAccessError] = useState('');
+  useEffect(() => { api<Config>('/api/admin/practice/config').then(setConfig).catch(() => setAccessError('仅管理员可使用特效拆解台, 请先登录管理员账号.')); }, []);
+  if (accessError) return <main className="motion-preview"><p role="alert">{accessError}</p><a href="/">返回游戏</a></main>;
+  if (!config) return <main className="motion-preview">正在检查管理员权限...</main>;
+  // Shared replays may support more schools than this server has enabled.
+  const enabled = config.martialArts && new Set(config.martialArts.map(art => art.id));
+  const moves = enabled ? renderedMoves.filter(move => enabled.has(move.id)) : renderedMoves;
+  if (!moves.length) return <main className="motion-preview">暂无可预览的招式</main>;
+  return <PreviewStage config={config} moves={moves} />;
+}
+
+function PreviewStage({config,moves}:{config:Config; moves:typeof renderedMoves}) {
   const [innerId, setInnerId] = useState('');
   const [lightId, setLightId] = useState('');
   const [innerStage, setInnerStage] = useState('full');
   const [lightStage, setLightStage] = useState('full');
   const [loop, setLoop] = useState(false);
-  useEffect(() => { api<Config>('/api/admin/practice/config').then(setConfig).catch(() => setAccessError('仅管理员可使用特效拆解台, 请先登录管理员账号.')); }, []);
   const [selection,setSelection]=useState(()=>{
     const qArt=new URLSearchParams(location.search).get('art');
     const qMove=new URLSearchParams(location.search).get('move');
@@ -52,14 +62,14 @@ function MotionPreview() {
       if(idx>=0) return idx;
     }
     if(qArt) return Math.max(0,moves.findIndex(m=>m.id===qArt));
-    return 6; // Default to 玄墨剑典 / 万剑归宗 for immediate visual showcase!
+    return Math.min(6,moves.length-1);
   });
   const [side,setSide]=useState<Side>('a');
   const [missed,setMissed]=useState(false);
   const [motionMode,setMotionMode]=useState<MotionMode>('current');
   const [sceneTheme,setSceneTheme]=useState<SceneTheme>('sunset');
-  const selectedInner=config?.neigong.find(item=>item.id===innerId);
-  const selectedLight=config?.qinggong.find(item=>item.id===lightId);
+  const selectedInner=config.neigong.find(item=>item.id===innerId);
+  const selectedLight=config.qinggong.find(item=>item.id===lightId);
   const rounds=Math.max(previewCount(selectedInner,'neigong',innerStage),previewCount(selectedLight,'qinggong',lightStage));
   const battle=useMemo<ReplayBattle>(()=>{
     const art=moves[selection],target:Side=side==='a'?'b':'a';
@@ -85,11 +95,9 @@ function MotionPreview() {
     events.push({type:'battle_end',time:rounds*2500+700});
     events.sort((a,b)=>a.time-b.time);
     return {attacker:side==='a'?sample:opponent,defender:side==='b'?sample:opponent,winner:null,events};
-  },[selection,side,missed,selectedInner,selectedLight,innerStage,lightStage,rounds]);
+  },[moves,selection,side,missed,selectedInner,selectedLight,innerStage,lightStage,rounds]);
   const playback=useBattlePlayback(battle,loop);
   const phase=Math.min(rounds,Math.floor(playback.time/2500)+1);
-  if (accessError) return <main className="motion-preview"><p role="alert">{accessError}</p><a href="/">返回游戏</a></main>;
-  if (!config) return <main className="motion-preview">正在检查管理员权限...</main>;
   return <main className="motion-preview">
     <header><h1>动作样板 · 新武学拆解台</h1><a href="/">返回游戏剧场</a></header>
     <p>内功和轻功使用模拟触发事件预览特效, 不代表实际战斗的触发条件或伤害数值.</p>

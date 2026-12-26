@@ -63,6 +63,21 @@ export function drawWeapon(ctx, weapon, ink, time) {
         ctx.fill();
         line(40, 0, 45, 0, 2, '#883e31');
     }
+    else if (weapon === 'flute') {
+        const tassel = Math.sin(time / 120) * 5;
+        line(-17, 1, -28, 12 + tassel, 1.8, '#e11d48');
+        line(-17, 1, -25, 16 + tassel * 0.8, 1.2, '#fb7185');
+        line(-18, 0, 86, 0, 4.8, '#0f766e');
+        line(-16, -1.3, 84, -1.3, 1.4, '#5eead4');
+        for (const nx of [6, 28, 52, 72])
+            line(nx, -2.8, nx, 2.8, 1.2, '#142622');
+        ctx.fillStyle = '#142622';
+        for (const hx of [18, 36, 44, 62]) {
+            ctx.beginPath();
+            ctx.arc(hx, 0, 1.0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
     else if (weapon === 'needles') {
         line(-5, -5, 16, -5, 3);
         line(6, -3, 25, -7, 1.5);

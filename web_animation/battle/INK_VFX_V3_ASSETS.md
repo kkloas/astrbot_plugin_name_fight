@@ -2,6 +2,16 @@
 
 [制作规范](./INK_VFX_REFERENCE.md) · [共享舞台](./InkStage.js) · [Toy 演武入口](../../web/frontend/toy/README.md)
 
+## 惊鸿照影 · swan_shadow
+
+[鸿雁羽翼](./assets/ink-swan-wing.png)使用 ImageGen 原生透明 PNG，保留原始 Alpha。原图本地归档在 `assets/raw/ink-swan-wing.png`。通过 `waitForBattleAssets()` 预加载，由 [共享舞台](./InkStage.js) 在人物之前绘制，[swanWake](./innerLightEffects.js) 用肩背定位，按角色朝向镜像。
+
+只响应战报中的 `battle_start_first_strike` 先手事件。双翼错开 40 毫秒展开，近实远虚，收势留下三片散羽和脚下水纹。低动态模式只淡入淡出，缺图时以简化羽笔替代。平常的移动和闪避仍使用原有足迹。
+
+原始 ImageGen 提示词
+
+> Create a single isolated 2D VFX sprite on a truly transparent background for an ink painting wuxia martial arts game. Landscape, 3:2. ONLY ONE elegant outstretched wild goose wing, seen side on during a soaring upstroke. Its small narrow attachment root at the LOWER RIGHT tapers to a brush point, the bent leading edge arcs gracefully up and back toward the LEFT, the long separated primary flight feathers sweep to the UPPER LEFT in a beautifully staggered streamlined silhouette. Broad sweeping stroke, a clear bend at the wrist, arched leading edge, irregular tapered gaps between the long feather tips. A fleeting ghostly afterimage of a waterbird in flight. Traditional Chinese freehand ink wash, light and spare, dancing dry brush and translucent ink with breathing room. About six bold calligraphic strokes for distinct long primary feathers, fine frayed brush ends, broken pale rice-white gaps, smoky cool jade-grey and soft blue-green ink with a few dark petrol-tinted accents on the edge and tiny fine pale ochre touches. Visually legible when scaled down to 90 px. Keep the silhouette airy, graceful, narrow and long. Absolutely no bird body, neck, person, second wing, other objects, water, environment, glow, heavy black mass, fantasy angel ornaments, outlines, intricate hatching, text, signature or seal. Only the one wing, centered in the frame, all tips visible, generous transparent padding on all sides.
+
 ## 掌命判官笔 · short_panguanbi
 
 [朱墨笔锋](./assets/ink-judge-flourish.png)由 [judgeBrush.js](./judgeBrush.js) 绘制。提腕蓄势，沿笔尖采样画飞白，战报命中后从接触点按招式角度展开朱墨。画地为牢压低笔势，生死立判竖落，一笔勾销先横扫再回钩。朱印单独绘制。落空只保留运笔，回钩不追加伤害。

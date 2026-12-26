@@ -13,7 +13,7 @@ function ease(t:number) {
 export const stance:Stance=(idle,{time,side,weapon,victory,reducedMotion})=>{
   const p=idle.points.slice();
   const heavy=weapon==='heavy_sword',pole=weapon==='spear',qin=weapon==='zither';
-  const light=weapon==='sword'||weapon==='needles'||weapon==='brush'||weapon==='whip';
+  const light=weapon==='sword'||weapon==='needles'||weapon==='brush'||weapon==='flute'||weapon==='whip';
   const blade=weapon==='blade',katana=weapon==='katana';
   const pace=heavy?464:light?440:blade?399:351;
   const beat=(reducedMotion?0:time)/(side==='a'?pace:pace+48)+(side==='a'?0:1.8);
@@ -111,7 +111,7 @@ export const stance:Stance=(idle,{time,side,weapon,victory,reducedMotion})=>{
     hand[1]-=10*accent;
     rear=toward([neck[0]+40+4*sway,neck[1]-6+4*flow-3*probe],[neck[0]+31,-108+4*breath],rest);
     angle=mix(-.74+.14*turn+.2*probe,.56+.05*wrist,rest)-accent*(flourish?1.32:.77);
-  } else if(weapon==='brush') {
+  } else if(weapon==='brush'||weapon==='flute') {
     hand=toward([49+9*flow,-108+9*turn-11*probe],[30,-89],rest);
     hand[1]-=15*accent;
     rear=relaxed;

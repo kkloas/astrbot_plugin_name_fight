@@ -44,12 +44,36 @@ const output = path.join(root, 'output/playwright/runtime-check');
       // Observe the canvas, not just network requests. A decoded sprite which
       // never reaches drawImage must not pass the V3 acceptance check.
       const painted = new Set();
+      const wings = [];
       const drawImage = ctx.drawImage.bind(ctx);
       ctx.drawImage = (image, ...args) => {
         const key = image.src?.match(/ink-(judge-flourish|heart-lotus)/)?.[1];
         if (key && ctx.globalAlpha > 0) painted.add(key);
+        if (image.src?.includes('ink-swan-wing') && ctx.globalAlpha > 0) {
+          const m = ctx.getTransform();
+          wings.push(Math.sign(m.a * m.d - m.b * m.c));
+        }
         drawImage(image, ...args);
       };
+      for (const side of ['a', 'b']) {
+        const actor = { name:'惊鸿', stats:{hp:1000,spd:60}, martialArt:arts[0], qinggong:{id:'swan_shadow'} };
+        const start = { type:'passive_trigger', time:100, actor:side, target:side,
+          sourceSkill:actor.qinggong, effect:'battle_start_first_strike' };
+        const match = {attacker:actor, defender:actor, events:[start], winner:null};
+        const check = (time, visible, reduced=false, effects=true) => {
+          wings.length = 0;
+          web.draw(ctx, match, time, 1000, reduced, effects, 'current', {webEnhanced:true,sceneTheme:'classic'});
+          if (wings.length !== (visible ? 2 : 0) || wings.some(dir => dir !== (side === 'a' ? 1 : -1)))
+            throw Error('Wrong swan opening ' + [side, time, wings].join(' / '));
+        };
+        check(90, false);
+        check(460, true);
+        check(1260, false);
+        check(460, true, true);
+        check(460, false, false, false);
+        match.events = [];
+        check(460, false);
+      }
       const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
       for (const art of arts) for (const move of art.moves) {
         if (!techniques[art.id]?.[move.name]) throw Error('Unmapped: ' + art.id + '/' + move.name);

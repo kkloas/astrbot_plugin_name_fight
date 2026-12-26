@@ -31,6 +31,13 @@ time or Math.random in drawing. Multiple visual strokes must not create extra
 damage events. Misses may show trails, but must not show a landed-impact burst.
 New internal and lightness effects are triggered by recorded engine events.
 
+The early techniques now share [dry brush contours](web_animation/battle/dryBrush.js)
+for 16 external arts, 11 internal arts and 12 lightness arts. The
+[惊鸿照影 opening](web_animation/battle/INK_VFX_V3_ASSETS.md) paints the two
+wings behind the figure only on the recorded first-strike event. Rerun
+`node verify-shared-runtime.cjs` in web/frontend to check both facings, seeking,
+reduced motion and disabled effects.
+
 Unified VFX authoring & asset pipeline standards (pure-white-to-alpha matting,
 zero-overlap strip-sliced wave animation, 4-phase impact rhythm, Bot fallback
 contrast rules, and `palm_xianglong` / `whip_baimang` reference implementations)

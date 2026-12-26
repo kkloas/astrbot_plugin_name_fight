@@ -1,3 +1,4 @@
+import { flick } from './dryBrush.js';
 import { twoBone } from './sampleMotion.js';
 export const names=['举重若轻','大巧不工','铁锁横江','拍击','顺水推舟','泰山压顶','横扫千军','绝技·破天'];
 export const notes=['单手提剑 / 缓进重压 / 无锋撞击','竖剑如盾 / 沉肩踏撞 / 正面压垮','横剑封路 / 定势截击 / 短促横推','侧肩高蓄 / 宽面斜拍 / 单侧飞岩','蓄步前送 / 人剑一体 / 攻城撞击','双手举剑 / 腾跃砸落 / 山崩裂地','拧腰蓄势 / 扇形横斩 / 罡气撕风','高空蓄重 / 黑色陨星 / 破天轰落'];
@@ -40,18 +41,18 @@ export function heavyMotion(event,time,travel){
 }
 export function heavyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  const index=names.indexOf(event.move);if(index<0||time<260||time>2100)return;
- const black='#202622',ink='#363c32',gray='#ccd605',gold='#d68905',light='#f9b310';
+ const black='#202622',ink='#363c32',gray='#79776b',gold='#9c773c',light='#dfbf82';
  const fade=1-ease((time-1670)/380),slam=index===5||index===7,ultimate=index===7;
  const line=(pts,c=black,w=1,a=1)=>{ctx.strokeStyle=c;ctx.lineWidth=w;ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (a*fade)), .65) * 1.15);ctx.beginPath();pts.forEach((p,j)=>j?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke()};
  const seed=n=>{const x=Math.sin(n*127.1+index*213.7)*43758.5453;return x-Math.floor(x)};
  const polygon=(pts,c,a)=>{ctx.fillStyle=c;ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (a*fade)), .65) * 1.15);ctx.beginPath();pts.forEach((p,j)=>j?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fill()};
  const rock=(x,y,size,rotation,id,alpha)=>{
  ctx.save();ctx.translate(x,y);ctx.rotate(rotation);
- const vertices=Array.from({length:6},(_,j)=>{const a=j*Math.PI/3,r=size*(.68+seed(id*8+j)*.37);return [Math.cos(a)*r,Math.sin(a)*r]});
- polygon(vertices,black,alpha);polygon([vertices[0],vertices[1],vertices[2],[-size*.16,size*.06]],'#d6b905',alpha*.95);
+ const vertices=Array.from({length:6},(_,j)=>{const a=j*Math.PI/3,r=size*(.54+seed(id*8+j)*.54);return [Math.cos(a)*r,Math.sin(a)*r]});
+ polygon(vertices,black,alpha);polygon([vertices[0],vertices[1],vertices[2],[-size*.16,size*.06]],'#847451',alpha*.95);
  polygon([vertices[2],vertices[3],vertices[4],[-size*.16,size*.06]],'#434a40',alpha);
  line([vertices[4],vertices[5],vertices[0]],gold,Math.max(.7,size*.06),alpha*.78);
- if(size>10)line([vertices[1],[-size*.12,size*.03],vertices[4]],'#d6a305',.65,alpha*.55);
+ if(size>10)line([vertices[1],[-size*.12,size*.03],vertices[4]],'#bba16e',.65,alpha*.55);
  ctx.restore();};
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';const now=sampleAt(time),root=now.root;
  const charge=ease((time-260)/400)*(1-ease((time-780)/90));
@@ -61,7 +62,7 @@ export function heavyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  for(let j=1;j<=(index===1?6:index===2?9:23);j++){
  const at=Math.min(time,1080)-j*9;if(at<690||time>1350)continue;
  const a=sampleAt(at),b=sampleAt(at+9),alpha=(1-j/24)*(1-ease((time-1100)/250));
- polygon([a.hand,a.tip,b.tip,b.hand],black,alpha*(index===6?.55:.36));
+ polygon([a.hand,a.tip,b.tip,b.hand],black,alpha*(index===6?.38:.21));
  line([a.tip,b.tip],ink,11*(1-j/25),alpha*.66);
  if(j%4!==0)line([a.tip,b.tip],j%3?gold:light,1.3+(1-j/24)*1.5,alpha*.88);
  const inner=a.hand.map((v,i)=>v+(a.tip[i]-v)*.75),end=b.hand.map((v,i)=>v+(b.tip[i]-v)*.75);
@@ -101,10 +102,12 @@ export function heavyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  if(index===1||index===2){dx=dir;dy=0;}
  for(let j=0;j<9;j++){const spread=(j-4)*6,tail=40+seed(j+100)*(ultimate?135:82);
  const head=[now.tip[0]-dy*spread,now.tip[1]+dx*spread],back=[head[0]-dx*tail,head[1]-dy*tail];
- line([back,head],j%3?black:gold,j%3?4+seed(j+120)*7:1.5,rush*(j%3?.42:.84));}
+ ctx.globalAlpha=fade*rush*(j%3?.42:.84);
+ flick(ctx,back,head,j%3?4+seed(j+120)*7:1.5,j%3?black:gold);}
  if(ultimate){const tail=sampleAt(Math.max(790,Math.min(time,970)-115)).tip;
- const nx=-dy,ny=dx;polygon([[tail[0]-dx*35,tail[1]-dy*35],[now.tip[0]+nx*26,now.tip[1]+ny*26],now.tip,[now.tip[0]-nx*26,now.tip[1]-ny*26]],black,rush*.64);
- line([tail,now.tip],gold,3,rush*.7);line([tail,now.tip],light,.8,rush*.9);}
+ ctx.globalAlpha=rush*fade;
+ flick(ctx,[tail[0]-dx*35,tail[1]-dy*35],now.tip,30,black);
+ flick(ctx,tail,now.tip,3,gold);}
  }
  if(hit&&impactAge>=0){
  const age=impactAge/1000,p=clamp(impactAge/950),power=ultimate?1.45:slam?1.2:index===6?1.12:.9;
@@ -120,14 +123,14 @@ export function heavyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  // Broad, low dust fronts: irregular overlapping smudges, no outlined ellipses.
  for(let j=0;j<20;j++){
  const sign=j%2?1:-1,d=(15+age*(120+seed(j+250)*175))*power,r=11+age*22+seed(j+280)*12;
- ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (fade*(1-ease((impactAge-350)/650))*(j%3?.14:.22))), .65) * 1.15);ctx.fillStyle=j%3?'#d6af05':ink;
+ ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (fade*(1-ease((impactAge-350)/650))*(j%3?.14:.22))), .65) * 1.15);ctx.fillStyle=j%3?'#b39a6d':ink;
  ctx.beginPath();ctx.ellipse(cx+sign*d,ground-3-seed(j+300)*14-Math.sin(p*Math.PI)*8,r*1.65,r*.38,-sign*.08,0,Math.PI*2);ctx.fill();
  }
  // Layered ballistic rubble: large tumbling blocks, then chips and black grit.
- const count=ultimate?86:slam?70:index===6?56:43;
+ const count=ultimate?59:slam?49:index===6?40:32;
  for(let j=0;j<count;j++){
  const delay=seed(j+350)*.055,t=Math.max(0,age-delay);if(age<delay)continue;
- const large=j<(ultimate?16:slam?12:7),size=large?9+seed(j+380)*(ultimate?15:11):2+seed(j+380)*5;
+ const large=j<(ultimate?10:slam?8:5),size=large?9+seed(j+380)*(ultimate?15:11):2+seed(j+380)*5;
  const sign=j%2?1:-1,originX=cx+(seed(j+410)-.5)*(slam?62:38);
  const vx=(slam?sign*(95+seed(j+440)*270):dir*(95+seed(j+440)*260)+(seed(j+445)-.5)*100)*power;
  const vy=-(slam?270+seed(j+470)*350:170+seed(j+470)*270)*(large?1:.82);

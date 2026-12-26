@@ -57,7 +57,7 @@ for (const [id, art] of Object.entries(masterArts)) {
                 const sealCheck = context();
                 draw(sealCheck.ctx, battle, 1040, 1000, false, true, 'mixed', { webEnhanced: true, sceneTheme: 'sunset' });
                 const texts = sealCheck.calls.filter((c) => c[0] === 'fillText').map((c) => c[1]);
-                for (const ch of ['霜', '寒', '断', '魂', '亢', '龙', '白', '蟒']) {
+                for (const ch of ['霜', '寒', '断', '魂', '亢', '龙', '白', '蟒', '九', '阴', '碧', '潮']) {
                     assert.ok(!texts.includes(ch), `Ultimate square seal text '${ch}' should be hidden while SHOW_ULTIMATE_SEALS=false`);
                 }
             }

@@ -1,6 +1,8 @@
 import { twoBone } from './sampleMotion.js';
 import { ease } from './choreography.js';
 import { xianglongArt, xianglongMotion, drawXianglongEffects } from './xianglongArts.js';
+import { jiuyinArt, jiuyinMotion, drawJiuyinEffects } from './jiuyinArts.js';
+import { yuxiaoArt, yuxiaoMotion, drawYuxiaoEffects } from './yuxiaoArts.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const v = clamp(x); return v * v * (3 - 2 * v); };
@@ -66,6 +68,8 @@ export const masterArts = {
         ],
     },
     palm_xianglong: xianglongArt,
+    claw_jiuyin: jiuyinArt,
+    flute_yuxiao: yuxiaoArt,
 };
 
 export const masterMoves = Object.entries(masterArts).flatMap(([id, art]) =>
@@ -105,6 +109,22 @@ export function masterTechnique(event, fighter) {
         dragon_dash: 'draw',
         dragon_sky: 'leap',
         domain_dragon: 'palm',
+        claw_probe: 'palm',
+        claw_pierce: 'thrust',
+        claw_snare: 'draw',
+        claw_crescent: 'sweep',
+        claw_flurry: 'flurry',
+        claw_pounce: 'leap',
+        claw_shatter: 'leap',
+        domain_jiuyin: 'palm',
+        flute_thrust: 'thrust',
+        flute_sweep: 'sweep',
+        flute_acupoint: 'flurry',
+        flute_sonic: 'palm',
+        flute_petals: 'leap',
+        flute_phoenix: 'rise',
+        flute_tide: 'cleave',
+        domain_bihai: 'palm',
     };
     return {
         motion: motionMap[move.style] || 'slash',
@@ -117,6 +137,8 @@ export function masterTechnique(event, fighter) {
 
 export function masterMotion(event, time, travel, dodged = false, articulated = false) {
     if (event?.martialArtId === 'palm_xianglong') return xianglongMotion(event, time, travel, dodged, articulated);
+    if (event?.martialArtId === 'claw_jiuyin') return jiuyinMotion(event, time, travel, dodged);
+    if (event?.martialArtId === 'flute_yuxiao') return yuxiaoMotion(event, time, travel, dodged);
     const art = masterArts[event?.martialArtId];
     const move = masterMoveFor(event);
     if (!art || !move) return undefined;
@@ -1018,6 +1040,12 @@ function drawFlyingSpiritSword(ctx, x, y, angle, scale, glowColor, brightColor, 
 export function drawMasterEffects(ctx, event, local, sampleAt, target, dir, impactAge, hit, width = 960, webEnhanced = false) {
     if (event?.martialArtId === 'palm_xianglong') {
         return drawXianglongEffects(ctx, event, local, sampleAt, target, dir, impactAge, hit, width, webEnhanced);
+    }
+    if (event?.martialArtId === 'claw_jiuyin') {
+        return drawJiuyinEffects(ctx, event, local, sampleAt, target, dir, impactAge, hit, width, webEnhanced);
+    }
+    if (event?.martialArtId === 'flute_yuxiao') {
+        return drawYuxiaoEffects(ctx, event, local, sampleAt, target, dir, impactAge, hit, width, webEnhanced);
     }
     const art = masterArts[event?.martialArtId];
     const move = masterMoveFor(event);

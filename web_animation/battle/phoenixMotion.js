@@ -1,3 +1,4 @@
+import { dryStroke, flick } from './dryBrush.js';
 import { twoBone } from './sampleMotion.js';
 import { drawCalligraphicFeather as feather } from './holyMotion.js';
 export const names=['凤点头','穿林打叶','鸟鸣涧','百鸟入林','有凤来仪','乱花迷眼','凤翔九天','绝技·百鸟朝凤'];
@@ -38,12 +39,12 @@ export function phoenixMotion(event,time,travel){
 function phoenix(ctx,x,y,scale,dir,alpha,t,tilt=0){
  ctx.save();ctx.translate(x,y);ctx.scale(dir*scale,scale);ctx.rotate(tilt);ctx.lineCap='round';ctx.lineJoin='round';
  const stroke=(pts,c,w,a)=>{ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (alpha*a)), .65) * 1.15);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...pts[0]);ctx.bezierCurveTo(...pts[1],...pts[2],...pts[3]);ctx.stroke()};
- for(let j=0;j<9;j++){const wave=Math.sin(t*.006+j*.7)*13;const pts=[[-15,7],[-100,30+j*5+wave],[-135,-60+j*16],[-220-j*8,30+j*7+wave]];stroke(pts,'#d63105',7-j*.48,.23);stroke(pts,j%2?'#d69105':'#d61d05',1.6,.72);feather(ctx,-170-j*8,20+j*8+wave,55+j*2,Math.PI-.2,.13,'#d61e05','#d66e05',alpha*.5);}
+ for(let j=0;j<9;j+=2){const wave=Math.sin(t*.006+j*.7)*13;const pts=[[-15,7],[-100,30+j*5+wave],[-135,-60+j*16],[-220-j*8,30+j*7+wave]];stroke(pts,'#9a3520',7-j*.48,.23);stroke(pts,j%2?'#bb853e':'#913b2c',1.6,.72);feather(ctx,-170-j*8,20+j*8+wave,55+j*2,Math.PI-.2,.13,'#d61e05','#d66e05',alpha*.5);}
  for(const side of [-1,1]){
  const flap=Math.sin(t*.006)*12;
  ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (alpha*.17)), .65) * 1.15);ctx.fillStyle='#d61c05';ctx.beginPath();ctx.moveTo(-16,9);ctx.bezierCurveTo(-25,side*65, -90,side*(116+flap),-150,side*101);ctx.bezierCurveTo(-100,side*67,-63,side*25,-16,9);ctx.fill();
  stroke([[-16,9],[-25,side*53],[-74,side*(96+flap)],[-137,side*101]],'#d67c05',3,.72);
- for(let j=0;j<12;j++){const q=j/11;const bx=-18-q*82,by=side*(22+q*58),ang=side*(1.25+q*.93);feather(ctx,bx,by,62+q*39,ang,.12*side,'#d61705',j%3?'#d63d05':'#f9ae10',alpha*(.62-q*.16));}
+ for(let j=0;j<9;j++){const q=j/8;const bx=-18-q*82,by=side*(22+q*58),ang=side*(1.25+q*.93);feather(ctx,bx,by,62+q*39,ang,.12*side,'#903523',j%3?'#af4928':'#d5a25b',alpha*(.62-q*.16));}
  }
  ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (alpha*.48)), .65) * 1.15);ctx.fillStyle='#d62e05';ctx.beginPath();ctx.moveTo(-53,15);ctx.bezierCurveTo(-29,-7,-2,-7,9,-37);ctx.bezierCurveTo(13,-58,38,-62,47,-45);ctx.bezierCurveTo(21,-48,35,-19,5,7);ctx.bezierCurveTo(-17,28,-34,25,-53,15);ctx.fill();
  stroke([[-44,10],[-7,16],[26,-20],[20,-40]],'#f9a810',2.5,.92);
@@ -60,9 +61,16 @@ export function phoenixEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit)
  ctx.save();ctx.lineCap='round';
  const line=(a,b,c,w,alpha)=>{ctx.strokeStyle=c;ctx.lineWidth=w;ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (alpha)), .65) * 1.15);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()};
  // Live spear-tip samples make the fire ribbons follow each distinct action.
- for(let j=1;j<27;j++){const at=Math.min(time,i===7?1480:1320)-j*8;if(at<510||(i===7&&time>1480)||((i===4||i===6)&&time>1400))continue;const a=sampleAt(at).tip,b=sampleAt(at+8).tip,al=(1-j/28)*fade;
- line(a,b,'#d62705',i===7?19:10,al*.13);line(a,b,'#d65905',4,al*.58);line(a,b,'#f9af10',1,al*.85);}
- for(let j=0;j<(i===7?65:30);j++){
+ const trail=[];
+ const cutoff=i===7?1480:1320;
+ if(fade>0 && !(i===7 && time>1480) && !((i===4||i===6) && time>1400)){
+  for(let j=26;j>=0;j--){
+   const at=Math.min(time,cutoff)-j*8;
+   if(at>=510)trail.push(sampleAt(at).tip);
+  }
+  dryStroke(ctx,trail,i===7?24:16,'#a24930',fade*.85,'feather');
+ }
+ for(let j=0;j<(i===7?40:21);j++){
  const age=(time-410-j*17);if(age<0)continue;const life=age%510,at=time-life;if(at>(i===7?1510:1330))continue;const s=sampleAt(at).tip,p=life/510;
  const x=s[0]-dir*p*(22+seed(j)*90),y=s[1]-p*(28+seed(j+90)*64)+Math.sin(p*5+j)*9;
  line([x,y],[x+dir*(2+4*(1-p)),y+3],'#d67705',1.4,(1-p)*fade*.8);
@@ -77,11 +85,11 @@ export function phoenixEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit)
  const descending=time>=1100,tilt=descending?Math.PI/2:time>830?-1.4:-.04;
  const x=descending?tip[0]-dir*36:tip[0]-dir*25,y=descending?tip[1]-52:tip[1]+18;
  phoenix(ctx,x,y,descending?1.08:.85,dir,grow*fade*.94*(1-ease((time-1410)/370)),time,tilt);
- if(time>=1180&&time<1500)for(let j=0;j<16;j++){const dx=(j-7.5)*7,top=tip[1]-200-seed(j)*90;line([tip[0]+dx,top],[tip[0]+dx*.35,tip[1]-15],'#d66b05',j%3?1:3,fade*.3);}
+ if(time>=1180&&time<1500)for(let j=0;j<16;j+=2){const dx=(j-7.5)*7,top=tip[1]-200-seed(j)*90;ctx.globalAlpha=fade*.42;flick(ctx,[tip[0]+dx,top],[tip[0]+dx*.35,tip[1]-15],j%3?1:3,'#b17d45');}
  }
- if(hit&&impactAge>=0&&impactAge<(i===7?820:650)){const p=impactAge/(i===7?820:650),alpha=(1-p)*fade*ease(impactAge/65),count=i===7?78:i===4||i===6?24:12;
+ if(hit&&impactAge>=0&&impactAge<(i===7?820:650)){const p=impactAge/(i===7?820:650),alpha=(1-p)*fade*ease(impactAge/65),count=i===7?41:i===4||i===6?19:10;
  for(let j=0;j<count;j++){const a=j*2.399,v=45+seed(j+11)*125,x=target[0]+Math.cos(a)*v*p*(i===7?1.7:1),y=i===7?329-Math.sin(Math.PI*p)*(50+seed(j+15)*130):target[1]+Math.sin(a)*v*p+p*p*50;
- feather(ctx,x,y,(i===7?26:16)+seed(j)*25,a+p*1.7,.16,'#d61605',j%3?'#d62005':'#d68905',alpha*.9);
+ feather(ctx,x,y,(i===7?26:16)+seed(j)*25,a+p*1.7,.16,'#983727',j%3?'#ac482e':'#d68905',alpha*.9);
  line([x,y],[x-Math.cos(a)*9,y-Math.sin(a)*9],'#d68605',1,alpha*.65);}
  }
  ctx.restore();

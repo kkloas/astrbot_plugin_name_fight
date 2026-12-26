@@ -1,5 +1,8 @@
+import { dryStroke, flick } from './dryBrush.js';
 import { unit, ease } from './choreography.js';
-const ink = (t) => t.color || (t.flourish === 'crimson' ? '#d61d05' : t.flourish === 'phantom' ? '#05bfd6' : '#05d686');
+const ink = (t) => t.color || (t.flourish === 'crimson' ? '#9c412f' : t.flourish === 'phantom' ? '#506d80' :
+    t.flourish === 'plum' ? '#536678' : t.trail === 'dust' ? '#737451' :
+    t.flourish === 'cloud' ? '#526871' : t.feint ? '#953e34' : '#40675f');
 function stroke(ctx, a, b, color, width) {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
@@ -15,45 +18,21 @@ function ribbon(ctx, x, y, r, rotation, progress, thickness, color) {
     ctx.rotate(rotation);
     ctx.scale(1, .64);
     const start = -2.45, end = start + 3.35 * ease(progress);
-    ctx.beginPath();
-    for (let i = 0; i <= 28; i++) {
-        const f = i / 28, a = start + (end - start) * f;
-        const radius = r + Math.sin(f * Math.PI) * thickness;
-        const px = Math.cos(a) * radius, py = Math.sin(a) * radius;
-        if (i === 0)
-            ctx.moveTo(px, py);
-        else
-            ctx.lineTo(px, py);
-    }
-    for (let i = 28; i >= 0; i--) {
-        const f = i / 28, a = start + (end - start) * f, radius = r - Math.sin(f * Math.PI) * thickness * .32;
-        ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
-    }
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(250,248,233,.72)';
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, start, end);
-    ctx.stroke();
+    const arc = Array.from({ length: 29 }, (_, i) => {
+        const a = start + (end - start) * i / 28;
+        return [Math.cos(a) * r, Math.sin(a) * r];
+    });
+    dryStroke(ctx, arc, thickness * 1.7, color, ctx.globalAlpha);
     ctx.restore();
 }
 function wavefront(ctx, r, width, color, rotation = 0) {
     ctx.save();
     ctx.rotate(rotation);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(-r * .3, -r);
-    ctx.bezierCurveTo(r * .75 + width, -r * .5, r * .75 + width, r * .5, -r * .3, r);
-    ctx.bezierCurveTo(r * .75 - width, r * .5, r * .75 - width, -r * .5, -r * .3, -r);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(250,248,233,.8)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-r * .3, -r);
-    ctx.bezierCurveTo(r * .75, -r * .5, r * .75, r * .5, -r * .3, r);
-    ctx.stroke();
+    const front = Array.from({ length: 20 }, (_, i) => {
+        const u = i / 19;
+        return [r * (3.15 * u * (1 - u) - .3), r * (2 * u - 1)];
+    });
+    dryStroke(ctx, front, width * 2.6, color, ctx.globalAlpha * .78);
     ctx.restore();
 }
 export function drawPreparation(ctx, t, x, dir, local, ranged) {
@@ -104,8 +83,10 @@ export function drawTechnique(ctx, t, weapon, origin, target, dir, age, force = 
             const py = origin[1] + (target[1] - origin[1]) * f + spread * Math.sin(Math.PI * f) -
                 (rain ? 100 * Math.sin(f * Math.PI) : 0) + swirl;
             const angle = Math.atan2(target[1] - py, target[0] - px || dir);
-            const len = focus ? 55 : 19;
-            stroke(ctx, [px - Math.cos(angle) * len, py - Math.sin(angle) * len], [px, py], color, focus ? 3 : 1.7);
+            const len = focus ? 55 : 22 + i % 4 * 3;
+            const tail = [px - Math.cos(angle) * len, py - Math.sin(angle) * len];
+            flick(ctx, tail, [px, py], focus ? 5 : 3.2, '#334e5a');
+            flick(ctx, tail, [px, py], focus ? 1.8 : .9, '#e1e8e5');
             stroke(ctx, [px - Math.cos(angle) * (len + 30), py - Math.sin(angle) * (len + 30)], [px - Math.cos(angle) * len, py - Math.sin(angle) * len], 'rgba(55,75,68,.24)', 1);
         }
         if (age >= 400) {
@@ -166,13 +147,8 @@ export function drawTechnique(ctx, t, weapon, origin, target, dir, age, force = 
             for (let i = 0; i < count; i++) {
                 const offset = (i - (count - 1) / 2) * 15;
                 const reach = weapon === 'spear' ? 185 : weapon === 'brush' ? 82 : 133;
-                ctx.fillStyle = color;
-                ctx.beginPath();
-                ctx.moveTo(52 * p, offset);
-                ctx.quadraticCurveTo(-reach * .35, offset - 5 * weight, -reach, offset - 2);
-                ctx.quadraticCurveTo(-reach * .2, offset + 9 * weight, 52 * p, offset);
-                ctx.fill();
-                stroke(ctx, [-reach * .7, offset], [52 * p, offset], 'rgba(248,247,236,.8)', 1.2);
+                flick(ctx, [-reach, offset - 2], [52 * p, offset], 6 * weight, color);
+                flick(ctx, [-reach * .7, offset], [52 * p, offset], 1.3, '#eee9d8');
             }
         }
         else {
@@ -197,7 +173,7 @@ export function drawTechnique(ctx, t, weapon, origin, target, dir, age, force = 
             const a = i * 2.399, r = 18 + p * 60;
             const x = target[0] + Math.cos(a) * r + dir * p * 20;
             const y = (t.trail === 'dust' ? 319 : target[1]) + Math.sin(a) * r * .7;
-            ctx.fillStyle = color;
+            ctx.fillStyle = t.flourish === 'plum' ? '#93404c' : color;
             ctx.beginPath();
             ctx.ellipse(x, y, t.flourish === 'plum' ? 4 : 2, 1.3, a + p, 0, Math.PI * 2);
             ctx.fill();
@@ -212,8 +188,8 @@ export function drawImpact(ctx, x, y, dir, age, impact, seed) {
     ctx.save();
     ctx.translate(x, y);
     ctx.globalAlpha = Math.min(1, Math.pow(Math.max(0, (fade)), .65) * 1.15);
-    const force = impact.force, color = impact.heavy ? '#d62405' : '#05d66e';
-    const count = Math.round(9 + force * 19);
+    const force = impact.force, color = impact.heavy ? '#913d30' : '#435e55';
+    const count = Math.round(7 + force * 12);
     for (let i = 0; i < count; i++) {
         const a = i * 2.399 + seed, r = (14 + burst * (34 + force * 70)) * (.45 + (i % 5) / 7);
         const px = Math.cos(a) * r, py = Math.sin(a) * r * .7 + p * p * 35;
@@ -227,7 +203,7 @@ export function drawImpact(ctx, x, y, dir, age, impact, seed) {
     if (impact.heavy) {
         ctx.save();
         ctx.scale(dir, 1);
-        ribbon(ctx, -12, 0, 25 + burst * 64, 1.8, 1, 8 * (1 - p), color);
+        ribbon(ctx, -12, 0, 25 + burst * 64, 1.8, 1, 5 * (1 - p), color);
         ctx.restore();
         ctx.strokeStyle = 'rgba(56,63,51,.4)';
         ctx.lineWidth = 1.5;
@@ -251,26 +227,12 @@ export function drawSampleAccent(ctx, kind, tip, target, dir, age, impact) {
     ctx.translate(...tip);
     ctx.scale(dir, 1);
     ctx.globalAlpha = Math.min(1, Math.pow(Math.max(0, (fade * .7)), .65) * 1.15);
-    ctx.fillStyle = snow ? 'rgba(116,196,224,.48)' : 'rgba(71,91,84,.3)';
-    ctx.beginPath();
-    ctx.moveTo(16 * charge, 0);
-    ctx.bezierCurveTo(-length * .25, -13 * power, -length * .65, -8 * power, -length, 1);
-    ctx.bezierCurveTo(-length * .55, 11 * power, -length * .2, 7 * power, 16 * charge, 0);
-    ctx.fill();
-    ctx.shadowColor = snow ? '#10bef9' : '#95f910';
-    ctx.shadowBlur = snow ? 10 : 3;
-    stroke(ctx, [-length * .8, 1], [14 * charge, 0], snow ? '#f1fcff' : '#f9f910', 2.5 * power);
-    ctx.shadowBlur = 0;
-    if (kind !== 'sword') {
-        for (let i = 0; i < 3; i++) {
-            ctx.globalAlpha = Math.min(1, Math.pow(Math.max(0, (fade * (.38 - i * .08))), .65) * 1.15);
-            ctx.beginPath();
-            ctx.strokeStyle = '#70867d';
-            ctx.lineWidth = 2 - i * .4;
-            ctx.ellipse(-i * 14, 0, 8 + i * 4, (18 + i * 9) * charge, 0, -1.15, 1.15);
-            ctx.stroke();
-        }
-    }
+    const edge = Array.from({ length: 18 }, (_, i) => {
+        const u = i / 17;
+        return [u * 14 * charge - (1 - u) * length, -Math.sin(Math.PI * u) * (kind === 'kick' ? 9 : 3)];
+    });
+    const accent = snow ? '#597f90' : kind === 'spear' ? '#994737' : '#546c60';
+    dryStroke(ctx, edge, (kind === 'kick' ? 24 : 15) * power, accent, fade);
     if (snow) {
         for (let i = 0; i < 24; i++) {
             const seed = (i * .61803398875) % 1;
@@ -279,8 +241,8 @@ export function drawSampleAccent(ctx, kind, tip, target, dir, age, impact) {
             const y = Math.sin(i * 2.399) * (12 + seed * 30) + Math.sin(age / 130 + i) * 8 + drift * .45;
             const radius = 2.2 + (i % 4) * 1.1;
             ctx.globalAlpha = Math.min(1, Math.pow(Math.max(0, (fade * (.4 + (i % 3) * .2) * charge)), .65) * 1.15);
-            ctx.strokeStyle = i % 3 ? '#10c2f9' : '#05a0d6';
-            ctx.fillStyle = '#10c2f9';
+            ctx.strokeStyle = i % 3 ? '#7398a9' : '#4d6c80';
+            ctx.fillStyle = '#7398a9';
             ctx.lineWidth = 1;
             if (i % 3 === 0) {
                 ctx.save();
@@ -288,7 +250,7 @@ export function drawSampleAccent(ctx, kind, tip, target, dir, age, impact) {
                 ctx.rotate(i + age / 650);
                 for (let ray = 0; ray < 3; ray++) {
                     const a = ray * Math.PI / 3;
-                    stroke(ctx, [-Math.cos(a) * radius, -Math.sin(a) * radius], [Math.cos(a) * radius, Math.sin(a) * radius], i % 2 ? '#10cdf9' : '#05a0d6', 1);
+                    stroke(ctx, [-Math.cos(a) * radius, -Math.sin(a) * radius], [Math.cos(a) * radius, Math.sin(a) * radius], i % 2 ? '#7398a9' : '#4d6c80', 1);
                 }
                 ctx.restore();
             }
@@ -307,7 +269,7 @@ export function drawSampleAccent(ctx, kind, tip, target, dir, age, impact) {
     ctx.translate(...target);
     ctx.scale(dir, 1);
     ctx.globalAlpha = Math.min(1, Math.pow(Math.max(0, (hitFade * .65)), .65) * 1.15);
-    ctx.strokeStyle = snow ? '#10c4f9' : '#72877d';
+    ctx.strokeStyle = snow ? '#7398a9' : '#72877d';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.ellipse(5 + burst * 16, 0, 8 + burst * 18, (16 + burst * 35) * power, 0, -1.25, 1.25);
@@ -316,7 +278,7 @@ export function drawSampleAccent(ctx, kind, tip, target, dir, age, impact) {
         const a = (i * .61803398875 % 1) * Math.PI * 2, r = (10 + burst * (35 + i % 5 * 9)) * power;
         const x = Math.cos(a) * r, y = Math.sin(a) * r * .7 + age * age * .00015;
         const size = (snow ? 2.5 : 1.5) + i % 3;
-        ctx.fillStyle = snow ? (i % 3 ? '#10c6f9' : '#10c0f9') : '#657b70';
+        ctx.fillStyle = snow ? (i % 3 ? '#7398a9' : '#7396a1') : '#657b70';
         ctx.beginPath();
         ctx.moveTo(x, y - size);
         ctx.lineTo(x + size * .55, y);

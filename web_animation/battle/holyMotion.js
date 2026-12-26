@@ -1,3 +1,4 @@
+import { dryStroke } from './dryBrush.js';
 import { twoBone } from './sampleMotion.js';
 import { drawCurvedFigure } from './curvedFigure.js';
 export const names=['诡步欺身','火树银花','夺刃式','影不留踪','焚心似火','绊马索','圣火燎原','绝技·明王降世'];
@@ -72,12 +73,19 @@ function shatteredPlumes(ctx,origin,age,count,dir,alpha,large=false){
 }
 export function holyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  const index=names.indexOf(event.move);if(index<0||time<360||time>1680)return;
- const fade=1-ease((time-1190)/450),red='#d62905',gold='#d68405',white='#f9ca10';
+ const fade=1-ease((time-1190)/450),red='#a83b23',gold='#bb7835',white='#e6c48a';
  const line=(pts,color,width,alpha)=>{ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (fade*alpha)), .65) * 1.15);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke()};
  const spark=(origin,age,count,spread=80)=>{if(age<0||age>430)return;const p=age/430;for(let i=0;i<count;i++){const a=i*2.399,r=(12+(i%7)*spread/7)*p;const x=origin[0]+Math.cos(a)*r,y=origin[1]+Math.sin(a)*r+p*p*20;line([[x-Math.cos(a)*(3+6*(1-p)),y-Math.sin(a)*5],[x,y]],i%3?gold:white,i%4?1:2.2,(1-p)*.85)}};
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
  // Both trails are sampled from the two actual held tokens, including rolls and turns.
- if(time>570)for(const rear of [false,true]){for(let j=1;j<20;j++){const at=time-j*9;if(at<560||at>1120)continue;const a=sampleAt(at),b=sampleAt(at+9);const tip=rear?'rearTip':'tip';line([a[tip],b[tip]],red,(1-j/21)*(index>=6?11:6),.45*(1-j/21));line([a[tip],b[tip]],gold,(1-j/21)*2,.85*(1-j/21));}}
+ if(time>570)for(const rear of [false,true]){
+  const points=[];
+  for(let j=19;j>=0;j--){
+   const at=time-j*9;
+   if(at>=560&&at<=1129)points.push(sampleAt(at)[rear?'rearTip':'tip']);
+  }
+  dryStroke(ctx,points,index>=6?16:11,red,.75*fade);
+ }
  const now=sampleAt(time);
  if(index===0||index===3||index===6||index===7){const count=index===7?5:3;for(let j=count;j>=1;j--){const at=time-j*(index===7?44:32);if(at<480||at>1040)continue;const sample=sampleAt(at),frame=sample.frame;
  const around=index===7&&time>730,ghostDir=around?(j%2?dir:-dir):dir*(frame.pose.facing||1);
@@ -92,7 +100,7 @@ export function holyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  drawCalligraphicFeather(ctx,tip[0]-ghostDir*20,tip[1],24,Math.atan2(-.3,-ghostDir),j%2?.15:-.15,'#d66605','#d69005',fade*.36);}}}
  if(index===1){const clash=sampleAt(610),origin=[(clash.tip[0]+clash.rearTip[0])/2,(clash.tip[1]+clash.rearTip[1])/2];spark(origin,time-610,45,105);shatteredPlumes(ctx,origin,time-610,6,dir,fade);}
  if(index===2&&time>770&&time<1160){const p=(time-770)/390;const pts=[];for(let i=0;i<=36;i++){const a=i/36*Math.PI*1.65+p*2;pts.push([now.tip[0]+Math.cos(a)*18,now.tip[1]+Math.sin(a)*10])}line(pts,gold,2,.8);if(hit)spark(target,impactAge,18,35);}
- if(index===4||index===7){for(const rear of [false,true]){const pts=[];for(let j=0;j<24;j++){const at=time-j*9;if(at<585||at>1020)continue;pts.push(sampleAt(at)[rear?'rearTip':'tip'])}if(pts.length>1){line(pts,red,15,.09);line(pts,gold,1.4,.8)}}}
+ if(index===4||index===7){for(const rear of [false,true]){const pts=[];for(let j=0;j<24;j++){const at=time-j*9;if(at<585||at>1020)continue;pts.push(sampleAt(at)[rear?'rearTip':'tip'])}if(pts.length>1){dryStroke(ctx,pts,8,gold,.65*fade)}}}
  if(index===5&&time>500&&time<1190){const root=now.root;for(let j=0;j<18;j++){const a=j*2.399,p=clamp((time-500-j*14)/350);if(p<=0||p>=1)continue;const x=root[0]-dir*(10+p*70),y=327-Math.sin(p*Math.PI)*(4+j%5*2);line([[x-dir*5,y],[x,y+2]],'#8a8571',1.3,(1-p)*.5)}}
  if(index>=6){for(let j=0;j<24;j++){const at=time-j*10;if(at<570||at>1100)continue;const p=j/24,tip=sampleAt(at)[j%2?'tip':'rearTip'];line([[tip[0]-dir*(4+p*18),tip[1]+p*13],[tip[0],tip[1]]],j%3?red:gold,1+(1-p)*2,(1-p)*.6)}}
  if(index===4&&time>625&&time<1170){
@@ -110,11 +118,11 @@ export function holyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  if(impactAge>70&&impactAge<630){
  const p=(impactAge-70)/560;
  ctx.save();ctx.fillStyle='#d69305';ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (fade*(1-p)*.7)), .65) * 1.15);
- for(let j=0;j<38;j++){const a=j*2.399,r=24+p*(62+j%7*9);ctx.beginPath();ctx.arc(target[0]+Math.cos(a)*r,target[1]+Math.sin(a)*r*.8-p*22,.6+j%3*.4,0,Math.PI*2);ctx.fill();}
+ for(let j=0;j<23;j++){const a=j*2.399,r=24+p*(62+j%7*9);ctx.beginPath();ctx.arc(target[0]+Math.cos(a)*r,target[1]+Math.sin(a)*r*.8-p*22,.6+j%3*.4,0,Math.PI*2);ctx.fill();}
  ctx.restore();
  }
  }
- if(hit&&impactAge>=0){spark(target,impactAge,index===7?60:index===1?42:28,index===7?120:75);if(index===7){const p=clamp(impactAge/360);for(let j=0;j<3;j++){ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (fade*(1-p)*.6)), .65) * 1.15);ctx.strokeStyle=j%2?gold:red;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(target[0],target[1],12+p*(62+j*12),18+p*(85+j*9),j*.5,0,Math.PI*2);ctx.stroke()}}}
+ if(hit&&impactAge>=0){spark(target,impactAge,index===7?35:index===1?27:18,index===7?120:75);if(index===7){const p=clamp(impactAge/360);for(let j=0;j<3;j++){ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (fade*(1-p)*.6)), .65) * 1.15);ctx.strokeStyle=j%2?gold:red;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(target[0],target[1],12+p*(62+j*12),18+p*(85+j*9),j*.5,j*2,j*2+Math.PI*.78);ctx.stroke()}}}
  ctx.restore();
 }
 
