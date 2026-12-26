@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { CompareSkill, SkillStrip } from './SkillBook';
 import { catalogs, fighter, displayName, fullName, type Edition, type Hero } from './game';
-import { canOpen, tokenLevel, breakthrough, breakthroughLevel, firstBoss, buy, buyPack, packPrice, chooseSkill, day, feed, itemKeys, items, need, reroll, restore, sign, slots, type Commit, type Save } from './progress';
+import { canOpen, tokenLevel, breakthrough, breakthroughLevel, firstBoss, buy, buyPack, packPrice, chooseSkill, day, feed, itemKeys, items, mirrorOffer, need, reroll, restore, sign, slots, useMirror, type Commit, type Item, type Save } from './progress';
 import { chapterStars, firstClearReward, dailyTrainingXP, chapters, claim, describe, stages, tactics, unlocked } from './pve';
-import { grade, power, Portrait, Stats, Stars, tiers } from './CardView';
+import { grade, power, Portrait, portraitSrc, Stats, Stars, tiers } from './CardView';
 
 type Props = { save: Save; commit: Commit };
 
@@ -49,7 +49,54 @@ export function Roster({ save, commit, open, choose, share, train }: Props & {
   </section>;
 }
 
-export function Training({ save, commit, shop }: Props & { shop: () => void }) {
+// Cell order in items.webp is independent of shop order, unlocks and prices.
+const itemCells: Record<Item, number> = {
+  special_summon_token: 0, star_exp_pill_s: 1, star_exp_pill_m: 2, breakthrough_pill: 3, energy_pill: 4,
+  martial_token_basic: 5, martial_token_type: 6, martial_token_choice: 7, focus_token: 8, portrait_mirror: 9,
+};
+
+function ItemIcon({ id }: { id: Item }) {
+  const cell = itemCells[id];
+  return <i className="itemArt" aria-hidden style={{ backgroundPosition: (cell % 5) * 25 + '% ' + (cell < 5 ? 0 : 100) + '%' }}/>;
+}
+
+export function Mirror({save, commit, close}: Props & {close: () => void}) {
+  const [offer, setOffer] = useState(() => mirrorOffer(save, save.active));
+  const [choice, setChoice] = useState(0);
+  if (!offer) return <p>请先招募侠客并取得易容镜</p>;
+  const selected = offer.options[choice];
+  return <section className="mirror">
+    <div className="mirrorHero">
+      <select aria-label="易容侠客" value={offer.slot} onChange={e => {
+        setOffer(mirrorOffer(save, Number(e.target.value)));
+        setChoice(0);
+      }}>
+        {save.heroes.map((h,i) => <option key={i} value={i}>{i+1} · {displayName(h)}</option>)}
+      </select>
+      <span><ItemIcon id="portrait_mirror"/> ×{save.bag.portrait_mirror}</span>
+    </div>
+    <div className="mirrorCompare">
+      <figure><img src={portraitSrc(offer.current)} alt="当前立绘"/><figcaption>当前</figcaption></figure>
+      <b aria-hidden>→</b>
+      <figure><img src={portraitSrc(selected)} alt="易容预览"/><figcaption>易容后</figcaption></figure>
+    </div>
+    <div className="mirrorOptions" role="group" aria-label="选择新立绘">
+      {offer.options.map((id,i) => <button key={id} onClick={() => setChoice(i)}
+        aria-pressed={choice === i} aria-label={'选择第' + (i+1) + '张立绘'}>
+        <img src={portraitSrc(id)} alt=""/>
+      </button>)}
+    </div>
+    <p>只换立绘，属性和武学不变</p>
+    <small>仅在自己的存档中显示，战书仍使用原立绘</small>
+    <button className="primary" onClick={() => {
+      commit(s => useMirror(s, offer, selected));
+      close();
+    }}>确认易容 · 消耗 1 面</button>
+    <button className="link" onClick={close}>取消，不消耗</button>
+  </section>;
+}
+
+export function Training({ save, commit, shop, mirror }: Props & { shop: () => void; mirror: () => void }) {
   const { bag, choice, heroes, active } = save;
   const h = heroes[active], f = fighter(h), stars = f.stars;
   return <section className="trainingPanel">
@@ -58,14 +105,16 @@ export function Training({ save, commit, shop }: Props & { shop: () => void }) {
         {heroes.map((hero,i) => <option key={i} value={i}>{i+1} · {displayName(hero)} · {fighter(hero).stars} 星</option>)}
       </select>
       <span>{stars === 6 ? '已达六星' : stars === 5 ? save.level >= breakthroughLevel ? '可突破至六星' : '五星' : '星尘 ' + (h.exp || 0) + ' / ' + need(stars)}</span></div>
+    <div className="pair"><ItemIcon id="portrait_mirror"/><span>易容镜 ×{bag.portrait_mirror}</span>
+      <button disabled={!bag.portrait_mirror} onClick={mirror}>更换立绘</button></div>
     {stars===5 && save.level < breakthroughLevel && <p>{breakthroughLevel} 级可使用破境丹</p>}
     {stars < 5 && (['star_exp_pill_s','star_exp_pill_m'] as const).map(id =>
       <div className="pair" key={id}>
-        <div>{items[id].name} ×{bag[id]}<small>每颗 +{items[id].star_exp} 经验</small></div>
+        <ItemIcon id={id}/><div>{items[id].name} ×{bag[id]}<small>每颗 +{items[id].star_exp} 经验</small></div>
         <button disabled={!bag[id]} onClick={() => commit(s => feed(s,id))}>服用</button>
         <button disabled={!bag[id]} onClick={() => commit(s => feed(s,id,true))}>用至升星</button>
       </div>)}
-    {stars === 5 && <div className="pair"><span>破境丹 ×{bag.breakthrough_pill}</span>
+    {stars === 5 && <div className="pair"><ItemIcon id="breakthrough_pill"/><span>破境丹 ×{bag.breakthrough_pill}</span>
       <button disabled={save.level < breakthroughLevel || !bag.breakthrough_pill} onClick={() => commit(breakthrough)}>突破六星</button></div>}
     <h3>洗练武学</h3>
     <SkillStrip card={choice ? heroes[choice.slot] : h}/>
@@ -77,12 +126,12 @@ export function Training({ save, commit, shop }: Props & { shop: () => void }) {
       </div>)}
       <button className="link" onClick={() => commit(s => { delete s.choice; return '已放弃，残卷不退还'; })}>放弃候选，不退残卷</button>
     </> : <>
-      <div className="pair"><span>洗髓符 ×{bag.martial_token_basic}<small>武学 · {f.martialArt.name}</small></span>
+      <div className="pair"><ItemIcon id="martial_token_basic"/><span>洗髓符 ×{bag.martial_token_basic}<small>武学 · {f.martialArt.name}</small></span>
         <button disabled={!bag.martial_token_basic} onClick={() => commit(s => reroll(s,'art'))}>随机换武学</button></div>
-      <div className="pair"><span>换宗令 ×{bag.martial_token_type}<small>{f.neigong.name} / {f.qinggong.name}</small></span>
+      <div className="pair"><ItemIcon id="martial_token_type"/><span>换宗令 ×{bag.martial_token_type}<small>{f.neigong.name} / {f.qinggong.name}</small></span>
         <button disabled={!bag.martial_token_type} onClick={() => commit(s => reroll(s,'inner'))}>换内功</button>
         <button disabled={!bag.martial_token_type} onClick={() => commit(s => reroll(s,'step'))}>换轻功</button></div>
-      <div className="pair"><span>天机残卷 ×{bag.martial_token_choice}<small>指定一类，三选一</small></span>
+      <div className="pair"><ItemIcon id="martial_token_choice"/><span>天机残卷 ×{bag.martial_token_choice}<small>指定一类，三选一</small></span>
         {(['art','inner','step'] as const).map((key,i) => <button key={key} disabled={!bag.martial_token_choice}
           onClick={() => commit(s => reroll(s,key,true))}>{['武学','内功','轻功'][i]}</button>)}</div>
     </>}
@@ -90,7 +139,7 @@ export function Training({ save, commit, shop }: Props & { shop: () => void }) {
   </section>;
 }
 
-export function Shop({ save, commit, summon, train, open }: Props & { open: (kind?: Edition) => void; summon: () => void; train: () => void }) {
+export function Shop({ save, commit, summon, train, mirror, open }: Props & { mirror: () => void; open: (kind?: Edition) => void; summon: () => void; train: () => void }) {
   const [bag, setBag] = useState(false);
   const signed = save.signed === day();
   return <section className="shop">
@@ -112,11 +161,12 @@ export function Shop({ save, commit, summon, train, open }: Props & { open: (kin
       const focus = id === 'focus_token';
       const level = tokenLevel(save,id);
       return <div className="pair" key={id}>
-        <i className={'item ' + item.category}>{item.name[0]}</i>
+        <ItemIcon id={id}/>
         <div><b>{item.name}</b> <small>×{count}</small>
-          <small>{'description' in item ? item.description.replace('用于角色培养, ','').replace('使用后恢复 30 点历练体力, 最高恢复至 100','体力 +30，上限 100') : '单抽 · 必得五星，入库扣令'}</small>
+          <small>{'description' in item ? item.description.replace('用于角色培养, ','').replace('使用后恢复 30 点历练体力, 最高恢复至 100','体力 +30，上限 100') : '必得五星 · 入库或放弃扣令'}</small>
         </div>
         {level && !(bag && special && save.summon) ? <button disabled>{level} 级开放</button> :
+        bag && id === 'portrait_mirror' ? <button disabled={!count || !save.heroes.length} onClick={mirror}>更换立绘</button> :
         bag ? <button disabled={!count || (!save.heroes.length && !special && !focus && id !== 'energy_pill')}
           onClick={special ? summon : focus ? () => open('focus') : id === 'energy_pill' ? () => commit(restore) : train}>
           {special ? save.summon ? '看预览' : '召唤' : focus ? '去定向' : id === 'energy_pill' ? '服用' : '去培养'}</button>

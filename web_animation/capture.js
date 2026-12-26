@@ -1,3 +1,4 @@
+import { battlePcm } from './battleAudio.js';
 import { draw, waitForBattleAssets } from './battle/InkStage.js';
 import { statusLabels } from './battle/replay.js';
 import { battleHudAt } from './battle/hud.js';
@@ -9,7 +10,22 @@ canvas.height = 430;
 const ctx = canvas.getContext('2d');
 if (!ctx)
     throw new Error('canvas unavailable');
-const botRenderOptions = { webEnhanced: true, sceneTheme: 'classic', battleStains: false };
+const botRenderOptions = {
+    webEnhanced: true, sceneTheme: 'classic', battleStains: false,
+    frameScene(ctx, frames, width) {
+        // The GIF has a move title over the top of the canvas. Make space for
+        // the raised hammer, airborne wheels and the crest of the needle rain.
+        const frame = [frames.a, frames.b].find(f => f.arsenal || f.river);
+        const shot = frame?.arsenal || frame?.river;
+        if (!shot) return;
+        if (!frame.arsenal && (frame === frames.a ? battle.attacker : battle.defender).martialArt.id !== 'hammer_duanyue') return;
+        const u = Math.max(0, Math.min(1, shot.t / 385, (1660 - shot.t) / 420));
+        const weight = u * u * (3 - 2 * u);
+        const inset = .115 * weight;
+        ctx.translate(width * inset / 2, 324 * inset + 20 * weight);
+        ctx.scale(1 - inset, 1 - inset);
+    },
+};
 const text = (id) => document.getElementById(id);
 const hpBar = (side) => document.getElementById(`hp-${side}`);
 const gaugeBar = (side) => document.getElementById(`gauge-${side}`);
@@ -35,6 +51,7 @@ const renderFrame = (time) => {
     updateHud(time);
 };
 window.renderFrame = renderFrame;
+window.exportBattleSound = (ms, effects, cues) => battlePcm(battle.events, ms, effects, cues);
 const initialTime = Number(params.get('time') || 0);
 renderFrame(initialTime);
 waitForBattleAssets().then(() => renderFrame(initialTime));

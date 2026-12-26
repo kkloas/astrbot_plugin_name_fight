@@ -1,8 +1,10 @@
+import { inkFighter } from './curvedFigure.js';
 import { twoBone } from './sampleMotion.js';
 import { ease } from './choreography.js';
 import { xianglongArt, xianglongMotion, drawXianglongEffects } from './xianglongArts.js';
 import { jiuyinArt, jiuyinMotion, drawJiuyinEffects } from './jiuyinArts.js';
 import { yuxiaoArt, yuxiaoMotion, drawYuxiaoEffects } from './yuxiaoArts.js';
+import { wulunArt, wulunMotion, drawWulunEffects } from './wulunArts.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const v = clamp(x); return v * v * (3 - 2 * v); };
@@ -70,6 +72,7 @@ export const masterArts = {
     palm_xianglong: xianglongArt,
     claw_jiuyin: jiuyinArt,
     flute_yuxiao: yuxiaoArt,
+    wheel_wulun: wulunArt,
 };
 
 export const masterMoves = Object.entries(masterArts).flatMap(([id, art]) =>
@@ -125,6 +128,14 @@ export function masterTechnique(event, fighter) {
         flute_phoenix: 'rise',
         flute_tide: 'cleave',
         domain_bihai: 'palm',
+        wheel_skip: 'throw',
+        wheel_lob: 'throw',
+        wheel_boomerang: 'throw',
+        wheel_pincer: 'throw',
+        wheel_orbit: 'sweep',
+        wheel_saw: 'cleave',
+        wheel_pentad: 'leap',
+        domain_wulun: 'throw',
     };
     return {
         motion: motionMap[move.style] || 'slash',
@@ -139,6 +150,7 @@ export function masterMotion(event, time, travel, dodged = false, articulated = 
     if (event?.martialArtId === 'palm_xianglong') return xianglongMotion(event, time, travel, dodged, articulated);
     if (event?.martialArtId === 'claw_jiuyin') return jiuyinMotion(event, time, travel, dodged);
     if (event?.martialArtId === 'flute_yuxiao') return yuxiaoMotion(event, time, travel, dodged);
+    if (event?.martialArtId === 'wheel_wulun') return wulunMotion(event, time, travel, dodged);
     const art = masterArts[event?.martialArtId];
     const move = masterMoveFor(event);
     if (!art || !move) return undefined;
@@ -476,109 +488,6 @@ function brushSegment(ctx, p1, p2, wStart, wEnd, color) {
     ctx.fill();
 }
 
-function drawMasterWeapon(ctx, art, weapon, ink, time, armed = true) {
-    if (!armed || weapon === 'unarmed') return;
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    const pulse = 0.72 + Math.sin(time / 140) * 0.22;
-
-    // Hilt tassel fluttering with weapon motion
-    const tasselWave = Math.sin(time / 105) * 7;
-    ctx.strokeStyle = art.sash;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-17, 0);
-    ctx.quadraticCurveTo(-29, 7 + tasselWave * 0.6, -38, 14 + tasselWave);
-    ctx.stroke();
-
-    if (weapon === 'blade') {
-        // Broad crimson-ink saber (赤霄断魂刃)
-        ctx.strokeStyle = '#3b2322';
-        ctx.lineWidth = 5.5;
-        ctx.beginPath();
-        ctx.moveTo(-18, 0);
-        ctx.lineTo(3, 0);
-        ctx.stroke();
-
-        // Guard
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.moveTo(2, -10);
-        ctx.lineTo(4, 10);
-        ctx.stroke();
-
-        // Dark ink spine + glowing crimson-gold edge
-        ctx.fillStyle = '#261c1d';
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.moveTo(5, -3);
-        ctx.quadraticCurveTo(58, -8, 105, -24);
-        ctx.quadraticCurveTo(94, 2, 78, 10);
-        ctx.lineTo(5, 6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Molten spirit vein along cutting arc
-        ctx.strokeStyle = art.glow;
-        ctx.globalAlpha *= 0.85 * pulse;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(8, 4.5);
-        ctx.quadraticCurveTo(68, 7, 103, -22);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.moveTo(14, 3.5);
-        ctx.quadraticCurveTo(68, 5, 103, -22);
-        ctx.stroke();
-    } else {
-        // Cyan-ink master jian (玄墨青锋)
-        ctx.strokeStyle = '#20343d';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(-17, 0);
-        ctx.lineTo(3, 0);
-        ctx.stroke();
-
-        // Taiji-inspired guard
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(2, -9);
-        ctx.lineTo(2, 9);
-        ctx.stroke();
-
-        ctx.fillStyle = '#e2edf2';
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(5, -3);
-        ctx.lineTo(86, -2);
-        ctx.lineTo(100, 0);
-        ctx.lineTo(86, 2.2);
-        ctx.lineTo(5, 3);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Glowing cyan ink fuller
-        ctx.strokeStyle = art.glow;
-        ctx.globalAlpha *= 0.9 * pulse;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(8, 0);
-        ctx.lineTo(96, 0);
-        ctx.stroke();
-    }
-    ctx.restore();
-}
-
 export function drawMasterSash(ctx, side, time, alpha, artId, trailSamples = []) {
     const art = masterArts[artId];
     if (!art) return;
@@ -611,117 +520,7 @@ export function drawMasterSash(ctx, side, time, alpha, artId, trailSamples = [])
 }
 
 export function drawMasterFigure(ctx, x, side, pose, time, weapon, alpha, lift, sheathed, artId, trailSamples = []) {
-    const art = masterArts[artId];
-    if (!art) return;
-    const facingDir = (side === 'a' ? 1 : -1) * (pose.facing || 1);
-    const p = pose.points;
-    const s = pose.shoulders || [p[1], p[1]];
-    const ink = side === 'a' ? art.ink : '#2f3837';
-
-    drawMasterSash(ctx, side, time, alpha, artId, trailSamples);
-
-    ctx.save();
-    ctx.globalAlpha *= alpha;
-    ctx.translate(x, 324 + lift);
-    ctx.scale(facingDir, 1);
-    ctx.rotate(pose.lean || 0);
-    if (pose.roll) {
-        ctx.translate(p[2][0], p[2][1]);
-        ctx.rotate(pose.roll);
-        ctx.translate(-p[2][0], -p[2][1]);
-    }
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // Back arm & back leg (tapered calligraphic strokes)
-    brushSegment(ctx, s[0], p[3], 5.6, 4.4, ink);
-    brushSegment(ctx, p[3], p[4], 4.4, 3.0, ink);
-    brushSegment(ctx, p[2], p[7], 7.8, 6.0, ink);
-    brushSegment(ctx, p[7], p[8], 6.0, 4.0, ink);
-
-    // Martial robe skirt / hem silhouette between hips and knees
-    ctx.fillStyle = ink;
-    ctx.globalAlpha = alpha * 0.86;
-    ctx.beginPath();
-    ctx.moveTo(p[2][0] - 8, p[2][1] - 4);
-    ctx.quadraticCurveTo(p[7][0] - 8, p[7][1] + 4, p[7][0] - 2, p[7][1] + 10);
-    ctx.quadraticCurveTo(p[2][0], p[2][1] + 22, p[9][0] + 6, p[9][1] + 8);
-    ctx.quadraticCurveTo(p[9][0] + 4, p[9][1] - 4, p[2][0] + 8, p[2][1] - 4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = alpha;
-
-    // Torso (broad shoulder-to-waist calligraphic wedge)
-    brushSegment(ctx, p[1], p[2], 11.2, 8.2, ink);
-
-    // School sash belt at waist
-    ctx.strokeStyle = art.sash;
-    ctx.lineWidth = 3.4;
-    ctx.beginPath();
-    ctx.moveTo(p[2][0] - 7, p[2][1] - 1);
-    ctx.lineTo(p[2][0] + 8, p[2][1] + 1);
-    ctx.stroke();
-
-    // Front leg & front arm
-    brushSegment(ctx, p[2], p[9], 8.6, 6.6, ink);
-    brushSegment(ctx, p[9], p[10], 6.6, 4.3, ink);
-    brushSegment(ctx, s[1], p[5], 6.6, 5.0, ink);
-    brushSegment(ctx, p[5], p[6], 5.0, 3.4, ink);
-
-    // Head + distinctive martial silhouette crown/hat
-    ctx.fillStyle = ink;
-    ctx.beginPath();
-    ctx.ellipse(p[0][0], p[0][1], 10.2, 13, 0.08, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (artId === 'sword_xuanmo') {
-        // Ink-cyan topknot & headband fillet
-        ctx.fillStyle = art.sash;
-        ctx.beginPath();
-        ctx.ellipse(p[0][0] - 2, p[0][1] - 14, 4.5, 3.2, -0.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = art.sashHighlight;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(p[0][0] - 9, p[0][1] - 4);
-        ctx.lineTo(p[0][0] + 9, p[0][1] - 3);
-        ctx.stroke();
-    } else {
-        // Crimson-gold martial brow band & fierce plume
-        ctx.strokeStyle = art.sashHighlight;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(p[0][0] - 10, p[0][1] - 5);
-        ctx.lineTo(p[0][0] + 10, p[0][1] - 3);
-        ctx.stroke();
-    }
-
-    // Sword-finger mudra on rear hand for sword_xuanmo
-    if (artId === 'sword_xuanmo' && weapon === 'sword' && !sheathed) {
-        const finger = Math.atan2(p[4][1] - p[3][1], p[4][0] - p[3][0]);
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 1.8;
-        for (const off of [-0.11, 0.11]) {
-            ctx.beginPath();
-            ctx.moveTo(p[4][0], p[4][1]);
-            ctx.lineTo(p[4][0] + Math.cos(finger + off) * 10, p[4][1] + Math.sin(finger + off) * 10);
-            ctx.stroke();
-        }
-    }
-
-    if (sheathed) {
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(p[2][0] - 66, p[2][1] + 12);
-        ctx.lineTo(p[2][0] + 14, p[2][1] - 3);
-        ctx.stroke();
-    } else if (weapon !== 'unarmed') {
-        ctx.translate(p[6][0], p[6][1]);
-        ctx.rotate(pose.sword || 0);
-        drawMasterWeapon(ctx, art, weapon, ink, time, true);
-    }
-    ctx.restore();
+    inkFighter(ctx, x, side, pose, time, weapon, alpha, lift, sheathed, artId, trailSamples);
 }
 
 // ---------------------------------------------------------------------------
@@ -1046,6 +845,9 @@ export function drawMasterEffects(ctx, event, local, sampleAt, target, dir, impa
     }
     if (event?.martialArtId === 'flute_yuxiao') {
         return drawYuxiaoEffects(ctx, event, local, sampleAt, target, dir, impactAge, hit, width, webEnhanced);
+    }
+    if (event?.martialArtId === 'wheel_wulun') {
+        return drawWulunEffects(ctx, event, local, sampleAt, target, dir, impactAge, hit, width, webEnhanced);
     }
     const art = masterArts[event?.martialArtId];
     const move = masterMoveFor(event);

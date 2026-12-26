@@ -1,3 +1,4 @@
+import { openCloud, timed } from './cloud.ts';
 import { guest, safeAvatar, type Profile } from './names.ts';
 import { fresh, parseSave, readSave, storageKey, oldStorageKey, type Save } from './progress.ts';
 
@@ -6,24 +7,29 @@ interface Toy {
   getRankList?(options: { board: number; period: 'week'; limit: number; withScoreNote: boolean }): Promise<ToyRank[]>;
   getMyRank?(options: { board: number; period: 'week' }): Promise<{ranked: boolean; rank: number}>;
   submitScore?(options: { board: number; score: number; scoreNote: string }): Promise<unknown>;
+  getIdentityToken?(): Promise<{token:string; expiresAt:number}>;
   getUserProfile?(): Promise<Profile>;
   getCloudStorage?(keys: string[]): Promise<Record<string,string>>;
   setCloudStorage?(data: Record<string,string>): Promise<void>;
 }
 declare global { interface Window { toy?: Toy } }
 
-const cloudKey = 'namefight_v3';
-let cloud: Toy | undefined;
-let pendingWrite: string | undefined;
-let saving = false;
-let throttled = false;
+let cloud:Awaited<ReturnType<typeof openCloud>>|undefined;
 let cached: Profile | undefined;
+const guestKey='name-fight:toy:offline-guest';
+let guestOnly=false;
 
-function timed<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('SDK 超时')), ms);
-    promise.then(resolve, reject).finally(() => clearTimeout(timer));
-  });
+export function resumeCloud(status:(text:string)=>void) {
+  if(!cloud) return;
+  const sync=cloud;
+  sync.resume(status);
+  const visibility=()=>document.hidden?sync.drain():sync.visible();
+  window.addEventListener('pagehide',sync.drain);
+  document.addEventListener('visibilitychange',visibility);
+  return ()=>{
+    window.removeEventListener('pagehide',sync.drain);
+    document.removeEventListener('visibilitychange',visibility);
+  };
 }
 
 export async function boot() {
@@ -40,42 +46,20 @@ export async function boot() {
     }
     const sdk = window.toy;
     if (sdk?.getCloudStorage && sdk.setCloudStorage) {
-      const data = await timed(sdk.getCloudStorage([cloudKey]), 3500);
-      const save = data[cloudKey] ? parseSave(data[cloudKey]) : fresh();
-      cloud = sdk;
-      return { save, warning: '' };
+      cloud=await openCloud({getCloudStorage:sdk.getCloudStorage.bind(sdk),setCloudStorage:sdk.setCloudStorage.bind(sdk)});
+      return {save:cloud.save,warning:cloud.warning};
     }
     if (!hosted) return { save: readSave(), warning: '' };
   } catch { /* A failed read must never replace the remote save. */ }
-  return { save: readSave(), warning: '云存档暂不可用，本次仅保存在本机' };
-}
-
-async function flush(sdk: Toy, status: (text: string) => void) {
-  if (saving || throttled) return;
-  saving = true;
-  try {
-    while (pendingWrite) {
-      const snapshot = pendingWrite;
-      pendingWrite = undefined;
-      // Keep at most one pending snapshot while the preceding write is in flight.
-      await sdk.setCloudStorage!({ [cloudKey]: snapshot });
-      status('');
-    }
-  } catch (error) {
-    throttled = (error as {code?: number})?.code === 307044;
-    status(throttled ? '云端保存过于频繁，稍后重试' : '云端写入失败，请稍后再操作一次以重试');
-    if (throttled) window.setTimeout(() => { throttled = false; }, 10000);
-  } finally { saving = false; }
+  guestOnly=true;
+  let save=fresh();
+  try { const local=localStorage.getItem(guestKey); if(local) save=parseSave(local); } catch { /* independent guest */ }
+  return { save, warning:'云存档读取失败，当前为独立游客存档。重新打开可重试' };
 }
 
 export function persist(save: Save, status: (text: string) => void) {
-  const text = JSON.stringify(save);
-  if (cloud) {
-    pendingWrite = text;
-    void flush(cloud,status);
-    return;
-  }
-  try { localStorage.setItem(storageKey, text); }
+  if (cloud) return cloud.write(save,status);
+  try { localStorage.setItem(guestOnly?guestKey:storageKey,JSON.stringify(save)); }
   catch { status('浏览器无法存档，关闭页面后进度会丢失'); }
 }
 
@@ -91,6 +75,8 @@ export async function requestProfile() {
   } catch { /* Guests and declined authorization can still play. */ }
   return currentProfile();
 }
+
+export function allowArenaSession() { return !guestOnly; }
 
 export function canResetPreview() {
   return !cloud && !window.toy && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);

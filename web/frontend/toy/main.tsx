@@ -1,19 +1,21 @@
+import { audio, preferences, type Mix } from '../src/audio/player';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { type Edition, editions, fivePoints, code, decode, duel, fighter, displayName, type Card, type Hero } from './game';
-import { canOpen, packModes, packLevels, type Commit, type Save, forge, sign, visit, breakthroughLevel, duelLimit, storeForged, refresh, levelCost, bonus, packPrice, openPack, recruitSummon, beginNaming, slots, settleDuel, creditArena, needsCredit } from './progress';
+import { editions, fivePoints, code, duel, battleVersion, newBattleSeed, replayDuel, fighter, displayName, type Card, type Hero } from './game';
+import { identifyRoster, type PackMode, consumeSummon, canOpen, packModes, packLevels, type Commit, type Save, forge, sign, visit, breakthroughLevel, duelLimit, storeForged, refresh, levelCost, bonus, packPrice, openPack, recruitSummon, beginNaming, slots, settleDuel, creditArena, needsCredit } from './progress';
 import { challenge, dailyTrainingXP, leadTeam, nextStage, stages, unlocked } from './pve';
-import { Roster, Training, Journey, Team, Shop, Identity, type Destination } from './Panels';
+import { Roster, Training, Mirror, Journey, Team, Shop, Identity, type Destination } from './Panels';
 import { Pack, PackOdds, Reveal, burst } from './Opening';
 import { useArena, deltaText } from './arenaClient';
-import type { RecordLine } from './ladder';
+import { extractTicket, type RecordLine } from './ladder';
 import type { Report } from './Battle';
 import './toy.css';
 import './effects.css';
 import './forge.css';
-import Arena from './Arena';
+import './shop.css';
+import Arena, { Newcomer } from './Arena';
 import { Forge, Result } from './Forge';
-import { boot, persist, canResetPreview, resetPreview, backupLevel } from './platform';
+import { boot, resumeCloud, persist, canResetPreview, resetPreview, backupLevel } from './platform';
 
 const Battle = lazy(() => import('./Battle'));
 const Exhibition = lazy(() => import('./Battle').then(m=>({default:m.Exhibition})));
@@ -41,32 +43,34 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
 
 function Share({ hero, openArena, ticket }: { hero: Hero; openArena?: ()=>void; ticket?: string }) {
   const [status, setStatus] = useState('');
+  const [manual,setManual]=useState('');
   const f = fighter(hero);
   const p = hero.title ?? hero.imprint;
   const recipe = p?.nickname ? p.final_name.replace(p.nickname,'本名') : f.name;
   const message = '《名战江湖》我给' + f.stars + '星侠客取名「' + recipe + '」，一手' + f.martialArt.name + '，谁能破招？';
-  const text = message + '擂台挑战码 ' + code(hero);
+  const text = message + '擂台挑战码 ' + code(hero) + '（离线切磋）';
   const localText = message + '擂台码【' + ticket + '】';
   async function copy(short=false) {
+    setManual('');
     try {
       await navigator.clipboard.writeText(short ? localText : text);
-      setStatus(short ? '已复制，六位码仅限本机擂台' : '已复制，去评论区下战书吧');
-    } catch { setStatus('请长按选中文字，手动复制'); }
+      setStatus(short ? '已复制，六位码仅限同一擂台' : '已复制，去评论区下战书吧');
+    } catch { setManual(short?localText:text); setStatus('请长按选中文字，手动复制'); }
   }
   return <>
     <Identity hero={hero} />
-    <p className="copyText">{message}<span>擂台挑战码 <strong>{code(hero)}</strong></span></p>
-    <button className="primary" onClick={()=>copy()}>复制战书</button>
-    {ticket ? <button className="link" onClick={()=>copy(true)}>复制本机擂台码 · {ticket}</button> :
+    <p className="copyText">{manual || <>{message}<span>{ticket?'擂台码':'擂台挑战码'} <strong>{ticket || code(hero)}</strong></span></>}</p>
+    <button className="primary" onClick={()=>copy(!!ticket)}>{ticket?'复制擂台码 · '+ticket:'复制战书'}</button>
+    {ticket ? <button className="link" onClick={()=>copy()}>复制离线长码</button> :
       openArena && <button className="link" onClick={openArena}>摆擂生成六位码</button>}
-    <p role="status">{status || '长码可跨设备切磋，不产生守擂战报'}</p>
+    <p role="status">{status || (ticket?'六位码可收到守擂战报，换守将后失效':'长码可跨设备切磋，不产生守擂战报')}</p>
   </>;
 }
 
 const tabs = ['pack','hero','journey','duel','shop'] as const;
 type Screen = typeof tabs[number] | 'choose' | 'name' | 'battle' | 'forge' | 'result' | 'admitted';
-const titles = { odds:'开包概率', demo: '演武回放', restore: '恢复试玩存档', reset: '清除本地试玩存档', rules: '江湖玩法', share: '江湖战书', replace: '替换侠客', train: '培养侠客',
-  team: '出战顺序', discard: '放弃本包', release: '放弃侠客', level: '等级提升' };
+const titles = { mix: '声音设置', odds:'开包概率', demo: '演武回放', restore: '恢复试玩存档', reset: '清除本地试玩存档', rules: '江湖玩法', share: '江湖战书', replace: '替换侠客', train: '培养侠客', mirror: '易容镜',
+  team: '出战顺序', discard: '放弃本包', abandon: '放弃特殊召唤', release: '放弃侠客', level: '等级提升' };
 type Dialog = keyof typeof titles | '';
 function App({ initial, warning }: { initial: Save; warning: string }) {
   const [save, setSave] = useState(initial);
@@ -75,12 +79,22 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
   const [screen, setScreen] = useState<Screen>(save.forged ? 'result' : save.pending?.selected !== undefined ? 'forge' : hero ? 'hero' : 'pack');
   const [modal, setModal] = useState<Dialog>('');
   const [storageWarning, setStorageWarning] = useState(warning);
+  useEffect(()=>resumeCloud(setStorageWarning),[]);
   const [afterReplace,setAfterReplace] = useState<Destination>('hero');
-  const [sound, setSound] = useState(true);
-  const [edition, setEdition] = useState<Edition>('trio');
+  const [mix,setMix] = useState(preferences);
+  const sound = !mix.muted && mix.effects>0;
+  function adjust(change:Partial<Mix>) {
+    const value = {...mix,...change};
+    setMix(value);
+    audio.configure(value);
+  }
+  useEffect(()=>audio.listen(),[]);
+  const lobby = screen!=='battle' && modal!=='demo';
+  useEffect(()=>{ if (lobby) audio.scene('home'); },[lobby]);
+  const [edition, setEdition] = useState<PackMode>('trio');
   const [special, setSpecial] = useState(false);
   const [chosen, setChosen] = useState<number | undefined>(save.pending?.selected);
-  const arena = useArena(!!hero,screen==='duel');
+  const [invitation,setInvitation]=useState(()=>extractTicket(new URLSearchParams(location.search).get('challenge') || '') || save.invitation || '');
   const [report, setReport] = useState<Report>();
   const [replace, setReplace] = useState(0);
   const [stage, setStage] = useState(() => {
@@ -112,9 +126,16 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
       setGifts(extras);
       setAwarded(total);
     }
+    const before = save.heroes[save.active], after = next.heroes[save.active];
+    if (before && after && before.seed===after.seed && modal==='train') {
+      if (before.rating!==after.rating) void audio.play('legend');
+      else if (before.art!==after.art || before.inner!==after.inner || before.step!==after.step) void audio.play('draw');
+      else if (before.exp!==after.exp) void audio.play('heal');
+    } else if (next.coins>save.coins && !['journey','duel'].includes(screen)) void audio.play('reward');
     setSave(next);
     persist(next,setStorageWarning);
   };
+  const arena = useArena(!!hero,screen==='duel',save,commit);
   useEffect(() => {
     const timer = setInterval(() => setSave(s => { const copy = { ...s }; refresh(copy); visit(copy); return copy; }), 15000);
     return () => clearInterval(timer);
@@ -126,6 +147,7 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
   }, [notice, save]);
   useEffect(() => {
     if (awarded && !['battle','pack','result','forge'].includes(screen)) {
+      void audio.play('level');
       setModal('level');
       burst(5);
     }
@@ -133,22 +155,40 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
 
   useEffect(()=>{
     const totals = arena.lobby;
-    if (!totals) return;
+    if (!arena.online || !totals) return;
     if (needsCredit(save,totals)) commit(s=>{
       const msg=creditArena(s,totals);
       if (screen!=='battle') return msg;
     });
   },[arena.lobby]);
+  useEffect(()=>{
+    if (!invitation) return;
+    if (hero) {
+      arena.setTab('战书');
+      go('duel');
+      if (save.invitation) commit(s=>{delete s.invitation;});
+    } else if (save.invitation!==invitation) go('duel');
+  },[!!hero]);
   function playMatch(r: RecordLine,replay: boolean) {
     const mine = r.side==='a'?r.a:r.b;
-    const opponent = r.side==='a'?r.b:r.a;
-    const match = duel(decode(mine)!,decode(opponent)!,r.rules ?? 1);
-    const ticket = arena.lobby?.stand;
-    const invite = ticket?.card===mine ? '擂台码【'+ticket.ticket+'】' : '擂台挑战码 '+mine;
+    let match;
+    try {
+      match=replayDuel(r);
+      if (match.victor!==r.victor) throw Error();
+    } catch {
+      setNotice('战报不完整或版本不兼容，请刷新重试');
+      return;
+    }
+    // Online and solo ranking reports store only the original combat code.
+    const own = heroes.find(h => code(h) === mine);
+    const side = r.side === 'a' ? match.attacker : match.defender;
+    if (!r.draft && !r.offline && own?.portraitId && side.card) side.card = { ...side.card, portraitId: own.portraitId };
+    const ticket = arena.online?arena.lobby?.stand:undefined;
+    const invite = r.draft?'明日同包再见！':ticket?.card===mine ? '擂台码【'+ticket.ticket+'】' : '擂台挑战码 '+mine;
     const reply = '《名战江湖》'+match.attacker.name+' 对阵 '+match.defender.name+'，'+
       (r.victor===null?'平分秋色':r.victor===r.side?'我赢了':'我输了')+'！再战一场？'+invite;
-    setReport({rounds:[match],title:(replay?'回放 · ':'')+(r.ranked?'排位论剑':r.revenge?'江湖复仇':'战书约战'),
-      arenaReply:reply,text:deltaText(r)+(replay?' · 历史战报':r.coins?' · 积分 +'+r.coins+' · 阅历 +'+r.xp:' · 今日已领过奖励')});
+    setReport({rounds:[match],music:r.ranked || r.bot ? 'rank':'duel',side:r.side,promotion:replay?undefined:r.promotion,title:(replay?'回放 · ':'')+(r.bot?'排位 · 人机':r.draft?'同包论剑':r.offline?'离线切磋':r.ranked?'排位论剑':r.revenge?'江湖复仇':'战书约战'),
+      arenaReply:reply,text:[deltaText(r),replay?'历史战报':r.coins?'积分 +'+r.coins+' · 阅历 +'+r.xp:r.draft?'不消耗侠客包':'今日已领过奖励',...(!replay?r.gifts??[]:[])].join(' · ')});
     go('battle');
   }
   function go(s: Screen) {
@@ -158,7 +198,7 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
   }
   function depart(destination: Destination) {
     if (destination==='duel') {
-      arena.setTab(window.toy?.getRankList || arena.lobby?.lists[0].some(r=>!r.mine) ? '英雄榜' : '战书');
+      arena.setTab(arena.lobby?.unread?'恩怨录':arena.lobby?.stand?'排位':window.toy?.getRankList?'英雄榜':'战书');
       arena.setError('');
     }
     go(destination);
@@ -177,11 +217,16 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
       setAfterReplace(destination); setReplace(active); setModal('replace');
     } else join(heroes.length,destination);
   }
-  function start(opponent: Card) {
-    const result = duel(hero,opponent);
+  function start(opponent: Card, practice=false) {
+    const training=practice || heroes.some(h=>code(h)===code(opponent));
+    const seed=newBattleSeed(), result=duel(hero,opponent,battleVersion,seed);
     commit(s => {
-      const text = settleDuel(s,result.victor === 'a');
-      setReport({ rounds: [result], title: '战书切磋', text });
+      const text = training ? '自我练习 · 不计战绩，不消耗奖励次数' : settleDuel(s,result.victor === 'a');
+      const at=Date.now();
+      const record:RecordLine={id:-at,at,seed,rules:battleVersion,a:code(hero),b:code(opponent),side:'a',
+        victor:result.victor,offline:true,practice:training,localHero:hero,ranked:false,coins:0,xp:0,delta:0,revenge:false};
+      s.offlineReports=[record,...s.offlineReports??[]].slice(0,10);
+      setReport({ rounds: [result], title: training?'自我练习':'战书切磋', text });
     });
     go('battle');
   }
@@ -190,7 +235,8 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
       const r = challenge(s,stage,tactic,sweep);
       if (!r) return '请检查体力和出战队伍';
       if (sweep) return r.text;
-      setReport(r);
+      const kind = stages[stage].kind;
+      setReport({...r,music:kind==='boss'?'boss':kind==='elite'?'rank':'duel'});
       go('battle');
     });
   }
@@ -205,19 +251,44 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
   function summon() {
     if (!save.bag.special_summon_token || (!save.summon && !canOpen(save,'special'))) return;
     commit(s => openPack(s,'special'));
+    resumeSummon();
+  }
+  function resumeSummon() {
+    setNotice('');
     setSpecial(true);
-    setChosen(undefined);
-    go('choose');
+    launch.current=undefined;
+    setChosen(save.summon?.title ? 0 : undefined);
+    go(save.summon?.title ? 'name' : 'choose');
+  }
+  function leaveSummon() {
+    go('pack');
+    setEdition('special');
   }
   const shop = () => go('shop');
   const train = () => setModal('train');
+  const mirror = () => { setNotice(''); setModal('mirror'); };
   const share = () => setModal('share');
   const shareHero = screen === 'result' ? save.forged! : hero;
   const props = { save, commit };
-  return <div className="shell">
+  const summonActions=special && save.summon && <div className="summonActions">
+    <button className="link" onClick={()=>{
+      setNotice('已保留候选，未扣令。下次可继续查看');
+      leaveSummon();
+    }}>{heroes.length===slots?'暂不替换':'稍后再选'}</button>
+    <button className="link" onClick={()=>{setNotice('');setModal('abandon');}}>放弃此侠客</button>
+  </div>;
+  return <div className="shell" onClickCapture={e=>{
+    const button = (e.target as Element).closest('button');
+    if (!button || button.disabled || button.closest('.bundle,.reveal,.forge,.mixer,.exhibition')) return;
+    const id = button.closest('nav') ? 'nav' : button.matches('.close,.link') ? 'back' :
+      button.matches('.primary') ? 'stamp' : 'tap';
+    void audio.play(id,id==='stamp' ? .31 : .25);
+  }}>
     <header>
       <div className="brand"><span className="seal">名</span><div>名战江湖<small>NAME FIGHT</small></div></div>
-      <button className="rules sound" onClick={() => setSound(!sound)}>音效{sound ? '开' : '关'}</button>
+      <button className="rules sound" aria-label="声音设置" onClick={() => setModal('mix')}>
+        {mix.muted || (!mix.music && !mix.effects) ? '已静音' : '声音'}
+      </button>
       <button className="rules" onClick={() => setModal('rules')}><Icon id="help" />玩法</button>
     </header>
     <div className="resources">
@@ -232,7 +303,9 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
         open={(kind,focus) => {
           setSpecial(kind==='special');
           commit(s => openPack(s,kind,focus));
-        }} done={() => {
+        }} done={kind => {
+        if (kind==='special') return resumeSummon();
+        setSpecial(false);
         launch.current = undefined;
         setChosen(save.pending?.selected);
         go(save.forged ? 'result' : save.pending?.selected !== undefined ? 'forge' : 'choose');
@@ -244,7 +317,7 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
           launch.current = { x: innerWidth / 2, y: innerHeight * .44 };
           go('forge');
         }}
-        discard={hero || save.packs ? () => setModal('discard') : undefined} />}
+        summonActions={summonActions} discard={hero || save.packs ? () => setModal('discard') : undefined} />}
       {screen === 'forge' && hand && candidate && <Forge origin={launch.current} hand={hand}
         chosen={candidate} sound={sound} back={() => go('choose')} confirm={(parts,profile) =>
           commit(s => {
@@ -257,20 +330,24 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
       {screen === 'result' && save.forged && <Result hero={save.forged} store={store} share={share}
         full={heroes.length===slots} discard={hero || save.packs ? () => setModal('release') : undefined}/>}
       {screen === 'name' && candidate && <Result hero={{...candidate,fights:0,wins:0}} store={store}
-        full={heroes.length===slots} rename={()=>go('forge')}/>}
+        full={heroes.length===slots} rename={()=>go('forge')} summonActions={summonActions}/>}
       {screen === 'hero' && hero && <Roster {...props} open={() => go('pack')} choose={chooseDestination} share={share} train={train} />}
+      {screen === 'duel' && !hero && <Newcomer reconnect={arena.reconnect} online={arena.online && !!arena.lobby} invitation={invitation} recruit={ticket=>{
+        setInvitation(ticket);commit(s=>{s.invitation=ticket;});go('pack');
+      }}/>}
       {screen === 'duel' && hero && <Arena heroes={heroes} active={active} client={arena}
+        offline={save.offlineReports} invitation={invitation} clearInvitation={()=>setInvitation('')}
         select={i=>commit(s=>{s.active=i;})} start={start} share={share} play={playMatch} />}
       {screen === 'journey' && <Journey {...props} stage={stage} select={setStage} start={run} summon={summon}
         team={() => setModal('team')} recruit={() => go('pack')} />}
-      {screen === 'shop' && <Shop {...props} train={train} open={(kind='trio') => { go('pack'); setEdition(kind); }} summon={summon} />}
+      {screen === 'shop' && <Shop {...props} train={train} mirror={mirror} open={(kind='trio') => { go('pack'); setEdition(kind); }} summon={summon} />}
       {screen === 'battle' && report && <Suspense fallback={<p>擂台准备中…</p>}><Battle report={report} back={() => {
         if (report.stars && unlocked(save,stage+1)) setStage(stage+1);
         go(report.arenaReply ? 'duel' : report.stars !== undefined ? 'journey' : 'hero');
       }} share={share} /></Suspense>}
     </main>
     {screen !== 'battle' && <nav>{tabs.map((s,i) =>
-      <button key={s} disabled={!hero && (s === 'hero' || s === 'duel')}
+      <button key={s} disabled={!hero && s === 'hero'}
         aria-current={(s === screen || s==='hero' && screen==='admitted' || (i === 0 && ['choose','name','forge','result'].includes(screen))) ? 'page' : undefined}
         onClick={() => go(s)}><Icon id={s} />{s==='duel' && !!arena.lobby?.unread && <i aria-hidden className="duelDot"/>}{['开卡包','侠客录','历练','擂台','商店'][i]}</button>)}</nav>}
     {modal && <Modal key={modal} title={titles[modal]} close={close}>
@@ -279,6 +356,18 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
         <div className="gift"/><p>升级奖励 · 侠客包 ×{awarded} 已到账</p>
         {gifts.map(gift=><p key={gift}>{gift}</p>)}
         <button className="primary" onClick={close}>收下</button></div>}
+      {modal === 'mix' && <div className="mixer">
+        {(['music','effects'] as const).map(key=><label key={key}>
+          <span>{key==='music'?'音乐':'音效'}</span>
+          <input type="range" min="0" max="100" value={mix[key]} aria-label={key==='music'?'音乐音量':'音效音量'}
+            onChange={e=>adjust({[key]:e.target.valueAsNumber,muted:false})}
+            onPointerUp={()=>{ if(key==='effects') void audio.play('heal',.55); }}/>
+          <output>{mix[key]}%</output>
+        </label>)}
+        <button className="primary" aria-pressed={mix.muted} onClick={()=>adjust({muted:!mix.muted})}>
+          {mix.muted?'恢复声音':'全部静音'}
+        </button>
+      </div>}
       {modal === 'odds' && <PackOdds save={save}/>}
       {modal === 'demo' && <Suspense fallback={<p>演武准备中…</p>}><Exhibition /></Suspense>}
       {modal === 'rules' && <div className="guide">
@@ -290,8 +379,9 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
         <p><b>升级</b>　开包每消耗一包获 5 阅历，定向和天命各 5。每级送 {bonus(2)} 包，逢五级送 {bonus(5)} 包。商店 {packPrice} 积分一包，每日签到送 2 包和 50 积分。</p>
         <p><b>历练</b>　五个位置，可选一至三人。首通 1-6 送特殊召唤令，使用可得一名五星侠客。点「去历练」让当前侠客领队，最多三人轮流上阵，胜者保留血量。按存活人数评星，每章集星领宝箱，三星关卡可以扫荡。体力每 6 分钟回复 1 点。每日首场历练额外获得 {dailyTrainingXP} 阅历，扫荡或落败也能领。</p>
         <p><b>培养</b>　用星尘丹逐级提升半星，达到 {breakthroughLevel} 级后，五星用破境丹升六星。六维的白、绿、蓝、紫、金、红表示每项属性的强弱。点击属性图上方的功法名可查看招式和加成。</p>
-        <p><b>战书</b>　六位码用来约战，复制后可发在评论区。长码在本地还原侠客，无法通知对方，每天前 {duelLimit} 场可领切磋奖励。本名对手匿名显示。平台外进度保存在本机。</p>
-        <p><b>论剑</b>　连接擂台后，摆擂七天。排位先选对手再确认，初始 1200 分，前三场 K 为 112，之后为 80。双方共用各自每日 10 场限额，战书、英雄榜约战和复仇不改 Elo。守擂胜奖 5 积分、5 阅历，每天最多 20 次。战报在恩怨录查看。</p>
+        <p><b>战书</b>　{arena.online?'可复制六位擂台码到评论区，约战后双方都能看战报。':'当前可将侠客长码发到评论区，好友粘贴即可切磋。'}长码在本地还原侠客，无法通知对方，每天前 {duelLimit} 场可领切磋奖励。练习不计战绩和奖励。本名对手匿名显示。平台外进度保存在本机。</p>
+        <p><b>行动条</b>　血条下方的金条显示行动进度。速度越高，蓄势越快。行动值达到 100 即可出手，每次消耗 100，多出的部分保留到下一次。</p>
+        <p><b>论剑</b>　独立选择出战和守擂侠客。联机摆擂七天，优先推荐真人，不足三人时匹配相近分数的人机。人机与真人同上天榜，挑战人机正常计分和发奖，人机分数固定。未接入联机服务时，千人排位只计入本地存档。排位先选对手再确认，初始 1200 分，主动出战前三场定段，K 为 64，之后为 40。每天主动排位 10 次，双方每天只计分一次。守擂不扣主动次数，每日前五场守擂排位计分，失利扣分减半。周榜连胜每天每对玩家只统计首次交手。约战、复仇和同包论剑不改 Elo。每 28 天赛季更新，分数向 1200 回调一半。守擂胜奖 5 积分、5 阅历，每天最多 20 次。每次新战重新判定，恩怨录可回放原局。</p>
         {canResetPreview() && <>
           <button className="link resetLocal" onClick={() => setModal('reset')}>清除本地试玩存档</button>
           {backupLevel() && <button className="link" onClick={() => setModal('restore')}>恢复上次试玩 · Lv.{backupLevel()}</button>}
@@ -311,11 +401,22 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
         }}>确认恢复</button>
         <button className="link" onClick={close}>取消</button>
       </div>}
-      {modal === 'train' && <Training {...props} shop={shop} />}
+      {modal === 'train' && <Training {...props} shop={shop} mirror={mirror} />}
+      {modal === 'mirror' && <Mirror {...props} close={close} />}
       {modal === 'team' && <Team {...props}/>}
       {modal === 'share' && <Share hero={shareHero}
-        ticket={arena.lobby?.stand?.card===code(shareHero) ? arena.lobby.stand.ticket : undefined}
-        openArena={arena.lobby && screen==='hero' ? ()=>{arena.setTab('排位');go('duel');} : undefined} />}
+        ticket={arena.online && arena.lobby?.stand?.card===code(shareHero) ? arena.lobby.stand.ticket : undefined}
+        openArena={arena.online && arena.lobby && screen==='hero' ? ()=>{arena.setTab('排位');go('duel');} : undefined} />}
+      {modal === 'abandon' && save.summon && <>
+        <p>确定放弃{save.summon.title ? '「'+displayName(save.summon)+'」' : '这位习得「'+fighter(save.summon).martialArt.name+'」的侠客'}？</p>
+        <p>将消耗 1 枚特殊召唤令，候选无法找回。侠客录和出战队伍保持不变。</p>
+        <p>特殊召唤令　{save.bag.special_summon_token} → {save.bag.special_summon_token-1}</p>
+        <button className="primary" disabled={!save.bag.special_summon_token} onClick={()=>{
+          commit(s=>consumeSummon(s) ? '已放弃候选，消耗 1 枚特殊召唤令' : undefined);
+          leaveSummon();
+        }}>确认放弃 · 扣 1 令</button>
+        <button className="link" onClick={close}>取消</button>
+      </>}
       {modal === 'release' && <>
         <p>放弃后无法找回该侠客，已得阅历保留。</p>
         <button className="primary" onClick={() => {
@@ -336,6 +437,7 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
           {displayName(h)} · {fighter(h).martialArt.name} · {fighter(h).stars} 星</button>)}
         <p>离队无法恢复{save.choice && '，请先处理待选残卷再替换对应角色'}</p>
         <button className="primary" disabled={save.choice?.slot === replace} onClick={() => join(replace,afterReplace)}>确认替换{displayName(heroes[replace])}</button>
+        {screen==='name' && summonActions}
       </>}
     </Modal>}
   </div>;
@@ -343,4 +445,10 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
 
 const root = createRoot(document.getElementById('root')!);
 root.render(<p>正在展开江湖绘卷…</p>);
-void boot().then(({save,warning}) => root.render(<App initial={save} warning={warning}/>));
+void boot().then(({save,warning}) => {
+  if(save.heroes.some(h=>!h.heroId)) {
+    identifyRoster(save);
+    persist(save,message=>{warning=message;});
+  }
+  root.render(<App initial={save} warning={warning}/>);
+});

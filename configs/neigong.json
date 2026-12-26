@@ -363,5 +363,28 @@
         "trigger_msg": "【碧海心经】碧波护心，潮声荡开绝命杀机，于生死一线硬生生稳住心脉！"
       }
     ]
+  },
+  {
+    "id": "longxiang_banruo",
+    "name": "龙象般若功",
+    "description": "雪山密宗无上刚猛内功，共分十三层。每次运转周天便可生出一龙一象之力，身后龙象法相随层数节节攀升，越战越勇，令对手如负山岳。",
+    "combat_summary": "越战越强型叠攻内功。每次轮到己方回合都会凝聚一层「龙象般若」提升 4.2% 攻击（上限 5 层），兼具稳健护体，中后期爆发极具压迫感。",
+    "hp_multiplier": 1.11,
+    "def_multiplier": 1.08,
+    "part_guard": {
+      "head": 0.9,
+      "chest": 0.89,
+      "abdomen": 0.9,
+      "arm": 0.92,
+      "leg": 0.92
+    },
+    "passives": [
+      {
+        "type": "stacking_offense",
+        "max_stacks": 5,
+        "bonus_per_turn": 0.042,
+        "trigger_msg": "【龙象般若功】{name} 身后金墨龙象法相再进一层，浑身刚猛巨力节节暴涨！"
+      }
+    ]
   }
 ]

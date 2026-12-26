@@ -1,30 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { audio } from '../src/audio/player';
 import { RareReveal } from './RareReveal';
 import confetti from 'canvas-confetti';
-import { editions, fivePoints, focusLabels, starRates, innateChance, fighter, type Card, type Stats as Values, type Edition } from './game';
+import { editions, fivePoints, focusLabels, starRates, innateChance, fighter, type Card, type Stats as Values } from './game';
 import { packModes, packLevels, canOpen, type PackMode, type Save, day, bonus, levelCost, breakthroughLevel, firstBoss, firstFateLevel, fateInterval } from './progress';
 import { grade, Portrait, Stats, Stars, tiers } from './CardView';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-let audio: AudioContext | undefined;
-export function chime(notes: number[], delay = .075) {
-  if (!window.AudioContext) return;
-  try { audio ??= new AudioContext(); } catch { return; }
-  if (audio.state === 'suspended') void audio.resume().catch(() => {});
-  const ctx = audio;
-  notes.forEach((hz, i) => {
-    const at = ctx.currentTime + i * delay;
-    const wave = ctx.createOscillator(), volume = ctx.createGain();
-    wave.frequency.value = hz;
-    volume.gain.setValueAtTime(.001, at);
-    volume.gain.exponentialRampToValueAtTime(.065, at + .012);
-    volume.gain.exponentialRampToValueAtTime(.001, at + .6);
-    wave.connect(volume).connect(ctx.destination);
-    wave.start(at);
-    wave.stop(at + .65);
-  });
-}
-
 const inks = ['', '#e6e2d0', '#50dc99', '#70d9ff', '#d3a4ff', '#ffb729', '#fc4936'];
 export function burst(tier: number, x = .5, y = .4) {
   if (reduced()) return;
@@ -48,7 +30,7 @@ export function PackOdds({save}: {save:Save}) {
       <span key={stars} className={'grade'+Math.floor(stars)}>{stars} 星<b>{weight/100}%</b></span>)}</div>
     <p>五连保底三星半，十连保底四星。未达标则末张补足。每 {packLevels.focus} 级送定向令，同星同功法取三份六维中偏好项最高的一份。</p>
     <p><b>特殊召唤令 · 必得五星</b><br/>
-      {packLevels.special} 级或首通 1-6 开放，各送一枚。开放后可用 800 积分兑换。</p>
+      {packLevels.special} 级或首通 1-6 开放，各送一枚。开放后可用 800 积分兑换。暂存保留同一位侠客，入库或确认放弃消耗一枚令。</p>
     <p><b>天命包 · 三选一</b><br/>
       {firstFateLevel} 级首送，此后每 {fateInterval} 级送一包。每张五星 {(1-innateChance)*100}%，六星 {innateChance*100}%，整包抽到六星约 {((1-(1-innateChance)**editions.fate.size)*100).toFixed(3)}%。</p>
     <small>Lv.{save.level}　·　{breakthroughLevel} 级可用破境丹升六星</small>
@@ -56,11 +38,11 @@ export function PackOdds({save}: {save:Save}) {
 }
 
 export function Pack({ save, open, done, sound, shop, initial, guide, checkIn, journey }: {
-  save: Save; open: (kind: PackMode, focus: keyof Values) => void; done: () => void;
-  sound: boolean; shop: () => void; initial: Edition; guide: () => void;
+  save: Save; open: (kind: PackMode, focus: keyof Values) => void; done: (kind: PackMode) => void;
+  sound: boolean; shop: () => void; initial: PackMode; guide: () => void;
   checkIn: () => void; journey: () => void;
 }) {
-  const [kind,setKind] = useState<PackMode>(save.pending?.kind ?? (canOpen(save,initial) ? initial : 'trio'));
+  const [kind,setKind] = useState<PackMode>(save.pending?.kind ?? (canOpen(save,initial) || (initial==='special' && save.summon) ? initial : 'trio'));
   const [focus,setFocus] = useState<keyof Values>(save.pending?.focus ?? 'atk');
   const [tearing, setTearing] = useState(false);
   const [drag, setDrag] = useState(0);
@@ -85,21 +67,21 @@ export function Pack({ save, open, done, sound, shop, initial, guide, checkIn, j
     five: '1 包 + ' + fivePoints + ' 积分 · 五选一，保底三星半',
     ten: '十选一 · 至少一位四星或以上',
     focus: '三侠选一 · 所选属性取三次最高值',
-    special: save.summon ? '上次召唤已保存，入库才扣令' : '首通 1-6、升至 10 级各送一令',
+    special: save.summon ? '已保留上次候选，暂未扣令' : '首通 1-6、升至 10 级各送一令',
     fate: '三选一 · 每张五星起，天生六星 ' + (innateChance * 100) + '%',
   }[kind];
   function rip() {
     if (tearing) return;
-    if (pending) return done();
+    if (pending || (kind==='special' && save.summon)) return done(kind);
     if (locked || !visible.includes(kind)) return;
     if (needPoints && !freeSupply && !short && save.heroes.length) return journey();
     if (short || needPoints) return shop();
     open(kind,focus);
     setTearing(true);
-    if (sound) chime([196, 294, 392, 587, 784]);
+    if (sound) void audio.play('pack',.74);
     const box = packRef.current!.getBoundingClientRect();
     burst(5, (box.x + box.width * .5) / innerWidth, (box.y + 30) / innerHeight);
-    timeout.current = window.setTimeout(done, reduced() ? 0 : 980);
+    timeout.current = window.setTimeout(()=>done(kind), reduced() ? 0 : 980);
   }
   return <section className={'opening' + (tearing ? ' tearing' : '')}>
     <h1>开包入江湖</h1>
@@ -147,15 +129,15 @@ export function Pack({ save, open, done, sound, shop, initial, guide, checkIn, j
     </button>
     <small>{cost ? '剩余 '+count+' 包　·　再得 '+(levelCost(save.level)-save.xp)+' 阅历送 '+bonus(save.level+1)+' 包' :
       kind==='fate' ? '天命包 ×'+count+'　·　每张六星概率 '+(innateChance*100)+'%' :
-      name+'召唤令 ×'+count+'　·　'+(kind==='focus' ? '每 5 级赠一令，也可积分兑换' : '五星专属 · 入库消耗一令')}</small>
+      name+'召唤令 ×'+count+'　·　'+(kind==='focus' ? '每 5 级赠一令，也可积分兑换' : '入库或确认放弃扣一令')}</small>
     <button className="packGuide" aria-label="查看开包概率" onClick={guide}>
       {!canOpen(save,'five') ? '去历练升级 · 解锁更多卡包' : !save.stars[firstBoss] ? '十连保底四星 · 首通 1-6 送五星' : save.level<10 ? '10 级再领一枚特殊召唤令' : '五星、六星均可直出'}　·　开包概率 ›</button>
   </section>;
 }
 
-export function Reveal({ cards, special, sound, take, discard, rewards, selected }: {
+export function Reveal({ cards, special, sound, take, discard, rewards, selected, summonActions }: {
   cards: Card[]; special: boolean; sound: boolean; take: (i: number) => void; discard?: () => void;
-  rewards?: Save['pending']; selected?: number;
+  rewards?: Save['pending']; selected?: number; summonActions?: React.ReactNode;
 }) {
   const [shown, setShown] = useState<number[]>(selected === undefined ? [] : cards.map((_,i) => i));
   const [current, setCurrent] = useState(selected ?? 0);
@@ -169,7 +151,7 @@ export function Reveal({ cards, special, sound, take, discard, rewards, selected
     if (busy) return;
     setBusy(true);
     timers.current = [];
-    if (sound) chime([262]);
+    if (sound) void audio.play('flip',.54);
     const stars = cards.map(c => fighter(c).stars);
     const best = (list: number[]) => list.reduce((a,b) => stars[a] >= stars[b] ? a : b);
     const show = () => {
@@ -192,7 +174,7 @@ export function Reveal({ cards, special, sound, take, discard, rewards, selected
       after(() => {
         setShown(prev => [...prev, i]);
         setCurrent(i);
-        if (sound) chime([330, 415, 494, 659, 831, 988, 1319].slice(0, tier + 1));
+        if (sound) void audio.play('reveal',.42,.88+tier*.07);
       }, n * pace);
       after(() => {
         const box = document.getElementById('card-' + i)?.getBoundingClientRect();
@@ -204,14 +186,14 @@ export function Reveal({ cards, special, sound, take, discard, rewards, selected
       const i = best(rare);
       const reveal = () => {
         show();
-        if (sound) chime(stars[i] === 6 ? [196,392,587,784,1175,1568] : [392,494,659,988]);
+        if (sound) void audio.play(stars[i]===6 ? 'legend':'rare',.8,1,true);
       };
       after(() => setSpot({card: cards[i], reveal, done: finish}), delay);
     } else after(finish, delay);
   }
   return <section className="reveal">
     <h1>{special ? '特殊召唤' : rewards?.kind === 'fate' ? '天命三选一' : rewards?.focus ? focusLabels[rewards.focus] + ' · 三选一' : cards.length===10 ? '十侠选一' : cards.length===5 ? '五侠选一' : '三侠选一'}</h1>
-    <p>{special ? '取名入库后扣令，预览自动保留' : all ? '点选卡牌比较六维，选一位保留' : '轻点卡背，揭晓侠客的星级和武学'}</p>
+    <p>{special ? '入库或确认放弃扣一令，暂存不扣令' : all ? '点选卡牌比较六维，选一位保留' : '轻点卡背，揭晓侠客的星级和武学'}</p>
     <div className={'cards' + (special ? ' single' : cards.length>=5 ? ' multi' : '')}>
       {cards.map((c,i) => {
         const hero = fighter(c), flipped = shown.includes(i);
@@ -234,7 +216,7 @@ export function Reveal({ cards, special, sound, take, discard, rewards, selected
     {all && <>
       {rewards && <small className="reward">阅历 +{rewards.xp}{rewards.bonus > 0 && '　升级获赠 ' + rewards.bonus + ' 包'}</small>}
       <button className="primary" disabled={busy} onClick={() => take(current)}>保留这位，去取名</button>
-      {!special && discard && <button className="link" disabled={busy} onClick={discard}>放弃本包</button>}
+      {special ? !busy && summonActions : discard && <button className="link" disabled={busy} onClick={discard}>放弃本包</button>}
     </>}
     {spot && <RareReveal {...spot} />}
   </section>;

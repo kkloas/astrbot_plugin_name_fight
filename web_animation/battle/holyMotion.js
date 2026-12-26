@@ -1,6 +1,6 @@
 import { dryStroke } from './dryBrush.js';
 import { twoBone } from './sampleMotion.js';
-import { drawCurvedFigure } from './curvedFigure.js';
+import { inkFighter } from './curvedFigure.js';
 export const names=['诡步欺身','火树银花','夺刃式','影不留踪','焚心似火','绊马索','圣火燎原','绝技·明王降世'];
 export const notes=['反拧肩胯 / 假退侧进 / 死角拍击','双令交击 / 银花爆闪 / 反弧急削','贴刃缠绞 / 反腕锁势 / 击向持械手','低身潜入 / 掠过盲区 / 背身短打','屈身暴起 / 双令怪圈 / 沉肩重击','伏身翻滚 / 令锋贴地 / 勾扫下盘','交错疾步 / 赤芒短刺 / 双令连凿','异位残身 / 多向绞击 / 炽焰收束'];
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -92,7 +92,7 @@ export function holyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  const ghostX=around?target[0]-ghostDir*(82+j*5):frame.x;
  const ghostLift=frame.lift-(around?(j%3)*9:0);
  ctx.save();ctx.globalAlpha=Math.min(1, Math.pow(Math.max(0, (fade)), .65) * 1.15);
- drawCurvedFigure(ctx,ghostX,ghostDir,frame.pose,at,'tokens',(.22-j*.025)*(index===7?1.35:1),ghostLift,false,'short_shenghuoling');
+ inkFighter(ctx,ghostX,dir===1?'a':'b',{...frame.pose,facing:ghostDir*dir},at,'tokens',(.22-j*.025)*(index===7?1.35:1),ghostLift,false,'short_shenghuoling');
  ctx.restore();
  if(around){const hand=frame.pose.points[6],angle=frame.pose.sword;
  const tip=[ghostX+ghostDir*(hand[0]+Math.cos(angle)*43),324+ghostLift+hand[1]+Math.sin(angle)*43];

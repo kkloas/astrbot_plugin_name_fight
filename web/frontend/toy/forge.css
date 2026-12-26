@@ -240,3 +240,8 @@ dialog.skillBook{padding:0;overflow:hidden;width:min(94%,414px);max-height:90svh
 .moveList small{grid-column:1/-1;line-height:1.6;color:#62452d;font-size:13px;text-align:left}
 .moveList span{color:#88441d;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:370px){.bookPage{padding:14px 10px}.bookPage table{font-size:13px}}
+
+.summonActions{display:flex;align-items:center;justify-content:center;gap:8px;margin:5px auto 0;width:min(100%,360px);border-top:1px solid #95703755}
+.summonActions .link{margin:0;min-height:44px;flex:1;font-size:15px}
+.summonActions .link+.link{color:#963c2b;position:relative}
+.summonActions .link+.link:before{content:'';position:absolute;left:-4px;height:16px;border-left:1px solid #95703755}

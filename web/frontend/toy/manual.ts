@@ -19,6 +19,8 @@ function passive(p:Passive) {
     case 'crisis_defense': return '交手后气血降至 '+asPercent(p.trigger_hp_ratio!)+' 或以下，防御提高 '+asPercent(p.def_bonus_ratio!)+'，持续至本场结束。';
     case 'burst_heal': return '交手后气血降至 '+asPercent(p.trigger_hp_ratio!)+' 或以下，回复气血上限的 '+asPercent(p.heal_ratio!)+'，每场限 '+p.limit+' 次。';
     case 'damage_defer': return '将直接伤害的 '+asPercent(p.defer_ratio!)+' 延至接下来两次行动前结算。再次受击，剩余暗劲合并分摊。';
+    case 'stacking_offense': return '每次行动前攻击提高 '+asPercent(p.bonus_per_turn!)+'，最多叠加 '+p.max_stacks+' 层。';
+    case 'dodge_gauge_boost': return '成功闪避时推进行动条 '+p.gauge_boost+' 点，最多补至 100。';
     case 'stacking_defense': return '每次行动前防御提高 '+asPercent(p.bonus_per_turn!)+'，最多叠加 '+p.max_stacks+' 层。';
     case 'battle_start_first_strike': return '开场获得 100 点行动值，抢占先机。';
     case 'low_hp_extra_action': return '交手后气血降至 '+asPercent(p.trigger_hp_ratio!)+' 或以下，额外获得一次行动机会，每场限 '+p.limit+' 次。';
@@ -31,6 +33,7 @@ function moveEffect(e:MoveEffect) {
   const rounds=e.duration+' 回合';
   let effect:string;
   switch (e.type) {
+    case 'wheel_mark': effect='施加梵轮印，满 '+e.max_stacks+' 层引爆，每层造成攻击的 '+asPercent(e.detonate_scale!)+' 真伤'; break;
     case 'stunned': effect='眩晕 '+rounds+'，无法行动或闪避'; break;
     case 'disarmed': effect='缴械，下次行动重整架势'; break;
     case 'slowed': effect='迟缓 '+rounds+'，速度降低 '+asPercent(1-e.spd_multiplier!); break;
@@ -64,10 +67,18 @@ export function manual(card:Card, school:Skill, previous?:Card) {
     add('spd',f.qinggong.spd_multiplier); add('eva',f.qinggong.eva_bonus,true);
   }
   const moves = school==='art' ? f.martialArt.moves.map(m=>({
-    name:m.name,effects:'effects' in m ? m.effects.map(moveEffect) : [],power:'damage_multiplier' in m ? asPercent(m.damage_multiplier)
+    name:m.name,effects:[
+      ...('effects' in m ? m.effects.map(moveEffect) : []),
+      ...('armor_pierce' in m ? ['无视 '+asPercent(m.armor_pierce!)+' 防御']:[]),
+      ...('crit_bonus' in m ? ['暴击率提高 '+m.crit_bonus+' 点']:[]),
+      ...('guard' in m ? ['命中获得伞势']:[]),
+      ...('spend' in m ? ['命中消耗醉意']:[]),
+      ...('detonate_mark' in m ? ['引爆全部梵轮印']:[]),
+    ],power:'damage_multiplier' in m ? asPercent(m.damage_multiplier)
       : asPercent(m.power_min)+'–'+asPercent(m.power_max)
   })) : [];
-  const effects = school==='inner' ? f.neigong.passives.map(passive)
+  const effects = school==='art' && ('mechanic' in f.martialArt||f.martialArt.id==='wheel_wulun')
+    ? [f.martialArt.combat_summary] : school==='inner' ? f.neigong.passives.map(passive)
     : school==='step' && f.qinggong.special_effect_data ? [passive(f.qinggong.special_effect_data)] : [];
   const guards = school==='inner' ? Object.entries(f.neigong.part_guard).filter(([,v])=>v!==1)
     .map(([key,v])=>({name:part(key),weak:v!>1,change:(v!>1?'+':'−')+asPercent(Math.abs(v!-1))})) : [];

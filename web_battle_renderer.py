@@ -391,7 +391,60 @@ def _frame_times(duration_ms: int) -> list[int]:
     return list(range(0, duration_ms, interval)) + [duration_ms]
 
 
-def _render_payloads(payloads: list[dict[str, Any]], data_dir: str) -> str | None:
+def _video_encoder() -> str | None:
+    """Use an installed H.264 encoder, without downloading at render time."""
+    system = shutil.which("ffmpeg")
+    if system:
+        return system
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except (ImportError, RuntimeError, OSError):
+        return None
+
+
+def _write_sound_replay(ws, state, encoder, spool, offsets, durations, output, work_dir):
+    # The shared JS timeline runs inside the same isolated page as the frames.
+    audio = Path(__file__).resolve().parent / "web" / "frontend" / "src" / "audio"
+    effects = base64.b64encode((audio / "effects.mp3").read_bytes()).decode("ascii")
+    cues = json.loads((audio / "cues.json").read_text(encoding="utf-8"))
+    length = sum(durations)
+    pcm = _evaluate(
+        ws, state, f"window.exportBattleSound({length}, {json.dumps(effects)}, {json.dumps(cues)})"
+    )
+    samples = base64.b64decode(pcm, validate=True)
+    if len(samples) != length * 48:
+        raise ValueError("Unexpected battle audio length")
+    track = Path(work_dir) / "battle.pcm"
+    track.write_bytes(samples)
+    width, height = _read_frame(spool, offsets[0]).size
+    args = [
+        encoder, "-nostdin", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+        "-s", f"{width}x{height}", "-framerate", "20", "-i", "pipe:0",
+        "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", str(track),
+        "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast",
+        "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart",
+        "-shortest", str(output),
+    ]
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) as process:
+        try:
+            elapsed = written = 0
+            for offset, duration in zip(offsets, durations):
+                elapsed += duration
+                rgb = _read_frame(spool, offset).tobytes()
+                while written < elapsed:
+                    process.stdin.write(rgb)
+                    written += 50
+            process.stdin.close()
+            if process.wait(timeout=60):
+                raise RuntimeError("FFmpeg could not encode the replay")
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
+def _render_payloads(payloads: list[dict[str, Any]], data_dir: str, *, sound: bool = False) -> str | None:
     if not payloads:
         return None
     static_dir = Path(__file__).resolve().parent / "web_animation"
@@ -400,6 +453,11 @@ def _render_payloads(payloads: list[dict[str, Any]], data_dir: str) -> str | Non
         return None
     Path(data_dir).mkdir(parents=True, exist_ok=True)
     output_path = Path(data_dir) / f"tmp_battle_{uuid.uuid4().hex[:8]}.gif"
+    encoder = _video_encoder() if sound and len(payloads) == 1 and any(
+        event.get("type") == "attack" and event.get("martialArtId") in
+        ("sword_ittoryu", "sword_xiaoyaowuxiang", "staff_yuejiaqiang")
+        for event in payloads[0]["events"]
+    ) else None
     started = time.perf_counter()
     try:
         with (
@@ -426,8 +484,20 @@ def _render_payloads(payloads: list[dict[str, Any]], data_dir: str) -> str | Non
                     page.write_text(html, encoding="utf-8")
                     duration = int(payload["events"][-1].get("time", 1900))
                     times = _frame_times(duration)
+                    if encoder:
+                        times = list(range(0, times[-1], 50)) + [times[-1]]
                     offsets.extend(_capture_frames(ws, state, page, times, spool))
                     durations.extend([b - a for a, b in pairwise(times)] + [500])
+                if encoder:
+                    video = output_path.with_suffix(".mp4")
+                    try:
+                        _write_sound_replay(
+                            ws, state, encoder, spool, offsets, durations, video, work_dir
+                        )
+                        return str(video)
+                    except Exception as exc:
+                        video.unlink(missing_ok=True)
+                        logger.warning("[name_fight] Video export failed, using GIF: %s", exc)
             captured = time.perf_counter()
             _write_gif(spool, offsets, durations, output_path)
         logger.info(
@@ -449,10 +519,11 @@ def render_battle_animation(
     result: dict[str, Any],
     data_dir: str,
     title: str = "江湖对决回放",
+    sound: bool = False,
 ) -> str | None:
     del title
     payload = _battle_payload(fighter_a, fighter_b, result)
-    return _render_payloads([payload], data_dir) if payload else None
+    return _render_payloads([payload], data_dir, sound=sound) if payload else None
 
 
 def render_battle_sequence(

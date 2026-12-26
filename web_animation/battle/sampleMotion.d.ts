@@ -4,6 +4,7 @@ export type RigPose = {
     points: Point[];
     sword: number;
     lean: number;
+    limbs?: {wrist:number; plant:number; palm:number}[];
     shoulders?: [Point, Point];
     facing?: number;
     roll?: number;

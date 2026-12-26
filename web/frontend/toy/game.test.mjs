@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { cap, code, decode, duel, fighter, pack, points, validHero } from './game.ts';
 
 const base = { seed: 0, alias: 0, hp: 0, atk: 0, spd: 0 };
@@ -17,6 +18,27 @@ test('pack offers distinct faces and styles, changing the name leaves stats inta
     assert.equal(new Set(trio.map(f => f.martialArt.id)).size, 3);
   }
   assert.deepEqual(fighter(base).stats, fighter({ ...base, alias: 99 }).stats);
+});
+
+test('ink portraits match the selected assets and stay with each hero across star tiers', () => {
+  const ids = new Set();
+  for (let seed = 0; seed < 10000; seed++) {
+    const card = { ...base, seed };
+    const id = fighter(card).portrait;
+    assert.equal(fighter({ ...card, rating: 2 }).portrait, id);
+    assert.equal(fighter({ ...card, rating: 6, ascended: true }).portrait, id);
+    ids.add(id);
+  }
+  assert.deepEqual([...ids].sort((a, b) => a - b), Array.from({ length: 49 }, (_, i) => i + 1));
+  const files = [...ids].map(id => 'ink-' + String(id).padStart(2, '0') + '.webp');
+  assert.deepEqual(files.sort(), readdirSync(new URL('./portraits/', import.meta.url)).filter(f => f.endsWith('.webp')).sort());
+});
+
+test('ten-pulls keep ten distinct portraits even if all initial seeds coincide', t => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const cards = pack('ten');
+  assert.equal(new Set(cards.map(c => fighter(c).portrait)).size, 10);
+  for (const c of cards) assert.equal(fighter(decode(code(c))).portrait, fighter(c).portrait);
 });
 
 test('challenge codes preserve leading zeros and every valid build, reject a changed digit', () => {
@@ -48,12 +70,12 @@ test('wins, allocation and available points stay bounded', () => {
 });
 
 test('same names remain distinct and reversing the challenge mirrors the outcome', () => {
-  assert.equal(duel(base, { ...base, alias: 1 }).victor, null);
+  assert.equal(duel(base, { ...base, alias: 1 },2).victor, null);
   const styles = new Set();
   for (let seed = 1; seed <= 1000; seed++) {
     const rival = { ...base, seed, atk: seed % 7 };
-    const first = duel(base, rival);
-    const second = duel(rival, base);
+    const first = duel(base, rival,2);
+    const second = duel(rival, base,2);
     styles.add(first.defender.martialArt.id);
     assert.notEqual(first.attacker.name, first.defender.name);
     assert.equal(first.victor, second.victor === 'a' ? 'b' : second.victor === 'b' ? 'a' : null);

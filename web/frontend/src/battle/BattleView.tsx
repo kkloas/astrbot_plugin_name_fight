@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { schoolIndex } from '../../../../web_animation/battle/threeSchools/timeline.js';
+import { arsenalIndex } from '../../../../web_animation/battle/arsenalScores.js';
+import { useWeaponAudio } from '../audio/useDuelSound';
+import { audio } from '../audio/player';
+import { battleCues } from '../audio/battleCues';
+import arts from '../audio/arts.json';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { InkStage, type SceneTheme } from './InkStage';
 import { stateAt, initiativeAt, statusLabels, victoryLabels, type Playback, type ReplayBattle, type Side } from './replay';
 import { effectLabels, techniqueFor, weaponFor } from './martialVisuals';
@@ -28,6 +34,18 @@ export function BattleView({ battle, playback, startBattle, showResult = true, d
   useEffect(()=>{ wuxiaAudio.enabled=soundOn; },[soundOn]);
   useEffect(()=>{ prevTimeRef.current=0; },[battle]);
 
+  const recorded=useMemo(()=>battle ? battleCues(battle).filter(c=>c.arsenal || c.id in arts) : [],[battle]);
+  useEffect(()=>{
+    if (!recorded.length || !soundOn) return;
+    const stop=audio.listen();
+    audio.unlock();
+    return ()=>{audio.clear();stop();};
+  },[recorded,soundOn]);
+  useEffect(()=>{ if (!playback.playing) audio.clear(); },[playback.playing]);
+
+  const resetWeapon=useWeaponAudio(recorded,playback,soundOn);
+  const scored=useMemo(()=>new Set(battle?.events.filter(e=>e.type==='attack' && (arsenalIndex(e)>=0 || schoolIndex(e)>=0)).map(e=>e.action)),[battle]);
+
   // Procedural Wuxia sound effects fired strictly on smooth forward playback (never during manual slider scrub).
   useEffect(()=>{
     if(!battle) return;
@@ -35,15 +53,19 @@ export function BattleView({ battle, playback, startBattle, showResult = true, d
     const curr=playback.time;
     prevTimeRef.current=curr;
     if(!playback.playing || !soundOn || curr<=prev || curr-prev>380) return;
+    for(const cue of recorded) if(!cue.arsenal && cue.time>prev && cue.time<=curr)
+      void audio.play(cue.id,cue.volume,cue.rate,cue.accent);
     for(const ev of battle.events){
-      if(ev.time<=prev || ev.time>curr) continue;
+      if(ev.time<=prev || ev.time>curr || scored.has(ev.action)) continue;
       if(ev.type==='attack'){
         const isUlt=Boolean(ev.move?.startsWith('绝技')||ev.move?.startsWith('绝招')||ev.move==='万剑归宗'||ev.move==='飞龙在天');
         const crimson=ev.martialArtId==='blade_chixiao'||ev.martialArtId==='palm_xianglong';
         if(isUlt) wuxiaAudio.playUltimateGuqin();
-        wuxiaAudio.playSlash(isUlt,crimson);
+        if (!['wheel_wulun','umbrella_yanyu','hammer_duanyue'].includes(ev.martialArtId??''))
+          wuxiaAudio.playSlash(isUlt,crimson);
       } else if(ev.type==='damage' && ev.cause==='strike'){
         const actorFighter=ev.actor==='a'?battle.attacker:battle.defender;
+        if (['umbrella_yanyu','hammer_duanyue'].includes(actorFighter.martialArt.id??'')) continue;
         const armed=weaponFor(actorFighter)!=='unarmed';
         const heavy=Boolean(ev.crit || (ev.amount||0)>=(ev.maxHp||500)*0.16);
         wuxiaAudio.playHit(heavy,Boolean(ev.crit),armed);
@@ -51,7 +73,7 @@ export function BattleView({ battle, playback, startBattle, showResult = true, d
         wuxiaAudio.playDodge();
       }
     }
-  },[battle,playback.time,playback.playing,soundOn]);
+  },[battle,playback.time,playback.playing,soundOn,recorded,scored]);
 
   useEffect(()=>{
     if(follow.current && logRef.current) logRef.current.scrollTop=logRef.current.scrollHeight;
@@ -62,7 +84,9 @@ export function BattleView({ battle, playback, startBattle, showResult = true, d
     <h2>战斗剧场</h2><button disabled={starting} onClick={begin}>{starting?'准备中...':'开始试炼'}</button>
   </section>;
 
-  const {time,duration,playing,speed,setPlaying,setSpeed,seek,replay}=playback;
+  const {time,duration,playing,speed,setPlaying,setSpeed}=playback;
+  function seek(t:number){prevTimeRef.current=t;resetWeapon(t);playback.seek(t);}
+  function replay(){prevTimeRef.current=0;resetWeapon(0);playback.replay();}
   const gauge=initiativeAt(battle,time,state);
   const victory=battle.events.find(e=>e.type==='victory_start' && e.time<=time);
   const attack=battle.events.filter(e=>e.type==='attack' && e.time<=time).pop();

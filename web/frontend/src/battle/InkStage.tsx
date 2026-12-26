@@ -22,7 +22,7 @@ export function InkStage({
   motionMode?: MotionMode;
   webEnhanced?: boolean;
   sceneTheme?: SceneTheme;
-  presentation?: Pick<StageOptions,'figure'|'frameScene'|'refinePose'|'stance'|'extraDistance'>;
+  presentation?: Pick<StageOptions,'figure'|'frameScene'|'refinePose'|'stance'|'extraDistance'|'defense'>;
 }) {
   const canvas=useRef<HTMLCanvasElement>(null);
   const latest=useRef({battle,time,effects,motionMode,webEnhanced,sceneTheme,presentation});

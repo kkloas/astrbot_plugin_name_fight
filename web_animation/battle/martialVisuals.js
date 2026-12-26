@@ -1,3 +1,4 @@
+import { riverMoveNames } from './riverArts.js';
 import { profileFor, themeColors } from './moveProfiles.js';
 import { expandedArts, expandedTechnique } from './expandedArts.js';
 import { masterArts, masterTechnique } from './wuxiaMasterArts.js';
@@ -83,7 +84,13 @@ for (const [id, art] of Object.entries(masterArts)) {
     techniques[id] = Object.fromEntries(art.moves.map(move => [move.name,
         masterTechnique({ martialArtId: id, move: move.name })]));
 }
+// Dedicated river poses supply their own weapon and trail. Register their
+// existing fallback technique so replay tools can enumerate all authored moves.
+for (const [id, names] of Object.entries(riverMoveNames)) {
+    techniques[id] = Object.fromEntries(names.map(name => [name, v('thrust', 'point')]));
+}
 export function weaponFor(fighter) {
+    if (['fist_zuixian','umbrella_yanyu','hammer_duanyue'].includes(fighter.martialArt.id)) return 'unarmed';
     if (masterArts[fighter.martialArt.id]) return masterArts[fighter.martialArt.id].weapon;
     if (expandedArts[fighter.martialArt.id]) return expandedArts[fighter.martialArt.id].weapon;
     if (fighter.martialArt.id === 'sword_ittoryu')

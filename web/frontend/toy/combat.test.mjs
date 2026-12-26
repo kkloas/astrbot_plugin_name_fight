@@ -21,18 +21,19 @@ test('catalog extension preserves old heroes, draft, stats, codes and historical
   assert.deepEqual(f.stats,{hp:452,atk:73,def:100,spd:46.44,crt:21.88,eva:24.16});
   const rival=decode('000200226804');
   assert.deepEqual(duel(rival,base,1).hp,{a:0,b:107});
-  assert.deepEqual(duel(rival,base).hp,{a:52,b:0});
+  assert.deepEqual(duel(rival,base,2).hp,{a:52,b:0});
 });
 
 test('draws reach each appended set and keep star rolls even on duplicate portraits',t=>{
   const rolls=[];
   t.mock.method(Math,'random',()=>rolls.shift() ?? .99999);
   for (const [offset,names] of [
+    [0,['五轮大转','龙象般若功','迦楼罗身法']],
     [3,['降龙十八掌','擒龙混元功','游龙踏步']],
     [2,['九阴白骨爪','九阴真经','螺旋九影']],
     [1,['玉箫剑法','碧海心经','奇门八卦步']],
   ]) {
-    rolls.push(.5,.5,...['art','inner','step'].map(k=>1-(offset-.5)/catalogs[k].length));
+    rolls.push(.5,.5,...['art','inner','step'].map(k=>1-(offset+(k==='art'?3.5:.5))/catalogs[k].length));
     const f=fighter(draw(5));
     assert.deepEqual([f.martialArt.name,f.neigong.name,f.qinggong.name],names);
   }
@@ -44,10 +45,12 @@ test('draws reach each appended set and keep star rolls even on duplicate portra
 
 test('every skill combination fits the original 5-digit field and decodes without collision',()=>{
   const seen=new Set();
+  for(let tier=0;tier<11;tier++)
   for(let art=-1;art<catalogs.art.length;art++)
     for(let inner=-1;inner<catalogs.inner.length;inner++)
       for(let step=-1;step<catalogs.step.length;step++){
-        const c={...base,rating:6,ascended:true};
+        const c={...base,rating:tier<9 ? 1+tier/2 : 6};
+        if(tier===10)c.ascended=true;
         if(art>=0)c.art=art;
         if(inner>=0)c.inner=inner;
         if(step>=0)c.step=step;
@@ -87,7 +90,7 @@ for(const cause of ['strike','thorns','bleeding']) test('神照经 saves once fr
 });
 
 test('live exhibition includes both ultimates, actual bleed, dodge boost, defense and one life save',()=>{
-  const d=duel(dragon,whip), reversed=duel(whip,dragon);
+  const d=duel(dragon,whip,2), reversed=duel(whip,dragon,2);
   assert.deepEqual(d.hp,{a:reversed.hp.b,b:reversed.hp.a});
   const e=d.events;
   assert.ok(e.every((x,i)=>i===0||x.time>e[i-1].time));
@@ -106,4 +109,27 @@ test('live exhibition includes both ultimates, actual bleed, dodge boost, defens
   assert.match(manual(dragon,'art').moves[6].effects[0],/14%.*眩晕/);
   assert.match(manual(dragon,'inner').effects[0],/40%.*46%/);
   assert.match(manual(dragon,'step').effects[0],/13%/);
+});
+
+test('醉意落空保留、伞势抵挡后回锋、第三锤破甲、三印引爆',()=>{
+  function make(art,pick=()=>true,eva=0){
+    const hero=fighter({...base,art,inner:0,step:14});
+    return {...hero,stats:{hp:3000,atk:90,spd:50,def:40,crt:0,eva},
+      neigong:{...hero.neigong,passives:[]},
+      martialArt:{...hero.martialArt,moves:[hero.martialArt.moves.find(pick)]}};
+  }
+  const wine=fight(make(24,m=>m.spend),make(0,undefined,100),()=>.3);
+  assert.deepEqual(wine.events.filter(e=>e.status==='wine').map(e=>e.stacks),[1,2,3]);
+  assert.ok(wine.events.some(e=>e.effect==='dodge_gauge_boost'&&e.gaugeValue<=100));
+  const umbrella=fight(make(25,m=>m.guard),make(0),()=>.5);
+  assert.deepEqual(umbrella.events.filter(e=>['canopy','riposte'].includes(e.status)).slice(0,4)
+    .map(e=>[e.status,e.stacks]),[['canopy',1],['canopy',0],['riposte',1],['riposte',0]]);
+  const hammer=fight(make(26),make(0),()=>.5);
+  assert.deepEqual(hammer.events.filter(e=>e.status==='momentum').slice(0,3).map(e=>e.stacks),[1,2,0]);
+  assert.ok(hammer.events.some(e=>e.status==='armor_broken'&&e.action===5&&e.duration===2));
+  const wheel=fight(make(23),make(0),()=>.3);
+  const burst=wheel.events.find(e=>e.cause==='mark_detonate');
+  assert.equal(burst.stacks,3);
+  assert.equal(stateAt(wheel,burst.time-1).markStacks.b,2);
+  assert.equal(stateAt(wheel,burst.time).markStacks.b,0);
 });

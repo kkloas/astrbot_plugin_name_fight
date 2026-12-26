@@ -166,5 +166,19 @@
       "limit": 1,
       "trigger_msg": "【奇门】{name} 踏入桃花奇门生门阵眼，化险为夷瞬间夺回一次额外出手！"
     }
+  },
+  {
+    "id": "jialuoluo_shenfa",
+    "name": "迦楼罗身法",
+    "description": "密宗大鹏金翅鸟身法，双袖展开宛如迦楼罗金羽凌风。闪避来招的瞬间便可借羽风反冲强行拉近出手先机，以敏捷换取连绵不绝的反击节奏。",
+    "combat_summary": "闪避拉条型节奏步法。高闪避加成，每次成功闪避均可立即大幅推进自身行动条（+26），化守为攻抢夺连续回合。",
+    "spd_multiplier": 1.11,
+    "eva_bonus": 8.5,
+    "special_effect": "【金翅】每次成功闪避对手攻击时，借羽风反冲立即推进自身行动条 +26（上限 100），大幅加快反击节奏。",
+    "special_effect_data": {
+      "type": "dodge_gauge_boost",
+      "gauge_boost": 26.0,
+      "trigger_msg": "【金翅】{name} 展开迦楼罗金羽掠风避锋，行动条骤然暴涨抢得反击先机！"
+    }
   }
 ]

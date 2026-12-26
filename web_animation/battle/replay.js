@@ -2,6 +2,8 @@ export const statusLabels = {
     bleeding: '流血', poisoned: '中毒', stunned: '眩晕', slowed: '迟缓',
     weakened: '虚弱', disarmed: '缴械', armor_broken: '破甲', crisis_defense: '护体',
     deferred_damage: '蓄积暗劲', stacking_defense: '紫霞护体',
+    wine: '醉意', canopy: '伞势', riposte: '回锋', momentum: '锤势',
+    stacking_offense: '龙象般若', wheel_mark: '梵轮印',
     next_attack_bonus: '蓄势', action_spd_stack: '身法提速',
 };
 export const victoryLabels = { quick: '速战速决', dominant: '从容取胜', standard: '胜负已分', clutch: '险中取胜', judged: '略胜半筹', draw: '不分胜负' };
@@ -13,6 +15,8 @@ export function stateAt(battle, time) {
     const states = { a: [], b: [] };
     const weaponsReady = { a: true, b: true };
     const stacks = { a: 0, b: 0 };
+    const markStacks = { a: 0, b: 0 };
+    const offenseStacks = { a: 0, b: 0 };
     const gauge = { a: 0, b: 0 };
     const speeds = { a: battle.attacker.stats.spd || 0, b: battle.defender.stats.spd || 0 };
     let hasGauge = false;
@@ -24,6 +28,10 @@ export function stateAt(battle, time) {
             break;
         if (event.target && event.hpAfter !== undefined)
             hp[event.target] = event.hpAfter;
+        if (event.type === 'damage' && event.cause === 'mark_detonate' && event.target) {
+            markStacks[event.target] = 0;
+            states[event.target] = states[event.target].filter(s => s !== 'wheel_mark');
+        }
         if (event.type === 'turn_start')
             turn = event;
         if (event.gauge) {
@@ -45,7 +53,13 @@ export function stateAt(battle, time) {
         if (['status_apply', 'passive_trigger'].includes(event.type) && event.target && event.status) {
             if (event.status === 'stacking_defense')
                 stacks[event.target] = event.stacks || 1;
-            if (!states[event.target].includes(event.status))
+            if (event.status === 'stacking_offense')
+                offenseStacks[event.target] = event.stacks || 1;
+            if (event.status === 'wheel_mark')
+                markStacks[event.target] = event.stacks || 1;
+            if (event.duration === 0)
+                states[event.target] = states[event.target].filter(k => k !== event.status);
+            else if (!states[event.target].includes(event.status))
                 states[event.target].push(event.status);
             if (event.status === 'disarmed')
                 weaponsReady[event.target] = false;
@@ -65,7 +79,7 @@ export function stateAt(battle, time) {
         }
         logs.push(...(event.logs || []));
     }
-    return { hp, states, weaponsReady, stacks, gauge, speeds, hasGauge, logs, turn, ended };
+    return { hp, states, weaponsReady, stacks, markStacks, offenseStacks, gauge, speeds, hasGauge, logs, turn, ended };
 }
 export function initiativeAt(battle, time, state = stateAt(battle, time)) {
     const gauge = { ...state.gauge };

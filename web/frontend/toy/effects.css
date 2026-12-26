@@ -116,18 +116,10 @@ main h2{font-family:KaiTi,serif;font-size:26px}
 .pair button,.chests button,.switch button{min-height:39px;padding:5px 9px;background:var(--ink);color:var(--paper);border-radius:5px;font-size:14px;white-space:nowrap}
 .pair button:first-of-type{margin-left:auto}
 .pair button:disabled{background:#ddcfb3;color:#6c5942;opacity:.85}
-.trainingPanel h3{margin:14px 0 0;font:600 19px KaiTi,serif}
-.trainingPanel .pair{flex-wrap:wrap}
-.items,.stage,.rounds{padding:4px 10px;background:#fffaeacf;border:1px solid var(--line);border-radius:6px;margin:6px auto 10px}
-.items .pair:last-child,.stage .pair{border:0}
-.checkin{background:linear-gradient(120deg,#8a2c21,#b84426);padding:9px 12px;color:#fff2d9;border-radius:6px;margin-bottom:10px}
-.checkin small{color:#ffebbf}
-.checkin button{background:#ffedc6;color:var(--red)}
+.stage,.rounds{padding:4px 10px;background:#fffaeacf;border:1px solid var(--line);border-radius:6px;margin:6px auto 10px}
+.stage .pair{border:0}
 .switch button{flex:1;background:#f9f2de;border:1px solid var(--line);color:var(--ink)}
 .switch button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
-.item{width:34px;flex:none;text-align:center;background:linear-gradient(135deg,#528675,#1c4541);border:3px double #dbc88f;border-radius:50%;font:bold 18px/28px KaiTi;color:#ffedc6}
-.item.breakthrough,.item.summon{background:#9d3625}
-.item[class*=martial]{background:#795376;border-radius:4px}
 .chapter h2{margin:2px 0}
 .chapter button{font:36px Georgia;min-width:44px;height:45px}
 .levels{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:12px auto 6px}
@@ -157,14 +149,14 @@ main h2{font-family:KaiTi,serif;font-size:26px}
 @media(max-width:380px){
   .quality{font-size:12px;gap:3px}.quality img{display:none}.quality b{font-size:13px}.quality small{font-size:11px}
   .chart{padding:6px 4px 8px}.pair{font-size:13px}.pair button{padding:4px 6px;font-size:13px}
-  .chart .skills{font-size:13px}.chart .skills b{font-size:14px}.items{padding:2px 5px}
+  .chart .skills{font-size:13px}.chart .skills b{font-size:14px}
 }
 @media(max-height:740px){
   header{min-height:48px}.resources button{min-height:32px}
   .opening .bundle{width:min(52vw,27svh);margin:14px auto}.opening>small{margin-top:4px}
   main{padding:6px 0}.opening h1{font-size:35px}
   .roster .identity{margin:8px 0}.chart{margin:7px auto}
-  .pair{padding-block:5px}.items .pair small{font-size:11px}
+  .pair{padding-block:5px}
   .cards{max-width:min(100%,55svh)}.cards.single{max-width:100px}
 }
 main:has(.reveal){margin:clamp(0px,calc((100svh - 854px)/2),60px) auto auto}
@@ -172,6 +164,3 @@ body:has(.spot){overflow:hidden}
 @media (min-width:381px) and (max-width:410px){.quality{gap:3px}.quality small{font-size:11px}}
 @media (max-height:875px){.cards{max-width:min(100%,43svh)}.cards.single{max-width:116px}.reveal .chart{margin-block:7px}.reveal .primary{margin-top:9px}.reveal .link{min-height:38px}}
 @media (max-height:690px){.cards{max-width:300px}.cards.single{max-width:97px}.face strong{font-size:12px}.face .stars{font-size:12px}.face small{font-size:10px}}
-
-.trainingPanel select{padding:7px 4px;background:var(--paper);border:1px solid var(--line);color:var(--ink);border-radius:4px;font:inherit}
-@media(max-width:380px){.trainingPanel .pair{gap:4px}.trainingPanel .pair button{padding:3px 5px}}

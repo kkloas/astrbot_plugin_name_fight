@@ -2,8 +2,8 @@
 
 ## Release baseline
 
-The current catalog has 23 martial arts (166 moves), 17 internal arts and
-14 lightness arts. Commit 2229cda is the compatibility baseline for the
+The current catalog has 27 martial arts (198 moves), 18 internal arts and
+15 lightness arts. Commit 2229cda is the compatibility baseline for the
 original 18 martial arts, 12 internal arts and 9 lightness arts.
 The existing Web roster, growth, inventory and PVE remain available.
 No loadout numbers or PVE stage numbers were retuned in this integration.
@@ -12,9 +12,9 @@ snapshot instead of the superseded pre-sync difficulty targets.
 
 ## One renderer
 
-The source of truth is web_animation/battle/*.js. The Bot GIF capture page
+The source of truth is web_animation/battle/ and its subdirectories. The Bot capture page
 and the React InkStage wrapper for Toy and Web import these modules. Toy
-supplies its own figure, stance, camera and HUD. The former Web
+uses the shared inkFighter and supplies its own stance, camera and HUD. The former Web
 animation .ts modules are typed re-exports, not a second implementation.
 Do not put new choreography into the wrappers. Public .d.ts files describe
 the shared runtime for the Web TypeScript compiler.

@@ -20,6 +20,10 @@ header{min-height:clamp(56px,9svh,82px);border-bottom:1px solid var(--line)}
 .seal{display:grid;place-items:center;background:var(--red);border:1px solid var(--red);border-radius:6px;color:var(--paper);width:34px;height:36px;box-shadow:inset 0 0 0 2px var(--paper);transform:rotate(-5deg)}
 .rules,.link{font-size:14px;min-height:44px}
 .rules{padding:0 6px}
+.mixer label{display:grid;grid-template-columns:3em 1fr 3em;align-items:center;gap:8px;min-height:52px}
+.mixer input{width:100%;min-width:0;accent-color:var(--red);height:36px}
+.mixer output{font-variant-numeric:tabular-nums;text-align:right}
+.mixer button{margin-top:16px}
 main{margin:auto;width:min(100%,500px);padding:14px 0;animation:appear .28s ease-out}
 h1,h2,.identity b{font:clamp(36px,6.4svh,56px)/1.18 brush,KaiTi,serif;color:#102e2e}
 h2{font-size:32px;margin:0 0 16px}

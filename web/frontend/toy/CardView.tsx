@@ -2,10 +2,8 @@ import { fighter, type Card, type Stats as Values } from './game';
 import rules from './rules.json';
 import { SkillStrip } from './SkillBook';
 
-const portraits = Object.values(import.meta.glob('../public/assets/character-avatars/high-star/high_avatar_*.png',
-  { eager: true, query: '?url', import: 'default' })) as string[];
-const common = Object.values(import.meta.glob('../public/assets/character-avatars/avatar_*.png',
-  { eager: true, query: '?url', import: 'default' })) as string[];
+const portraits = import.meta.glob('./portraits/ink-*.webp',
+  { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const icons = import.meta.glob('../public/assets/material/06_stat_icons/*_light.png',
   { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const labels = ['气血', '攻击', '防御', '速度', '暴击', '闪避'];
@@ -26,20 +24,19 @@ export function Stars({ value }: { value: number }) {
   </span>;
 }
 
+export function portraitSrc(id: number) {
+  return portraits[`./portraits/ink-${String(id).padStart(2, '0')}.webp`];
+}
+
 export function Portrait({ card }: { card: Card }) {
-  const f = fighter(card);
-  const faces = f.stars >= 5 || card.rating === undefined || card.legacy ? portraits : common;
-  return <img className="portrait" src={faces[f.portrait]} alt="" draggable={false} />;
+  return <img className="portrait" src={portraitSrc(fighter(card).portrait)} alt="" draggable={false} />;
 }
 
 const color = (key: keyof Values, n: number) => rules.STAT_QUALITY_THRESHOLDS[key].filter(v => n >= v).length;
 const pos = (i: number, r: number) => [90 + r * Math.sin(i * Math.PI / 3), 90 - r * Math.cos(i * Math.PI / 3)];
 const polygon = (r: number[]) => r.map((radius, i) => pos(i, radius).join(',')).join(' ');
 
-export function power(card: Card) {
-  const { hp, atk, def, spd, crt, eva } = fighter(card).stats;
-  return Math.round(hp + atk * 4 + def * 3 + spd * 3 + crt * 6 + eva * 6);
-}
+export { power } from './game';
 
 export function Stats({ card }: { card: Card }) {
   const { stats } = fighter(card);

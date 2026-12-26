@@ -50,6 +50,17 @@ dialog:has(.exhibition) h2,.battle h2{
 .vitality:after{background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#ffffff85 calc(20% - 1px) 20%)}
 .duelists.showPair b{color:var(--side);font:600 15px/1.25 Georgia,serif;font-variant-numeric:tabular-nums}
 .duelists.showPair b span{color:#4b5655;font-size:12px;font-weight:400}
+.duelVitals,.initiative{display:flex;align-items:center;justify-content:space-between;gap:5px;font-variant-numeric:tabular-nums}
+[data-side=b] :is(.duelVitals,.initiative){flex-direction:row-reverse}
+.duelVitals small,.noInitiative{color:#465251;font-size:12px}
+.initiative{color:#79531f;font:12px/1.45 KaiTi,serif;font-variant-numeric:tabular-nums}
+.initiative span{white-space:nowrap}
+.actionTrack{height:5px;flex:1;background:#dad9d3;box-shadow:inset 0 0 0 1px #56421922;position:relative}
+.actionTrack i{position:absolute;inset:0;transform-origin:var(--origin);background:linear-gradient(#d4a04b,#976321)}
+.actionTrack:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),#ffffffa1 calc(25% - 1px) 25%)}
+.initiative:is([data-phase="出招"],[data-phase="待发"]) span{font-weight:700;color:var(--side)}
+.initiative[data-phase="待发"] .actionTrack{box-shadow:0 0 5px #b88331}
+.initiative:is([data-phase="退场"],[data-phase="受阻"]){filter:grayscale(1)}
 .arenaInk{position:relative;isolation:isolate;overflow:hidden;background:#f7f7f7;border-block:1px solid #51615f59}
 .arenaShot{position:relative}
 .mistBank,.mistBank:before,.mistBank:after{position:absolute;inset:0;content:"";pointer-events:none}
@@ -85,6 +96,53 @@ dialog:has(.exhibition) h2,.battle h2{
 @media(max-width:360px){.exhibition .showCues{gap:4px}}
 @media(prefers-reduced-motion:reduce){.arenaShot{filter:none!important}}
 .moment .actions button{min-width:40%}
+
+/* The final calligraphy belongs to the clipped stage, not the viewport. */
+.endInk{
+  position:absolute;inset:0;pointer-events:none;container-type:inline-size;
+  animation-name:inkFade;
+}
+.endScript{
+  position:absolute;top:41%;left:50%;display:flex;align-items:center;
+  transform:translate(-51%,-50%) rotate(-6deg);
+  color:#151411;font:min(20vw,99px)/1 brush,KaiTi,serif;font-size:20cqw;
+  text-shadow:0 0 .06em #fffdf6,0 0 .15em #fffdf6;
+}
+.endScript span{animation-name:inkFirst;-webkit-text-stroke:.012em}
+.endScript span+span{position:relative;top:-.05em;animation-name:inkSecond}
+.endScript:after{
+  content:"";position:absolute;inset:97% -3% auto -6%;height:.086em;
+  background:url('../public/assets/material/02_ink_frames/brush_line_01.png') center/100% 100% no-repeat;
+  mask:linear-gradient(100deg,transparent,#000 7% 92%,transparent);
+  animation-name:inkLine;
+}
+.endSeal{
+  position:absolute;left:103%;top:53%;transform:rotate(8deg);
+  font:normal .16em/.96 brush,KaiTi,serif;white-space:nowrap;
+  color:#fff4da;background:#a42618;padding:.16em .12em .09em;text-shadow:none;
+  border:1px solid #912417;border-radius:9% 12% 7% 11%;box-shadow:inset 0 0 0 1px #f6cd9c;
+  animation-name:inkSeal;
+}
+.endInk,.endScript span,.endScript:after,.endSeal{
+  animation-duration:1800ms;animation-delay:var(--ink-delay);animation-play-state:paused;animation-fill-mode:both;
+}
+@keyframes inkFade{0%,100%{opacity:0}7%,86%{opacity:1}}
+@keyframes inkFirst{
+  0%,4%{transform:translate(-.15em,-.16em) scale(1.85) rotate(-12deg);opacity:0}
+  12%{transform:scale(.92);opacity:1}18%{transform:scale(1.04)}27%{transform:scale(1)}
+}
+@keyframes inkSecond{
+  0%,14%{transform:translate(.13em,-.19em) scale(1.85) rotate(9deg);opacity:0}
+  22%{transform:scale(.92);opacity:1}28%{transform:scale(1.04)}37%{transform:scale(1)}
+}
+@keyframes inkLine{0%,21%{clip-path:inset(0 100% 0 0)}35%,100%{clip-path:inset(0)}}
+@keyframes inkSeal{
+  0%,32%{opacity:0;transform:scale(2.6) rotate(-13deg)}
+  39%{opacity:1;transform:scale(.9) rotate(8deg)}
+  44%{transform:scale(1.06) rotate(8deg)}
+  51%,100%{transform:scale(1) rotate(8deg)}
+}
+
 .verdict{--seal:73%;--hero:23%;position:relative;isolation:isolate;width:min(100%,352px);margin:7px auto 11px;padding-bottom:22px;aspect-ratio:560/204;box-sizing:content-box}
 .verdict[data-winner=b]{--seal:27%;--hero:77%}
 .verdict[data-winner=draw]{--seal:50%}

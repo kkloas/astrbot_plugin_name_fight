@@ -12,6 +12,17 @@
 .duelDot{min-width:11px;height:11px;top:3px;right:14%}
 .arenaTabs.minor{border-top:none;margin:0 0 12px}
 .arenaTabs.minor button{font-size:14px}
+.arenaTabs.minor{flex-wrap:wrap}
+.arenaTabs.minor button:last-child:nth-child(7){flex-basis:100%;min-height:34px}
+.arenaTabs.minor button:last-child:nth-child(7):before{display:none}
+.arena .offlineHint{font-size:13px;color:#655537;margin:8px 0}
+.platformRow>b{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.defenseDigest{margin:0 0 12px;text-align:left;background:linear-gradient(105deg,#d5e4dc91,#f9f3e664);border-block:var(--hairline);padding:9px 12px;color:#284643}
+.defenseDigest header{font:22px brush,KaiTi,serif;display:flex;align-items:center;justify-content:space-between}
+.defenseDigest header span{font:14px KaiTi,serif;color:var(--red)}
+.defenseDigest>div{margin:5px 0;font:17px KaiTi,serif}
+.defenseDigest strong{font:24px Georgia;color:var(--red)}
+.defenseDigest small{display:block;font-size:13px;line-height:1.7;color:#604d32}
 .arenaHero{margin-top:8px;padding:2px 6px 8px;min-height:57px}
 .contestant{text-align:left;min-width:0;line-height:1.25}
 .contestant .portrait{width:45px;height:46px;border:3px double #9b764f;flex-shrink:0;object-fit:cover}
@@ -75,7 +86,7 @@
 .rankOpponents{padding:0 6px 8px}
 .rankConfirm{padding:8px 6px 12px;border-block:1px solid var(--line);background:#fffbf2b3}
 .rankConfirm p{font-size:13px}
-.rankConfirm button:first-child{background:var(--red);color:#fff6df}
+.rankConfirm .actions button:first-child{background:var(--red);color:#fff6df}
 .rankOpponents .rankRow .stars{display:inline-flex}
 .rankOpponents .rankRow .contestant{flex:1}
 .rankOpponents .rankRow button{padding:0 7px}
@@ -85,3 +96,86 @@
 .arena .skillBook .close{font-size:26px}
 .rankId{display:block;margin-top:3px;font-weight:400;font-family:"Microsoft YaHei",sans-serif}
 .rankOpponents .rankRow strong{flex-shrink:0;text-align:right}
+
+.arena input{min-height:46px;width:100%;border:var(--hairline);background:#fffdf6;font:18px Georgia,KaiTi,serif;text-align:center}
+.arena .rankScroll{padding:10px 12px 8px;--tone:#2d5376}
+.rankScroll[data-tier="0"]{--tone:#55575a}
+.rankScroll[data-tier="1"]{--tone:#226039}
+.rankScroll[data-tier="3"]{--tone:#754787}
+.rankScroll[data-tier="4"]{--tone:#96690c}
+.rankScroll[data-tier="5"]{--tone:#b55111}
+.rankScroll[data-tier="6"]{--tone:#a3271b;border-color:var(--tone)}
+.rankScroll header{min-height:24px;border:none;display:flex;justify-content:space-between;color:#544735;font-size:13px}
+.rankScroll strong{font-size:40px;line-height:1.12}
+.rankScroll b{font-size:24px;color:var(--tone)}
+.rankScroll progress{appearance:none;display:block;width:75%;height:5px;margin:8px auto 2px;border:none;background:#5a442124;accent-color:var(--tone)}
+.rankScroll progress::-webkit-progress-bar{background:#5a442124}
+.rankScroll progress::-webkit-progress-value{background:var(--tone)}
+.rankScroll small,.arenaDetails p,.rivalry{color:#64523c;font-size:13px}
+.arena .rankScroll>div{margin-top:7px;padding:6px 0}
+.arenaDetails{margin:7px 0;border-block:var(--hairline);background:#fffaf066}
+.arenaDetails summary,.arenaDetails>div:not(.dailyDraft){display:flex;align-items:center;gap:6px;text-align:left;padding:6px 9px}
+.arenaDetails summary{cursor:pointer;font:bold 16px KaiTi,serif;min-height:39px}
+.arenaDetails summary::-webkit-details-marker{display:none}
+.arenaDetails summary:after{content:'⌄';color:var(--red)}
+.arenaDetails[open] summary:after{transform:rotate(180deg)}
+.arenaDetails summary span,.arenaDetails>div>span{margin-left:auto;font-size:13px;color:var(--bronze)}
+.arenaDetails>div:not(.dailyDraft){font-size:14px;border-top:var(--hairline)}
+.arenaDetails em{font-size:12px;width:40px;text-align:right}
+.dailyDraft{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px}
+.dailyDraft button{display:flex;flex-direction:column;gap:0;min-width:0;font:14px KaiTi,serif;border:1px solid transparent;padding:5px 0}
+.dailyDraft button[aria-pressed=true]{color:var(--red);border:1px solid;opacity:1;background:#fffaf0}
+.dailyDraft .portrait{width:87%;height:auto;aspect-ratio:1;object-fit:cover;display:block;margin:auto auto 5px}
+.rivalry{display:block;margin:5px auto;font-size:12px;color:#82551b}
+.arena .rankConfirm .actions{gap:4px}
+.arena .rankConfirm .actions button{min-width:0;flex:1;font-size:14px}
+.arena .rankConfirm .actions button:last-child{flex:.7}
+.arena .rankConfirm p{margin:7px 0}
+.arena .chart{margin:4px 0}
+.arena .minor button{padding:0 2px;white-space:nowrap}
+.rankPromotion{color:var(--red);display:inline-block;padding:5px 12px;border:3px double currentColor;font:22px brush,KaiTi,serif}
+@media(prefers-reduced-motion:no-preference){
+  .rankPromotion{animation:rankPromotion .48s ease-out}
+  @keyframes rankPromotion{from{opacity:0;transform:scale(1.45) rotate(-6deg)}to{opacity:1;transform:none}}
+}
+
+.arena .rankConfirm{scroll-margin-block:8px}
+.arena .rankConfirm .chart{padding-inline:7px}
+.arena .rankConfirm .skills button{padding:0}
+.arena .rankConfirm .skills button:first-child{background:none}
+.arenaHero.legend .portrait,.rankRow.legend .portrait{border:3px double #ae7414;box-shadow:0 0 0 2px #ffdb8d}
+.rankRow.legend .contestant b:after{content:attr(data-title);display:block;color:var(--bronze);font-size:12px}
+.arena .arenaNews{display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 10px;margin-top:6px;font-size:13px;line-height:1.5;background:#a4382210;color:var(--red);text-align:left}
+.arenaNews span{white-space:nowrap}
+.arena .arenaNews b{max-width:75%}
+.arena .minor button{font-size:clamp(12px,3.7vw,15px)}
+.arena .dailyDraft button:disabled:not([aria-pressed=true]){opacity:.65}
+
+.guardPanel{margin:0 0 8px;border-block:var(--hairline);padding:4px 6px;background:linear-gradient(90deg,#e3ece680,#faf6ebaa)}
+.guardPicker,.guardFooter,.skyPager{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.guardPicker>span{color:#1c5550;font:17px brush,KaiTi,serif;writing-mode:vertical-rl;letter-spacing:2px}
+.guardPicker .contestant{flex:1}
+.guardPicker .portrait{width:38px;height:39px}
+.guardPicker .contestant b{font-size:15px}
+.guardPicker .contestant small{margin-top:2px}
+.guardPicker label,.skyPager label{position:relative;display:flex;min-height:36px;align-items:center;justify-content:center;font-size:14px;font-weight:600;flex-shrink:0}
+.guardPicker label{color:#185852;padding:0 8px;border-block:var(--hairline)}
+.guardPicker select,.skyPager select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.guardPicker label:focus-within,.skyPager label:focus-within{outline:2px solid var(--bronze)}
+.guardFooter{margin-top:3px;border-top:var(--hairline);color:#456663;text-align:left;font-size:12px;padding:3px 0}
+.guardFooter button{color:var(--red);font-weight:600;min-height:28px}
+.skyPager{gap:4px;padding:3px 0;border-block:var(--hairline);margin:7px 0}
+.skyPager label{font-size:13px;font-variant-numeric:tabular-nums}
+.skyPager button{min-height:36px;color:var(--red);font-size:14px;min-width:38px}
+.boardSheet .rankRow i{font-size:14px;width:34px;flex-shrink:0}
+.boardSheet .rankRow strong{flex-shrink:0;text-align:right}
+.boardSheet .rankId,.rankCandidate[data-bot=true] .rankId{color:#706550;font-size:12px}
+.arenaHero label{flex-shrink:0}
+.arena .rankConfirm{scroll-margin-bottom:78px}
+@media(max-width:360px) {
+  .arena .boardSheet{padding-inline:6px}
+  .boardSheet .rankRow i{width:29px;font-size:12px}
+  .boardSheet .rankRow .portrait{width:29px;height:32px}
+  .boardSheet .rankRow strong{font-size:13px}
+  .rankOpponents .rankRow button{padding-inline:2px}
+}

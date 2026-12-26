@@ -2805,5 +2805,497 @@
         ]
       }
     ]
+  },
+  {
+    "id": "wheel_wulun",
+    "name": "五轮大转",
+    "type": "hidden_weapon",
+    "description": "雪山密宗绝顶暗兵法门，以金、银、铜、铁、铅五只飞轮运转周天。飞轮离手后可贴地滑旋、绕背回击、双轮交剪乃至五轮结阵合围，专以「梵轮印」叠层共振引爆真伤，破甲慑兵无坚不摧。",
+    "combat_summary": "高机制印记引爆型暗器绝学。多招式可为对手叠加「梵轮印」，叠满三层或被绝技「五轮大转」命中即刻引爆无视防御的共振真伤；兼备绕背暴击、双轮缴械、破甲与穿防手段。",
+    "stat_modifiers": {
+      "atk": 1.02,
+      "spd": 1.04,
+      "crt": 1.08,
+      "eva": 1.04
+    },
+    "target_bias": {
+      "head": 1.12,
+      "chest": 1.15,
+      "abdomen": 1.0,
+      "arm": 1.15,
+      "leg": 0.92
+    },
+    "crit_reactions": [
+      "金轮呼啸旋转如雷霆破空！{defender} 只觉护体劲气被锋利轮齿撕开一道缺口，气血剧震！",
+      "五轮共振发出摄人心魄的梵音鸣响，{defender} 耳膜轰鸣、身形踉跄，险些握不住兵刃！",
+      "飞轮在半空划出诡谲弧线骤然折返，狠狠斩在 {defender} 毫无防备的要害之处！"
+    ],
+    "moves": [
+      {
+        "name": "轮起无常",
+        "damage_multiplier": 0.86,
+        "template": "{attacker} 反手低甩一记贴地飞轮，「{move_name}」借地面反震之势斜掠 {defender} 的{body_part}并顺势回旋归手。",
+        "effects": [
+          {
+            "type": "wheel_mark",
+            "chance": 0.55,
+            "max_stacks": 3,
+            "detonate_scale": 0.31
+          }
+        ]
+      },
+      {
+        "name": "日轮坠地",
+        "damage_multiplier": 0.94,
+        "template": "{attacker} 将金轮高抛入云旋即俯压坠落，「{move_name}」触地猛然弹起，刁钻斜挑 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "wheel_mark",
+            "chance": 0.55,
+            "part_bonus": {
+              "chest": 0.15
+            },
+            "max_stacks": 3,
+            "detonate_scale": 0.31
+          }
+        ]
+      },
+      {
+        "name": "回旋截脉",
+        "damage_multiplier": 0.96,
+        "armor_pierce": 0.22,
+        "crit_bonus": 12,
+        "template": "{attacker} 挥袖将飞轮远掷越过敌身，一式「{move_name}」绕至身后骤然回旋折返，狠狠袭向 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "slowed",
+            "chance": 0.24,
+            "part_bonus": {
+              "head": 0.1,
+              "leg": 0.1
+            },
+            "duration": 2,
+            "spd_multiplier": 0.85
+          }
+        ]
+      },
+      {
+        "name": "双轮剪影",
+        "damage_multiplier": 0.98,
+        "template": "{attacker} 双腕分掷金银二轮，「{move_name}」自左右两翼同时合拢如剪刀般夹击 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "disarmed",
+            "chance": 0.16,
+            "part_bonus": {
+              "arm": 0.14
+            },
+            "duration": 1
+          },
+          {
+            "type": "wheel_mark",
+            "chance": 0.5,
+            "max_stacks": 3,
+            "detonate_scale": 0.31
+          }
+        ]
+      },
+      {
+        "name": "逆转乾坤",
+        "damage_multiplier": 1.04,
+        "template": "{attacker} 沉身催动巨轮绕腰疾转，「{move_name}」骤然炸出金墨曼荼罗气浪，震击 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "armor_broken",
+            "chance": 0.26,
+            "duration": 2,
+            "def_multiplier": 0.8
+          },
+          {
+            "type": "wheel_mark",
+            "chance": 0.55,
+            "max_stacks": 3,
+            "detonate_scale": 0.31
+          }
+        ]
+      },
+      {
+        "name": "金刚碾岳",
+        "damage_multiplier": 1.12,
+        "armor_pierce": 0.28,
+        "template": "{attacker} 立轮如巨锯重重压向地面，「{move_name}」犁出漫天赤金火星与墨尘，呼啸碾向 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "bleeding",
+            "chance": 0.3,
+            "part_bonus": {
+              "leg": 0.14
+            },
+            "duration": 2,
+            "atk_scale": 0.22
+          },
+          {
+            "type": "wheel_mark",
+            "chance": 0.6,
+            "max_stacks": 3,
+            "detonate_scale": 0.31
+          }
+        ]
+      },
+      {
+        "name": "五轮凌空",
+        "damage_multiplier": 1.16,
+        "crit_bonus": 8,
+        "template": "{attacker} 纵身掠空结印，五只金轮在苍穹排成半月阵势，「{move_name}」先后激射贯落 {defender} 的{body_part}！",
+        "effects": [
+          {
+            "type": "wheel_mark",
+            "chance": 0.85,
+            "max_stacks": 3,
+            "detonate_scale": 0.31
+          }
+        ]
+      },
+      {
+        "name": "绝技·五轮大转",
+        "damage_multiplier": 1.28,
+        "armor_pierce": 0.35,
+        "detonate_mark": true,
+        "detonate_scale": 0.35,
+        "template": "五轮合璧，法相镇世！{attacker} 凌空结金刚法印，绝技「{move_name}」唤出五只巨型梵轮自五方锁住 {defender} 向心急缩轰爆，直震其{body_part}！",
+        "effects": [
+          {
+            "type": "wheel_mark",
+            "chance": 0.65,
+            "max_stacks": 3,
+            "detonate_scale": 0.32
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fist_zuixian",
+    "name": "醉仙八式",
+    "type": "unarmed",
+    "description": "酒壶随身，以歪步藏拳。看似失足，实则借势撞肩、扫腿或腾膝反击。",
+    "combat_summary": "闪避或挨打积一层醉意，最多三层。挑掌、腾膝和绝技命中时消耗全部醉意，每层增伤 9%，落空保留。",
+    "stat_modifiers": {
+      "atk": 1.03,
+      "spd": 1.04,
+      "crt": 1.04,
+      "eva": 1.12
+    },
+    "target_bias": {
+      "head": 1.1,
+      "chest": 1.05,
+      "abdomen": 1.1,
+      "arm": 0.9,
+      "leg": 1.15
+    },
+    "mechanic": {
+      "type": "wine",
+      "limit": 3,
+      "bonus": 0.09
+    },
+    "crit_reactions": [
+      "{attacker}把醉仙八式的劲道催到极处，{defender}脚下连退数步！",
+      "醉仙八式变招极快，{defender}来不及卸力，胸中气血翻涌！"
+    ],
+    "moves": [
+      {
+        "name": "敬酒问路",
+        "damage_multiplier": 0.93,
+        "template": "{attacker}虚举酒盏，进步推掌，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [
+          {
+            "type": "weakened",
+            "chance": 0.22,
+            "duration": 2,
+            "atk_multiplier": 0.86
+          }
+        ]
+      },
+      {
+        "name": "醉卧长街",
+        "damage_multiplier": 0.97,
+        "template": "{attacker}仰身滑步，贴地扫踝，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [
+          {
+            "type": "slowed",
+            "chance": 0.22,
+            "duration": 2,
+            "spd_multiplier": 0.86
+          }
+        ],
+        "target_bias": {
+          "leg": 4.0
+        }
+      },
+      {
+        "name": "玉山欲倒",
+        "damage_multiplier": 1.06,
+        "template": "{attacker}踉跄近身，忽以沉肩撞靠，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "target_bias": {
+          "chest": 3.0
+        }
+      },
+      {
+        "name": "倒挂金樽",
+        "damage_multiplier": 1.04,
+        "template": "{attacker}双掌撑地，两腿倒卷而上，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "target_bias": {
+          "head": 3.5
+        }
+      },
+      {
+        "name": "揽月提壶",
+        "damage_multiplier": 1.08,
+        "template": "{attacker}低身捞月，反掌上挑，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "spend": true
+      },
+      {
+        "name": "风吹荷叶",
+        "damage_multiplier": 1.15,
+        "template": "{attacker}单足斜倚，横腿拂面，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "target_bias": {
+          "head": 3.5
+        }
+      },
+      {
+        "name": "酒醒三更",
+        "damage_multiplier": 1.22,
+        "template": "{attacker}跌步抢进，借力腾膝，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "spend": true,
+        "target_bias": {
+          "abdomen": 3
+        }
+      },
+      {
+        "name": "绝技·大梦浮生",
+        "damage_multiplier": 1.42,
+        "template": "{attacker}仰身佯倒，翻起一记沉拳，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "spend": true
+      }
+    ]
+  },
+  {
+    "id": "umbrella_yanyu",
+    "name": "烟雨十三楼",
+    "type": "short_weapon",
+    "description": "纸伞开时挡锋，收时如剑。以伞骨卸劲，再把来力送还对手。",
+    "combat_summary": "开伞招式命中获得伞势，抵挡下次直击的 22%，随后下次命中增伤 12%。伞势与反击各存一次。",
+    "stat_modifiers": {
+      "atk": 1.02,
+      "spd": 1.1,
+      "crt": 1.03,
+      "eva": 1.09
+    },
+    "target_bias": {
+      "head": 1,
+      "chest": 1.1,
+      "abdomen": 1,
+      "arm": 1.15,
+      "leg": 1.1
+    },
+    "mechanic": {
+      "type": "canopy",
+      "block": 0.22,
+      "bonus": 0.12
+    },
+    "crit_reactions": [
+      "{attacker}把烟雨十三楼的劲道催到极处，{defender}脚下连退数步！",
+      "烟雨十三楼变招极快，{defender}来不及卸力，胸中气血翻涌！"
+    ],
+    "moves": [
+      {
+        "name": "竹窗听雨",
+        "damage_multiplier": 0.89,
+        "template": "{attacker}合伞藏锋，突然开伞向前一撞，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "guard": true
+      },
+      {
+        "name": "斜风剪柳",
+        "damage_multiplier": 0.96,
+        "template": "{attacker}俯身转腕，伞尖横扫，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [
+          {
+            "type": "slowed",
+            "chance": 0.22,
+            "duration": 2,
+            "spd_multiplier": 0.86
+          }
+        ],
+        "target_bias": {
+          "leg": 4.0
+        }
+      },
+      {
+        "name": "掀帘见月",
+        "damage_multiplier": 1,
+        "template": "{attacker}垂尖引水，反手挑开伞面，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "guard": true
+      },
+      {
+        "name": "燕穿长巷",
+        "damage_multiplier": 1.06,
+        "template": "{attacker}飞身接伞，合拢直刺，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "target_bias": {
+          "chest": 3.0
+        }
+      },
+      {
+        "name": "轻舟渡水",
+        "damage_multiplier": 1.07,
+        "template": "{attacker}借伞凌空，踏浪飞蹴，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "guard": true
+      },
+      {
+        "name": "纸鸢断线",
+        "damage_multiplier": 1.1,
+        "template": "{attacker}抛出纸伞，借飞旋之势回切，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [
+          {
+            "type": "weakened",
+            "chance": 0.22,
+            "duration": 2,
+            "atk_multiplier": 0.86
+          }
+        ]
+      },
+      {
+        "name": "一线穿云",
+        "damage_multiplier": 1.23,
+        "template": "{attacker}虚点下盘，骤然进身挺刺，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "target_bias": {
+          "head": 3.5
+        }
+      },
+      {
+        "name": "绝技·满城烟雨",
+        "damage_multiplier": 1.38,
+        "template": "{attacker}旋伞引雨，收伞俯冲而下，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "guard": true
+      }
+    ]
+  },
+  {
+    "id": "hammer_duanyue",
+    "name": "断岳流星锤",
+    "type": "flexible_weapon",
+    "description": "长链走圆，铁锤取直。贴地、倒卷、凌空三路连贯，蓄足锤势便可一击破甲。",
+    "combat_summary": "每次命中积一层锤势。已有两层时下一击消耗锤势，增伤 18% 并破甲两回合，防御降低 30%。",
+    "stat_modifiers": {
+      "atk": 1.07,
+      "spd": 0.96,
+      "crt": 1.09,
+      "eva": 1
+    },
+    "target_bias": {
+      "head": 0.95,
+      "chest": 1.25,
+      "abdomen": 1.05,
+      "arm": 1,
+      "leg": 1.2
+    },
+    "mechanic": {
+      "type": "momentum",
+      "limit": 2,
+      "bonus": 0.18,
+      "def_multiplier": 0.7,
+      "duration": 2
+    },
+    "crit_reactions": [
+      "{attacker}把断岳流星锤的劲道催到极处，{defender}脚下连退数步！",
+      "断岳流星锤变招极快，{defender}来不及卸力，胸中气血翻涌！"
+    ],
+    "moves": [
+      {
+        "name": "投石问津",
+        "damage_multiplier": 0.98,
+        "template": "{attacker}横摆试距，沉腰放链，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": []
+      },
+      {
+        "name": "铁索拦江",
+        "damage_multiplier": 1.02,
+        "template": "{attacker}压低铁索，滚锤扫踝，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [
+          {
+            "type": "slowed",
+            "chance": 0.22,
+            "duration": 2,
+            "spd_multiplier": 0.86
+          }
+        ],
+        "target_bias": {
+          "leg": 4.0
+        }
+      },
+      {
+        "name": "旱地拔山",
+        "damage_multiplier": 1.1,
+        "template": "{attacker}兜起重锤，自下而上猛挑，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "target_bias": {
+          "chest": 3.0
+        }
+      },
+      {
+        "name": "回龙摆尾",
+        "damage_multiplier": 1.14,
+        "template": "{attacker}绕背抡锤，反手横扫，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": []
+      },
+      {
+        "name": "卷帘垂瀑",
+        "damage_multiplier": 1.18,
+        "template": "{attacker}举锤过顶，跪步劈落，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "target_bias": {
+          "leg": 4.0
+        }
+      },
+      {
+        "name": "孤星赶月",
+        "damage_multiplier": 1.22,
+        "template": "{attacker}退避来锋，反手弹射铁锤，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [],
+        "target_bias": {
+          "chest": 3.0
+        }
+      },
+      {
+        "name": "飞渡千峰",
+        "damage_multiplier": 1.31,
+        "template": "{attacker}荡锤跃起，凌空斜掷，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": [
+          {
+            "type": "weakened",
+            "chance": 0.22,
+            "duration": 2,
+            "atk_multiplier": 0.86
+          }
+        ]
+      },
+      {
+        "name": "绝技·陨星裂地",
+        "damage_multiplier": 1.55,
+        "template": "{attacker}旋身借势，重锤自高处轰落，一招「{move_name}」攻向{defender}的{body_part}。",
+        "effects": []
+      }
+    ]
   }
 ]

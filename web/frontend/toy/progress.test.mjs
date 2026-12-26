@@ -2,10 +2,51 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blocked } from './names.ts';
 import { code, decode, duel, fighter, pack, packRatings, rollStars, validHero } from './game.ts';
-import { packLevels, packModes, canOpen, forge, storeForged, fresh, gain, feed, breakthrough, openPack, beginNaming, recruitSummon, buyPack, sign, buy, refresh, reroll, chooseSkill, parseSave, visit, restore, tick, readSave, settleDuel } from './progress.ts';
+import { levelCost, packLevels, packModes, canOpen, forge, storeForged, fresh, gain, feed, breakthrough, openPack, beginNaming, recruitSummon, consumeSummon, buyPack, sign, buy, refresh, reroll, chooseSkill, parseSave, visit, restore, tick, readSave, settleDuel, mirrorOffer, useMirror } from './progress.ts';
 import { challenge, claim, dailyTrainingXP, stages, relay, leadTeam, unlocked } from './pve.ts';
 
 const hero = { seed: 2, alias: 13, rating: 1, hp: 0, atk: 0, spd: 0, fights: 0, wins: 0 };
+
+test('a mirror changes only the chosen hero after confirmation, including across saves', () => {
+  const s = fresh();
+  delete s.bag.portrait_mirror;
+  const save = parseSave(JSON.stringify(s));
+  assert.equal(save.bag.portrait_mirror, 0);
+  assert.equal(mirrorOffer(save, 0), undefined);
+  save.coins = 49;
+  buy(save, 'portrait_mirror');
+  assert.equal(save.bag.portrait_mirror, 0);
+  save.coins = 100;
+  buy(save, 'portrait_mirror');
+  assert.equal(save.coins, 50);
+  assert.equal(mirrorOffer(save, 0), undefined);
+  save.heroes.push({...hero, heroId:'first'}, {...hero, seed:739, heroId:'second'});
+  const before = structuredClone(save);
+  const offer = mirrorOffer(save, 1, () => 0);
+  assert.equal(new Set([offer.current, ...offer.options]).size, 4);
+  const selected = offer.options[1];
+  for (const id of [0, 50, offer.current, 1.5, '3', 28]) useMirror(save, offer, id);
+  assert.deepEqual(save, before);
+  useMirror(save, offer, selected);
+  const h = save.heroes[1];
+  assert.equal(save.active, 0);
+  assert.equal(save.bag.portrait_mirror, 0);
+  assert.deepEqual(save.heroes[0], before.heroes[0]);
+  assert.deepEqual(h, {...before.heroes[1], portraitId:selected});
+  assert.equal(code(h), code(before.heroes[1]));
+  assert.deepEqual(fighter(h), {...fighter(before.heroes[1]), portrait:selected});
+  assert.equal(fighter(parseSave(JSON.stringify(save)).heroes[1]).portrait, selected);
+  assert.equal(mirrorOffer(save, 1), undefined);
+  buy(save, 'portrait_mirror');
+  useMirror(save, offer, offer.options[0]);
+  assert.equal(save.bag.portrait_mirror, 1);
+  const next = mirrorOffer(save, 1, () => .9999);
+  assert.ok(!next.options.includes(selected));
+  save.heroes[1] = {...h, heroId:'replacement'};
+  useMirror(save, next, next.options[0]);
+  assert.equal(save.bag.portrait_mirror, 1);
+  assert.equal(fighter(save.heroes[1]).portrait, selected);
+});
 
 test('all 10000 ordinary outcomes, half-star cutoffs, guarantees and fate odds', () => {
   const counts = Array(11).fill(0);
@@ -41,12 +82,38 @@ test('each edition can give an innate six at its first available level',t=>{
   }
 });
 
+test('level costs round each halved threshold independently and cap at 200',()=>{
+  for(let level=1;level<=40;level++) {
+    assert.equal(levelCost(level), Math.round(Math.min(400,100+(level-1)*25)/2));
+  }
+  const s=fresh();
+  gain(s,112);
+  assert.deepEqual([s.level,s.xp],[2,62]);
+  gain(s,1);
+  assert.deepEqual([s.level,s.xp],[3,0]);
+});
+
+test('round half points in old saves before settling level rewards',()=>{
+  const s=parseSave(JSON.stringify({...fresh(),level:2,xp:41.5}));
+  assert.equal(s.xp,42);
+  const next=parseSave(JSON.stringify({...fresh(),level:3,xp:74.5}));
+  assert.deepEqual([next.level,next.xp,next.packs],[4,0,18]);
+  assert.equal(parseSave(JSON.stringify(next)).packs,18);
+});
+
+test('old progress over the new threshold grants level rewards once on load',()=>{
+  const s=parseSave(JSON.stringify({...fresh(),level:9,xp:295}));
+  assert.deepEqual([s.level,s.xp,s.packs,s.bag.focus_token,s.bag.special_summon_token],[10,145,25,1,1]);
+  const again=parseSave(JSON.stringify(s));
+  assert.deepEqual([again.level,again.xp,again.packs,again.bag.focus_token,again.bag.special_summon_token],[10,145,25,1,1]);
+});
+
 test('level, check-in and pack rewards are issued exactly once', () => {
   const s = fresh();
   sign(s); sign(s);
   assert.equal(s.coins,50);
   assert.equal(s.packs,12);
-  assert.equal(gain(s,100+125+150+175+1),39);
+  assert.equal(gain(s,50+63+75+88+1),39);
   assert.equal(s.level,5);
   assert.equal(s.xp,1);
   openPack(s);
@@ -136,7 +203,7 @@ test('skill selection and rerolls update portable challenge snapshots for all th
   assert.deepEqual(fighter(decode(code(h))),fighter(h));
   for (let seed = 0; seed < 100; seed++) {
     const rival = {...h,seed,rating:6};
-    const left = duel(h,rival), right = duel(rival,h);
+    const left = duel(h,rival,2), right = duel(rival,h,2);
     assert.deepEqual(left.hp,{a:right.hp.b,b:right.hp.a});
   }
 });
@@ -183,13 +250,13 @@ test('stage locks, first clear, repeat drops, daily energy and chapter chests', 
   assert.ok(challenge(s,0,0,false,() => .56).stars);
   assert.equal(s.energy,90);
   assert.equal(s.coins,20);
-  assert.equal(s.xp,60+dailyTrainingXP-100);
-  assert.equal(s.level,2);
+  assert.equal(s.xp,60+dailyTrainingXP-50-63);
+  assert.equal(s.level,3);
   s.stars['1-1'] = 3;
   challenge(s,0,0,true,() => .01);
   assert.equal(s.bag.star_exp_pill_s,1);
   assert.equal(s.coins,25);
-  assert.equal(s.xp,80+dailyTrainingXP-100);
+  assert.equal(s.xp,80+dailyTrainingXP-50-63);
   visit(s,'2099-01-01');
   assert.equal(s.trainedToday,false);
   s.stars['1-2'] = 3;
@@ -220,9 +287,9 @@ test('shop packs cost exactly one duel win and never consume an in-progress pack
   assert.equal(s.coins,0);
   assert.deepEqual(s.pending,pending);
   const xp = fresh();
-  assert.equal(gain(xp,100),8);
+  assert.equal(gain(xp,50),8);
   xp.level=4;
-  assert.equal(gain(xp,175),15);
+  assert.equal(gain(xp,88),15);
 });
 
 test('one to three distinct allies can venture, but only a full team can sweep',()=>{
@@ -349,7 +416,7 @@ test('previously paid draws and previews can finish below the new level gates',(
 test('fate starts at 15, catches up unpaid milestones and never pays twice',()=>{
   const s=fresh();
   s.level=14;
-  gain(s,399);
+  gain(s,199);
   assert.equal(s.fatePacks,0);
   gain(s,1);
   assert.deepEqual([s.level,s.fatePacks,s.nextFateLevel],[15,1,25]);
@@ -367,7 +434,7 @@ test('training and milestone rewards are independent of visits',()=>{
   feed(s,'star_exp_pill_s',true);
   assert.equal(s.heroes[0].rating,5);
   assert.equal(s.bag.star_exp_pill_s,0);
-  gain(s,1800);
+  gain(s,902);
   s.coins=800;
   buy(s,'special_summon_token');
   assert.equal(s.coins,0);
@@ -375,7 +442,7 @@ test('training and milestone rewards are independent of visits',()=>{
   assert.equal(s.summon.rating,5);
   assert.deepEqual([s.level,s.bag.focus_token,s.bag.special_summon_token],[10,2,2]);
   s.bag.breakthrough_pill=1;
-  gain(s,674);
+  gain(s,337);
   assert.equal(s.level,11);
   breakthrough(s);
   assert.equal(s.bag.breakthrough_pill,1);
@@ -384,12 +451,12 @@ test('training and milestone rewards are independent of visits',()=>{
   breakthrough(s);
   assert.ok(s.heroes[0].ascended);
   assert.equal(s.bag.breakthrough_pill,0);
-  gain(s,3175);
+  gain(s,1588);
   assert.deepEqual([s.days,s.level,s.fatePacks],[1,20,1]);
   openPack(s,'fate');
   assert.ok(s.pending.cards.every(c=>[5,6].includes(c.rating)&&!c.ascended));
   assert.equal(parseSave(JSON.stringify(s)).fatePacks,0);
-  gain(s,8000);
+  gain(s,4000);
   assert.deepEqual([s.level,s.fatePacks,s.nextFateLevel],[40,2,45]);
   visit(s,'2098-01-04');
   visit(s,'2098-01-04');
@@ -459,4 +526,40 @@ test('full roster never overwrites without confirmation and long-code rewards st
   visit(draft,'2099-01-01');
   settleDuel(draft,true);
   assert.equal(draft.coins,220);
+});
+
+test('a full roster can defer or decline a special draw without touching its ordinary pack or team',()=>{
+  const s=fresh();
+  s.level=10;
+  s.heroes=Array.from({length:5},(_,i)=>({...hero,seed:100+i,alias:i}));
+  s.active=3;
+  s.team=[3,4,1];
+  s.bag.special_summon_token=2;
+  openPack(s,'trio');
+  beginNaming(s,1);
+  const before=structuredClone(s);
+  openPack(s,'special');
+  beginNaming(s,0,true);
+  assert.equal(forge(s,['@'],{nickname:'试剑'},true),undefined);
+  assert.equal(s.summon.title.final_name,'试剑');
+  assert.equal(s.bag.special_summon_token,2);
+  const resumed=parseSave(JSON.stringify(s));
+  openPack(resumed,'special');
+  assert.deepEqual(resumed.summon,s.summon);
+  assert.deepEqual(resumed.summonHand,s.summonHand);
+  assert.match(forge(resumed,['@'],{nickname:'试剑'}),/已用此名/);
+  assert.deepEqual(consumeSummon(resumed),s.summon);
+  assert.equal(consumeSummon(resumed),undefined);
+  assert.equal(resumed.bag.special_summon_token,1);
+  assert.equal(resumed.summon,undefined);
+  assert.equal(resumed.summonHand,undefined);
+  for (const k of ['heroes','team','active','choice','pending','hand','packs','level','xp','coins'])
+    assert.deepEqual(resumed[k],before[k],k);
+  openPack(resumed,'special');
+  assert.equal(resumed.summon.rating,5);
+  assert.equal(resumed.summon.title,undefined);
+  consumeSummon(resumed);
+  assert.equal(resumed.bag.special_summon_token,0);
+  openPack(resumed,'special');
+  assert.equal(resumed.summon,undefined);
 });

@@ -16,8 +16,17 @@ export type Card = {
   title?: Pick<Imprint, 'final_name' | 'hasUserId' | 'nickname'>;
   rating?: number; ascended?: boolean; legacy?: boolean;
   art?: number; inner?: number; step?: number;
+  portraitId?: number; // Cosmetic only. Challenge codes and combat rolls stay unchanged.
 };
-export type Hero = Card & { fights: number; wins: number; exp?: number };
+export type Hero = Card & { heroId?: string; fights: number; wins: number; exp?: number };
+// The LAN preview on a phone may not be a secure context.
+export function newId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&15)|64;
+  bytes[8]=(bytes[8]&63)|128;
+  return Array.from(bytes,(v,i)=>([4,6,8,10].includes(i)?'-':'')+v.toString(16).padStart(2,'0')).join('');
+}
 export const cap = 6;
 export const spent = (c: Card) => c.hp + c.atk + c.spd;
 export const points = (h: Hero) => Math.min(cap, h.fights) - spent(h);
@@ -76,21 +85,24 @@ export function packRatings(kind: Edition, roll = Math.random) {
   return stars;
 }
 
+// Each numbered portrait is shared by all star tiers, including legacy cards.
+export const portraitCount = 49;
+export const isPortraitId = (id: unknown): id is number =>
+  typeof id === 'number' && Number.isInteger(id) && id >= 1 && id <= portraitCount;
+
 // Old saves without explicit skill IDs must keep their original rolls.
 const originalSize = { art: 20, inner: 14, step: 11 };
-export function draw(rating = rollStars()): Card {
-  return { seed: Math.floor(Math.random() * 10000), alias: Math.floor(Math.random() * 100),
+export function draw(rating = rollStars(), roll = Math.random): Card {
+  return { seed: Math.floor(roll() * 10000), alias: Math.floor(roll() * 100),
     hp: 0, atk: 0, spd: 0, rating,
-    art: Math.floor(Math.random()*arts.length), inner: Math.floor(Math.random()*inner.length),
-    step: Math.floor(Math.random()*steps.length) };
+    art: Math.floor(roll()*arts.length), inner: Math.floor(roll()*inner.length),
+    step: Math.floor(roll()*steps.length) };
 }
 
 export function pack(kind: Edition = 'trio', focus: keyof Stats = 'atk') {
   const cards = packRatings(kind).map(rating => draw(rating));
   const portraits = new Set<number>(), styles = new Set<number>();
   for (const card of cards) {
-    // Seven common faces. Restart the portrait set once exhausted in a ten-pull.
-    if (portraits.size === 7) portraits.clear();
     while (styles.has(card.art!)) card.art = (card.art! + 1) % arts.length;
     styles.add(card.art!);
     const available = (seed: number) => {
@@ -122,7 +134,7 @@ export function fighter(c: Card, omit?: Skill) {
   const original = rarity < .1 ? 5 : rarity < .45 ? 4 : 3;
   const stars = c.rating ?? original;
   const legacy = c.rating === undefined || c.legacy;
-  const portrait = Math.floor(face * (stars >= 5 || legacy ? 8 : 7));
+  const portrait = isPortraitId(c.portraitId) ? c.portraitId : 1 + Math.floor(face * portraitCount);
   // Consume the same rolls when a scroll replaces one skill.
   const a = arts[Math.floor(roll()*originalSize.art)];
   const n = inner[Math.floor(roll()*originalSize.inner)];
@@ -186,13 +198,22 @@ const newRadices = [22, 16, 13] as const;
 // the new combinations in fixed catalog order, independently for each tier.
 const extraSlots = new Map<number,number>();
 const extraSkills = new Map<number,number>();
-for (let a=0; a<24; a++) for (let n=0; n<18; n++) for (let q=0; q<15; q++) {
-  if (a<22 && n<16 && q<13) continue;
-  const i = extraSlots.size;
-  const slot = Math.floor(i/180)*208 + Math.floor(i/12)%15*13 + i%12;
-  const skills = (a*18+n)*15+q;
-  extraSlots.set(skills,slot);
-  extraSkills.set(slot,skills);
+const tierSize=22*16*13;
+const overflowBase=extendedBase+11*tierSize;
+// Preserve the published Jiuyin/Yuxiao slot order first. Append the new
+// tuples only afterwards, otherwise older codes would point at other skills.
+for (const previous of [true,false]) {
+  for (let a=0; a<=arts.length; a++) for (let n=0; n<=inner.length; n++) for (let q=0; q<=steps.length; q++) {
+    if (a<22 && n<16 && q<13) continue;
+    if ((a<24 && n<18 && q<15)!==previous) continue;
+    const i=extraSlots.size;
+    // Last 156 combinations share the tail above all eleven published tiers.
+    const slot=i<3780 ? Math.floor(i/180)*208 + Math.floor(i/12)%15*13 + i%12 : tierSize+i-3780;
+    if (slot>=tierSize && overflowBase+(slot-tierSize)*11+10>=100000) throw Error('Challenge code slots exhausted');
+    const skills=(a*19+n)*16+q;
+    extraSlots.set(skills,slot);
+    extraSkills.set(slot,skills);
+  }
 }
 
 export function code(c: Card) {
@@ -214,8 +235,9 @@ export function code(c: Card) {
     const extended = (c.art ?? -1) >= originalSize.art || (c.inner ?? -1) >= originalSize.inner || (c.step ?? -1) >= originalSize.step;
     const [a,n,q] = extended ? newRadices : oldRadices;
     const extra = (c.art ?? -1)>=21 || (c.inner ?? -1)>=15 || (c.step ?? -1)>=12;
-    const slot = extra ? extraSlots.get((((c.art ?? -1)+1)*18+(c.inner ?? -1)+1)*15+(c.step ?? -1)+1) : undefined;
-    const loadout = slot !== undefined ? extendedBase + tier*a*n*q + slot : (extended ? extendedBase : 0) +
+    const slot = extra ? extraSlots.get((((c.art ?? -1)+1)*19+(c.inner ?? -1)+1)*16+(c.step ?? -1)+1) : undefined;
+    const loadout = slot !== undefined && slot>=tierSize ? overflowBase+(slot-tierSize)*11+tier :
+      slot !== undefined ? extendedBase + tier*a*n*q + slot : (extended ? extendedBase : 0) +
       ((tier * a + (c.art ?? -1) + 1) * n + (c.inner ?? -1) + 1) * q + (c.step ?? -1) + 1;
     body += String(loadout).padStart(5, '0');
   }
@@ -252,10 +274,12 @@ export function decode(s: string): Card | null {
     if (loadout >= extendedBase) {
       loadout -= extendedBase;
       const size = a*n*q;
-      const skills = extraSkills.get(loadout % size);
+      const overflow=loadout-11*size;
+      const skills = extraSkills.get(overflow>=0?tierSize+Math.floor(overflow/11):loadout%size);
+      if (overflow>=0&&skills===undefined) return null;
       if (skills !== undefined) {
-        [a,n,q] = [24,18,15];
-        loadout = Math.floor(loadout/size)*a*n*q + skills;
+        [a,n,q] = [28,19,16];
+        loadout = (overflow>=0?overflow%11:Math.floor(loadout/size))*a*n*q + skills;
       }
     }
     for (const [k, radix] of [['step',q], ['inner',n], ['art',a]] as const) {
@@ -297,17 +321,38 @@ export const combatKey = (c: Card) => c.imprint ? 1e14 + Number(seedFor(code(c))
   : c.rating === undefined ? c.seed * 1000 + c.hp * 100 + c.atk * 10 + c.spd
   : Number(code({ ...c, alias: 0, title: undefined }).slice(0,-1)) + (c.legacy ? 1e12 : 1e8);
 
-export const battleVersion = 2;
-export function duel(left: Card, right: Card, version = battleVersion) {
+export function power(card: Card) {
+  const { hp, atk, def, spd, crt, eva } = fighter(card).stats;
+  return Math.round(hp + atk * 4 + def * 3 + spd * 3 + crt * 6 + eva * 6);
+}
+
+export const battleVersion = 3;
+export function newBattleSeed() {
+  return globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Math.floor(Math.random()*2**32);
+}
+export function duel(left: Card, right: Card, version = battleVersion, seed?: number) {
   const a = fighter(left), b = fighter(right);
   if (a.name === b.name) {
     a.name += '·甲';
     b.name += '·乙';
   }
+  if (version===3) {
+    return fight({...a,card:left},{...b,card:right},random(seed ?? newBattleSeed()),true,false,true);
+  }
+  if (version!==1 && version!==2) throw Error('未知战报版本');
   const l = combatKey(left), r = combatKey(right);
   const roll = random(Math.imul(Math.min(l, r), 7919) + Math.max(l, r));
-  const simulate = version === 1 ? legacyFight : fight;
-  return simulate({ ...a, card: left }, { ...b, card: right }, roll, l < r, l === r);
+  const attacker={...a,card:left}, defender={...b,card:right};
+  if (version===1) return legacyFight(attacker,defender,roll,l<r,l===r);
+  return fight(attacker,defender,roll,l<r,l===r,false);
+}
+
+export function replayDuel(r: {a:string; b:string; rules:number; seed?:number|null; offline?:boolean; localHero?:Card}) {
+  const a=decode(r.a), b=decode(r.b);
+  if (!a || !b || (r.rules===3 && (!Number.isInteger(r.seed) || r.seed!<0 || r.seed!>=2**32))) {
+    throw Error('战报数据不完整');
+  }
+  return duel(r.offline && r.localHero && code(r.localHero)===r.a?r.localHero:a,b,r.rules,r.seed ?? undefined);
 }
 
 // Only for replays recorded before full combat effects were available.

@@ -4,7 +4,7 @@ import { compose, guest, ID, handSize, shortID, validTiles, type Profile } from 
 import { currentProfile, needsProfile, requestProfile } from './platform';
 import { Portrait, Stars, Stats } from './CardView';
 import { Identity, NextFight, type Destination } from './Panels';
-import { chime } from './Opening';
+import { audio } from '../src/audio/player';
 import { Face } from './Figure';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -104,7 +104,7 @@ export function Forge({ hand, sound, confirm, origin, chosen, back }: {
     }
     const throws = tiles.map((el,i) => throwGlyph(el,origin,i));
     const sounds = sound ? throws.map(({impact},i) => window.setTimeout(() =>
-      chime([[262,330,392,494,587][i%5]]), impact)) : [];
+      void audio.play('tile',.27,.9+(i%5)*.07), impact)) : [];
     Promise.all(throws.map(t => t.flight.finished)).then(() => {
       if (mounted.current) setFalling(false);
     }).catch(() => {});
@@ -145,7 +145,7 @@ export function Forge({ hand, sound, confirm, origin, chosen, back }: {
     }
     before.current = new Map(tiles().map(el => [el.dataset.active!,el.getBoundingClientRect()]));
     setParts(remove ? parts.filter(k => k !== c) : [...parts,c]);
-    if (sound) chime([remove ? 330 : [392,494,587][parts.length]]);
+    if (sound) void audio.play(remove ? 'back':'tile',.49,.92+parts.length*.08);
   }
   return <section className="forge">
     <div className="selectedHero">
@@ -190,16 +190,16 @@ export function Forge({ hand, sound, confirm, origin, chosen, back }: {
   </section>;
 }
 
-export function Result({ hero, store, share, discard, rename, full }: {
+export function Result({ hero, store, share, discard, rename, full, summonActions }: {
   hero: Hero; store: (destination:Destination) => void; share?: () => void;
-  discard?: () => void; rename?: () => void; full?: boolean;
+  discard?: () => void; rename?: () => void; full?: boolean; summonActions?: React.ReactNode;
 }) {
   const saved = full === undefined;
   return <section className="forged">
     <h1>取名成功</h1>
     <Identity hero={hero}/>
     <Stats card={hero}/>
-    <p className="nextHint">{saved ? '已入侠客录 · 去历练时由这位侠客领队' : full ? '侠客录已满，请先选择要替换的侠客' : '上次取名的侠客尚未入库'}{rename && ' · 消耗一枚召唤令'}</p>
+    <p className="nextHint">{saved ? '已入侠客录 · 去历练时由这位侠客领队' : full ? '侠客录已满，可替换或暂不入库' : '上次取名的侠客尚未入库'}{summonActions && ' · 暂存不扣令'}</p>
     <NextFight choose={store}/>
     <div className="resultLinks">
       <button className="link" onClick={()=>store('hero')}>{saved ? '查看侠客录' : full ? '选择替换位置' : '收入仓库'}</button>
@@ -207,5 +207,6 @@ export function Result({ hero, store, share, discard, rename, full }: {
       {share && <button className="link" onClick={share}>分享战书</button>}
       {discard && <button className="link" onClick={discard}>放弃此侠客</button>}
     </div>
+    {summonActions}
   </section>;
 }

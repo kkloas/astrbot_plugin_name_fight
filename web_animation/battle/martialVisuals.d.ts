@@ -1,5 +1,5 @@
 import type { BattleEvent, ReplayFighter } from './replay';
-export type Weapon = 'sword' | 'katana' | 'blade' | 'spear' | 'flute' | 'brush' | 'unarmed' | 'needles' | 'zither' | 'tokens' | 'heavy_sword' | 'whip';
+export type Weapon = 'sword' | 'katana' | 'blade' | 'spear' | 'flute' | 'brush' | 'unarmed' | 'needles' | 'zither' | 'tokens' | 'heavy_sword' | 'whip' | 'chakram';
 export type Motion = 'thrust' | 'slash' | 'rise' | 'cleave' | 'sweep' | 'flurry' | 'leap' | 'draw' | 'palm' | 'kick' | 'throw' | 'pluck';
 export type Trail = 'edge' | 'point' | 'wave' | 'dust' | 'needles' | 'sound' | 'vortex' | 'mist';
 export type Pattern = 'direct' | 'cross' | 'wheel' | 'fall' | 'fan' | 'rain' | 'spiral' | 'focus' | 'crescendo';

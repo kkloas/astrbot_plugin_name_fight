@@ -47,8 +47,8 @@ exhaustive loadout cross-product. Neither candidate dominates this sample.
 ## Animation Contract
 
 `newMartialMotion.ts` owns sixteen whole-body timelines and fixed-length IK.
-`curvedFigure.ts` paints slender quadratic contours for every art and state.
-Curvature reduces near full extension; weapon grips and endpoints retain actual
+`web_animation/battle/curvedFigure.js` exports the shared inkFighter painter for Toy, Web and AstrBot.
+Use it for every fighter, afterimage and clone. Weapon grips and endpoints retain actual
 rig positions. Longer reach never comes from changing bone lengths. The zither
 keeps its fixed horizontal placement, and spear hands keep their shaft anchors.
 

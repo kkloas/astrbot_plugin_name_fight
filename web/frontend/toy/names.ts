@@ -1,3 +1,6 @@
+import arts from '../../../configs/martial_arts.json' with { type: 'json' };
+import inners from '../../../configs/neigong.json' with { type: 'json' };
+import steps from '../../../configs/qinggong.json' with { type: 'json' };
 import { sha256 } from '@noble/hashes/sha2';
 import MersenneTwister from 'mersenne-twister';
 import folds from './casefold.json' with { type: 'json' };
@@ -83,12 +86,16 @@ export function namedCard(final_name: string, profile?: Profile, appearanceSeed 
   // Python random.Random(integer) uses little-endian 32-bit words and rejection sampling.
   const n = BigInt(appearanceSeed), lo = Number(n & 0xffffffffn), hi = Number(n >> 32n);
   const mt = new MersenneTwister(hi ? [lo,hi] : [lo]);
-  const below = (size: number) => {
+  const skills = new MersenneTwister(hi ? [lo,hi] : [lo]);
+  const below = (size: number, rng = mt) => {
     let v;
-    do { v = mt.random_int() >>> Math.clz32(size); } while (v >= size);
+    do { v = rng.random_int() >>> Math.clz32(size); } while (v >= size);
     return v;
   };
-  const art = below(20), inner = below(14), step = below(11);
+  // Challenge codes carry the skills, but reconstruct the original stat rolls
+  // from the seed. Keep rejection sampling for those rolls on the v1 stream.
+  below(20); below(14); below(11);
+  const art = below(arts.length, skills), inner = below(inners.length, skills), step = below(steps.length, skills);
   const six = mt.random_long() < rules.INITIAL_SIX_STAR_CHANCE;
   const pool = six ? rules.INNATE_SIX_STAR_POOL : 340 + below(121);
   const rating = six ? 6 : 1 + Math.round((pool - 340) / 15) / 2;

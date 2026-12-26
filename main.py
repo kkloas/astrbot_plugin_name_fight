@@ -1226,6 +1226,11 @@ class Main(Star):
         except Exception as exc:
             logger.warning(f"[name_fight] animation unavailable, fallback to text: {exc!r}")
             return BattleDeliveryState.FAILED
+        try:
+            from astrbot.api.message_components import Video
+            sound = callable(getattr(Video, "fromFileSystem", None)) and self.config.get("enable_battle_video", True)
+        except ImportError:
+            sound = False
         return await self._render_and_send_battle(
             event,
             render_battle_animation,
@@ -1234,6 +1239,7 @@ class Main(Star):
             replay_state,
             data_dir,
             title,
+            sound,
         )
 
     async def _send_battle_sequence_safe(
@@ -1269,6 +1275,13 @@ class Main(Star):
     ) -> BattleDeliveryState:
         if not image_path or not Path(image_path).is_file():
             return BattleDeliveryState.FAILED
+        if Path(image_path).suffix == ".mp4":
+            from astrbot.api.message_components import Video
+
+            result = event.make_result()
+            result.chain.append(Video.fromFileSystem(image_path))
+            await event.send(result)
+            return BattleDeliveryState.CONFIRMED
         if event.get_platform_name() != "aiocqhttp":
             sent = await self._send_image_path_safe(event, image_path)
             return BattleDeliveryState.CONFIRMED if sent else BattleDeliveryState.FAILED
@@ -1328,7 +1341,7 @@ class Main(Star):
             generated = time.perf_counter()
             size = Path(image_path).stat().st_size
             logger.info(
-                f"[name_fight] GIF generated in {generated - started:.2f}s, bytes={size}"
+                f"[name_fight] Replay generated in {generated - started:.2f}s, bytes={size}"
             )
             try:
                 try:
@@ -1340,13 +1353,13 @@ class Main(Star):
                     sent = BattleDeliveryState.UNKNOWN
             finally:
                 logger.info(
-                    f"[name_fight] GIF send API elapsed={time.perf_counter() - generated:.2f}s"
+                    f"[name_fight] Replay send API elapsed={time.perf_counter() - generated:.2f}s"
                 )
-            logger.info(f"[name_fight] GIF delivery state={sent.value}")
+            logger.info(f"[name_fight] Replay delivery state={sent.value}")
             if sent is BattleDeliveryState.UNKNOWN:
                 await self._send_text_safe(
                     event,
-                    'GIF 已提交, 发送结果待确认, 可能稍后到达. 不会重发; 本轮后续 GIF 回放暂停, 结算照常进行.',
+                    '回放已提交，发送结果待确认，可能稍后到达。不会重发，本轮后续回放暂停，结算照常进行。',
                 )
             return sent
         except Exception as exc:

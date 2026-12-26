@@ -31,20 +31,54 @@ test('fifteen single-use tiles and one optional native ID form ordered recipes',
 });
 
 // Fixtures generated directly with database.FighterRepository._build_generated_fighter.
-test('the same name agrees with Python on all three skills, star pool and six final attributes', () => {
-  for (const [name,rating,art,inner,step,stats] of [
-    ['圣锅王',4.5,18,11,4,[464,118,51,90.52,8.91,38.04]],
-    ['路人甲',3,9,4,6,[515,48,74,64,15.95,26.16]],
-    ['狂-Player_6789-神',1,11,9,8,[384,48,99,44.63,22.65,19.8]],
-    ['非-Äßの茶',4.5,6,8,6,[436,116,98,38.12,33.67,26.03]],
-    ['玩家101',6,11,13,6,[614,79,108,59.88,29.65,19.54]]
+test('legacy name codes retain Python skills, star pools and final attributes', () => {
+  for (const [key,name,rating,art,inner,step,stats] of [
+    ['7750304300298','圣锅王',4.5,18,11,4,[464,118,51,90.52,8.91,38.04]],
+    ['17303173409031428790169873','路人甲',3,9,4,6,[515,48,74,64,15.95,26.16]],
+    ['15469059637016211916022893','狂-Player_6789-神',1,11,9,8,[384,48,99,44.63,22.65,19.8]],
+    ['00538048301512020750278353','非-Äßの茶',4.5,6,8,6,[436,116,98,38.12,33.67,26.03]],
+    ['12016674248158533850363557','玩家101',6,11,13,6,[614,79,108,59.88,29.65,19.54]]
   ]) {
-    const c = namedCard(name);
+    const c = decode(key);
+    assert.equal(code(c),key);
+    const freshCard = namedCard(name);
+    assert.equal(freshCard.rating,rating);
+    assert.deepEqual(freshCard.imprint.raw,c.imprint.raw);
     assert.deepEqual([c.rating,c.art,c.inner,c.step],[rating,art,inner,step]);
     assert.deepEqual(Object.values(fighter(c).stats),stats);
   }
   assert.equal(namedCard('刘山').rating,5);
   assert.equal(namedCard('非茶').rating,6);
+});
+
+test('本名生成覆盖新增功法，旧式本名战书可还原新配装',()=>{
+  const seen=new Set();
+  for(let i=0;i<128;i++){
+    const nickname='侠客'+i;
+    const c=namedCard(nickname,{nickname});
+    assert.deepEqual(c,namedCard(nickname,{nickname}));
+    const f=fighter(c);
+    for(const skill of [f.martialArt,f.neigong,f.qinggong]) seen.add(skill.name);
+    const copy=decode(code(c));
+    assert.deepEqual([copy.art,copy.inner,copy.step],[c.art,c.inner,c.step]);
+    assert.deepEqual(fighter(copy).stats,f.stats);
+  }
+  for(const name of ['九阴白骨爪','玉箫剑法','九阴真经','碧海心经','螺旋九影','奇门八卦步','五轮大转','龙象般若功','迦楼罗身法','醉仙八式','烟雨十三楼','断岳流星锤'])
+    assert.ok(seen.has(name),name);
+});
+
+test('本名取名保留翻牌时抽到的新增功法',()=>{
+  for(const i of [0,1,2,3,4,5]){
+    const j=Math.min(i,2);
+    const s=fresh();
+    openPack(s);
+    Object.assign(s.pending.cards[0],{art:21+i,inner:15+j,step:12+j});
+    beginNaming(s,0);
+    assert.equal(forge(s,[ID],guest),undefined);
+    const h=parseSave(JSON.stringify(s)).heroes[0];
+    const copy=decode(code(h));
+    for(const card of [h,copy]) assert.deepEqual([card.art,card.inner,card.step],[21+i,15+j,12+j]);
+  }
 });
 
 test('invalid, sensitive and duplicate recipes keep the same hand without granting XP', () => {
@@ -110,7 +144,7 @@ test('legacy hashed challenge formats preserve growth and mirrored battle result
     assert.deepEqual(fighter(decode(text)).stats,fighter(h).stats);
     assert.equal(decode(text.slice(0,-1)+(Number(text.at(-1))+1)%10),null);
     const other = namedCard('神王');
-    const a = duel(h,other), b = duel(other,decode(text));
+    const a = duel(h,other,2), b = duel(other,decode(text),2);
     assert.deepEqual(a.hp,{a:b.hp.b,b:b.hp.a});
   }
   assert.equal(decode('9'.repeat(26)),null);
@@ -144,9 +178,9 @@ test('choose one of three before naming, persist the hand and preserve the exact
       assert.equal(code(h).length,wide ? 19 : 16);
       assert.deepEqual(fighter(decode(code(h))).stats,fighter(h).stats);
       const rival=original[(i+2)%3];
-      assert.deepEqual(duel(h,rival).hp,duel(original[i],rival).hp);
-      assert.deepEqual(duel(decode(code(h)),rival).hp,duel(h,rival).hp);
-      assert.equal(duel(next.heroes[0],alt.heroes[0]).victor,null);
+      assert.deepEqual(duel(h,rival,2).hp,duel(original[i],rival,2).hp);
+      assert.deepEqual(duel(decode(code(h)),rival,2).hp,duel(h,rival,2).hp);
+      assert.equal(duel(next.heroes[0],alt.heroes[0],2).victor,null);
       assert.ok(validHero(parseSave(JSON.stringify(draft)).heroes[0]));
     }
     assert.deepEqual(fighter(decode(code(next.heroes[0]))),fighter(next.heroes[0]));

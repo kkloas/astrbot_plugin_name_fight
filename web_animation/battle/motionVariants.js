@@ -16,6 +16,8 @@ function hash(text, seed = 2166136261) {
 export function motionVariantFor(battle, event, mode = 'mixed') {
     if (isNewArt(event?.martialArtId) || isExpandedArt(event?.martialArtId) || isMasterArt(event?.martialArtId))
         return 'current';
+    if (mode === 'mixed' && ['hidden_baoyulihua','hammer_duanyue','sword_ittoryu','sword_xiaoyaowuxiang','staff_yuejiaqiang'].includes(event?.martialArtId))
+        return 'current';
     if (mode !== 'mixed')
         return mode;
     if (!event)

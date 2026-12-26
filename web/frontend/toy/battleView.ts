@@ -7,6 +7,27 @@ const fighter=(match:ReplayBattle,side:Side)=>side==='a'?match.attacker:match.de
 // On the 600-unit phone stage the opening gap grows from 318 to 414.
 export const extraDistance=96;
 
+// Reuse the recorded grading. Sides are assigned by the match, not the viewer.
+const results = {
+  quick: ['秒杀','速败'], dominant: ['完胜','惨败'], standard: ['获胜','落败'],
+  clutch: ['险胜','惜败'], judged: ['略胜','憾负'],
+} as const;
+
+export function battleTitle(match: { victor: Side | null; events: BattleEvent[] }, side: Side = 'a', stars?: number) {
+  const end = match.events.find(e=>e.type==='victory_start');
+  // A v1 draw has only battle_end after its 1500 ms closing pose.
+  const at = end?.time ?? Math.max(0, match.events[match.events.length-1].time - 1500);
+  if (!match.victor) {
+    // Both fighters can fall and still leave a reserve on the player's team.
+    if (stars !== undefined) return {at, word:stars ? '通关':'惜败'};
+    return {at, word:'平局'};
+  }
+  const kind = end?.victoryKind;
+  const won = match.victor === side;
+  const pair = results[kind && kind!=='draw' ? kind : 'standard'];
+  return {at, word:pair[won ? 0 : 1]};
+}
+
 export function lifeTrail(match:ReplayBattle,side:Side,time:number,hp:number) {
   const last=match.events.find(e=>e.target===side && e.type==='damage' && e.time<=time && time-e.time<590);
   if(!last) return hp;
@@ -25,6 +46,7 @@ export function finishingBlow(match:ReplayBattle) {
 }
 function technique(match:ReplayBattle,hit:BattleEvent) {
   if(hit.cause==='strike') return match.events.find(e=>e.action===hit.action&&e.type==='attack')?.move;
+  if(hit.cause==='mark_detonate') return '梵轮引爆';
   if(hit.cause==='bleeding') return '流血';
   if(hit.cause==='deferred_damage') return '暗劲发作';
   if(hit.cause==='thorns'||hit.cause==='part_counter') return (hit.sourceSkill?.name||'护体')+'反震';

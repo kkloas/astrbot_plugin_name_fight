@@ -80,6 +80,22 @@ class PracticeTests(unittest.TestCase):
         self.assertTrue(any(e.get("effect") == "battle_start_first_strike" and
                             e["sourceSkill"]["id"] == "luoxuan_jiuying" for e in result["events"]))
 
+    def test_mizong_and_original_schools(self):
+        def make(art):
+            return web_app.PracticeFighter(
+                name=art, martialArtId=art, neigongId="longxiang_banruo", qinggongId="jialuoluo_shenfa",
+                stats={"hp": 850, "atk": 100, "def": 60, "spd": 55, "crt": 5, "eva": 10},
+            )
+
+        for art in ("fist_zuixian", "umbrella_yanyu", "hammer_duanyue"):
+            result = web_app.practice_battle(web_app.PracticeBattle(
+                attacker=make(art), defender=make("wheel_wulun")), self.identity)
+            for side, expected in (("attacker", art), ("defender", "wheel_wulun")):
+                self.assertEqual(result[side]["martialArt"]["id"], expected)
+                self.assertEqual(len(result[side]["martialArt"]["moves"]), 8)
+                self.assertEqual(result[side]["qinggong"]["id"], "jialuoluo_shenfa")
+            self.assertTrue(any(e.get("status") == "stacking_offense" for e in result["events"]))
+
     def test_random_and_battle_preserve_database_and_requested_stats(self):
         with closing(sqlite3.connect(self.path)) as connection:
             before = list(connection.iterdump())

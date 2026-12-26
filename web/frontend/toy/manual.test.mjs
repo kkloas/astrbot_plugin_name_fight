@@ -14,8 +14,9 @@ test('all equipped skills describe active effects, move names and precise attack
       assert.ok(page.description?.length,skill.name);
       assert.ok(page.changes.length,skill.name);
       assert.doesNotMatch(JSON.stringify(page),/NaN|undefined|null/);
-      assert.equal(page.effects.length,skill.passives?.length??Number(!!skill.special_effect_data));
-      page.moves.forEach((m,i)=>assert.equal(m.effects.length,skill.moves[i].effects?.length??0));
+      assert.equal(page.effects.length,skill.passives?.length??Number(!!skill.special_effect_data||!!skill.mechanic||skill.id==="wheel_wulun"));
+      page.moves.forEach((m,i)=>assert.equal(m.effects.length,(skill.moves[i].effects?.length??0)+
+        ['guard','spend','crit_bonus','armor_pierce','detonate_mark'].filter(k=>k in skill.moves[i]).length));
       assert.deepEqual(page.moves.map(m=>m.name),(skill.moves??[]).map(m=>m.name));
       for (const row of page.changes) assert.doesNotMatch(row.from+row.to+row.effect,/NaN|undefined/);
       assert.deepEqual(fighter(hero),original);

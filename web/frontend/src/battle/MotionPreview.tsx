@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { battleCues } from '../audio/battleCues';
+import { audio } from '../audio/player';
+import { useWeaponAudio } from '../audio/useDuelSound';
 import { createRoot } from 'react-dom/client';
 import { InkStage, type SceneTheme } from './InkStage';
 import { useBattlePlayback, type BattleEvent, type ReplayBattle, type Side } from './replay';
@@ -11,7 +14,7 @@ import './motionPreview.css';
 import { api } from '../api';
 import { previewCount, previewSkillEvents, skillStages, type Skill } from './skillPreview';
 
-type Config = { martialArts?: {id:string}[]; neigong: Skill[]; qinggong: Skill[] };
+type Config = { martialArts?: {id:string;name:string;type:string;moves?:{name:string}[]}[]; neigong: Skill[]; qinggong: Skill[] };
 
 const samples = [
   {id:'sword_falling_plum',name:'落梅剑法',move:'寒枝点雪',type:'sword'},
@@ -33,7 +36,9 @@ const renderedMoves=[
   ...newMotionMoves,
   ...expandedMoves,
 ];
-const isDedicatedArt=(id:string)=>isNewArt(id)||isExpandedArt(id)||isMasterArt(id);
+const riverArts=new Set(['hammer_duanyue','fist_zuixian','umbrella_yanyu']);
+const threeSchools=new Set(['sword_ittoryu','sword_xiaoyaowuxiang','staff_yuejiaqiang']);
+const isDedicatedArt=(id:string)=>isNewArt(id)||isExpandedArt(id)||isMasterArt(id)||riverArts.has(id)||threeSchools.has(id);
 
 function MotionPreview() {
   const [config, setConfig] = useState<Config | null>(null);
@@ -44,6 +49,10 @@ function MotionPreview() {
   // Shared replays may support more schools than this server has enabled.
   const enabled = config.martialArts && new Set(config.martialArts.map(art => art.id));
   const moves = enabled ? renderedMoves.filter(move => enabled.has(move.id)) : renderedMoves;
+  for (const art of config.martialArts ?? []) {
+    if (!riverArts.has(art.id)) continue;
+    for (const move of art.moves ?? []) moves.push({id:art.id,name:art.name,type:art.type,move:move.name});
+  }
   if (!moves.length) return <main className="motion-preview">暂无可预览的招式</main>;
   return <PreviewStage config={config} moves={moves} />;
 }
@@ -97,6 +106,13 @@ function PreviewStage({config,moves}:{config:Config; moves:typeof renderedMoves}
     return {attacker:side==='a'?sample:opponent,defender:side==='b'?sample:opponent,winner:null,events};
   },[moves,selection,side,missed,selectedInner,selectedLight,innerStage,lightStage,rounds]);
   const playback=useBattlePlayback(battle,loop);
+  const [sound,setSound]=useState(false);
+  const sounds=useMemo(()=>battleCues(battle),[battle]);
+  const resetSound=useWeaponAudio(sounds,playback,sound);
+  useEffect(()=>{
+    if(!sound)return;
+    return audio.listen();
+  },[sound]);
   const phase=Math.min(rounds,Math.floor(playback.time/2500)+1);
   return <main className="motion-preview">
     <header><h1>动作样板 · 新武学拆解台</h1><a href="/">返回游戏剧场</a></header>
@@ -113,12 +129,16 @@ function PreviewStage({config,moves}:{config:Config; moves:typeof renderedMoves}
       <label><input type="checkbox" checked={missed} onChange={e=>setMissed(e.target.checked)} /> 闪避</label>
       <label><input type="checkbox" checked={loop} onChange={e=>setLoop(e.target.checked)} /> 循环播放</label>
       <button onClick={()=>playback.setPlaying(!playback.playing)}>{playback.playing?'暂停':'播放'}</button>
-      <button onClick={playback.replay}>重播</button>
+      <button onClick={()=>{resetSound(0);playback.replay();}}>重播</button>
+      {sounds.some(c=>c.arsenal)&&<label><input type="checkbox" checked={sound} onChange={e=>{
+        if(e.target.checked)audio.unlock();
+        setSound(e.target.checked);
+      }}/> 兵器音效</label>}
       <label>倍速 <select aria-label="倍速" value={playback.speed} onChange={e=>playback.setSpeed(Number(e.target.value))}><option value={.25}>0.25x</option><option value={.5}>0.5x</option><option value={1}>1x</option><option value={2}>2x</option></select></label>
     </div>
     <p aria-live="polite">{rounds > 1 ? `当前阶段: ${phase} / ${rounds}` : '当前阶段: 单次预览'}{selectedInner ? ` | 内功: ${selectedInner.name}${innerStage === 'full' && previewCount(selectedInner,'neigong',innerStage) > 1 ? ` 第 ${Math.min(phase, previewCount(selectedInner,'neigong',innerStage))} 层` : ''}` : ''}{selectedLight ? ` | 轻功: ${selectedLight.name}${lightStage === 'full' && previewCount(selectedLight,'qinggong',lightStage) > 1 ? ` 第 ${Math.min(phase, previewCount(selectedLight,'qinggong',lightStage))} 层` : ''}` : ''}</p>
-    <div className="preview-stages">{[false,true].map(effects=><section key={String(effects)}><h2>{effects?'Web 增强特效':'纯骨骼动作 (Bot 素底对照)'}</h2><InkStage battle={battle} time={playback.time} effects={effects} motionMode={motionMode} webEnhanced={effects} sceneTheme={sceneTheme} /></section>)}</div>
-    <div className="preview-timeline"><input type="range" aria-label="动作进度" min={0} max={playback.duration} step={1} value={playback.time} onChange={e=>playback.seek(Number(e.target.value))} /><output>{Math.round(playback.time)} ms</output></div>
+    <div className="preview-stages">{[false,true].map(effects=><section key={String(effects)}><h2>{effects?'Web 增强特效':'纯骨骼动作 (Bot 素底对照)'}</h2><InkStage battle={battle} time={playback.time} effects={effects} motionMode={isDedicatedArt(moves[selection].id)?'current':motionMode} webEnhanced={effects} sceneTheme={sceneTheme} /></section>)}</div>
+    <div className="preview-timeline"><input type="range" aria-label="动作进度" min={0} max={playback.duration} step={1} value={playback.time} onChange={e=>{const t=Number(e.target.value);resetSound(t);playback.seek(t);}} /><output>{Math.round(playback.time)} ms</output></div>
   </main>;
 }
 

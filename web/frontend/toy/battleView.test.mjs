@@ -1,17 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {catalogs,duel,decode,fighter} from './game.ts';
-import {direction,extraDistance,finishingBlow,framing,lifeTrail,recap} from './battleView.ts';
+import {battleTitle,direction,extraDistance,finishingBlow,framing,lifeTrail,recap} from './battleView.ts';
 import {inkFighter} from './inkFighter.ts';
 import {refinePose} from './inkPose.ts';
 import {stance} from './stance.ts';
-import {poseAt} from '../../../web_animation/battle/InkStage.js';
+import {defense} from './defense.ts';
+import {draw,poseAt} from '../../../web_animation/battle/InkStage.js';
 import {stateAt} from '../../../web_animation/battle/replay.js';
 import {drawJudgeInk,judgeScore} from '../../../web_animation/battle/judgeBrush.js';
 import {drawHeartBloom,drawHeartGuard} from '../../../web_animation/battle/heartGuard.js';
 import {fight} from './combat.ts';
 
-const demo=duel(decode('208525831837'),decode('572872332227'));
+const demo=duel(decode('208525831837'),decode('572872332227'),2);
+
+test('the finishing title grades the recorded winner from either player side',()=>{
+  for (const [victoryKind,win,loss] of [
+    ['quick','秒杀','速败'],['dominant','完胜','惨败'],['standard','获胜','落败'],
+    ['clutch','险胜','惜败'],['judged','略胜','憾负'],
+  ]) {
+    const match={victor:'b',events:[{type:'victory_start',time:7900,victoryKind}]};
+    assert.deepEqual(battleTitle(match,'b'),{at:7900,word:win});
+    assert.deepEqual(battleTitle(match),{at:7900,word:loss});
+  }
+});
+
+test('draws follow the relay outcome when a reserve survives and support legacy replays',()=>{
+  const draw={victor:null,events:[{type:'victory_start',time:6000,victoryKind:'draw'}]};
+  assert.deepEqual(battleTitle(draw),{at:6000,word:'平局'});
+  assert.equal(battleTitle(draw,'a',1).word,'通关');
+  assert.equal(battleTitle(draw,'a',0).word,'惜败');
+  assert.deepEqual(battleTitle({victor:null,events:[{type:'battle_end',time:2700}]}),
+    {at:1200,word:'平局'});
+});
 
 test('a life save cannot be a finishing blow and replay reads leave settlement intact',()=>{
   const copy=structuredClone(demo);
@@ -40,6 +61,57 @@ test('a miss has no impact push and indirect finishes use the real cause',()=>{
 
 const sample=(side,time)=>poseAt(demo,side,time,600,stateAt(demo,time).turn,'mixed',true,refinePose,stance);
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+
+function response({side='b',weapon='sword_huashan',step='cloud_step',part,ratio=.32}) {
+  const f=fighter({...decode('208525831837'),art:catalogs.art.findIndex(a=>a.id===weapon),
+    step:catalogs.step.findIndex(q=>q.id===step)});
+  const turn={type:'turn_start',actor:side==='b'?'a':'b',target:side,time:2000,action:1};
+  const event=part?{type:'damage',cause:'strike',bodyPartKey:part,amount:f.stats.hp*ratio,hpAfter:80}:{type:'dodge'};
+  const match={attacker:f,defender:f,events:[turn,
+    {...turn,type:'attack',time:2550,move:f.martialArt.moves[0].name,martialArtId:weapon},
+    {...turn,...event,time:2950},{type:'battle_end',time:4100}]};
+  return (age,reduced=false,custom=true)=>poseAt(match,side,2950+age,600,turn,'mixed',true,
+    refinePose,stance,reduced,extraDistance,custom?defense:undefined);
+}
+
+test('the hit leads with the struck part, with a second catch step only on a hard hit',()=>{
+  for (const side of ['a','b']) {
+    const frames=['head','chest','arm','abdomen','leg'].map(part=>response({side,part}));
+    const [head,chest,arm,belly,leg]=frames.map(at=>at(190).pose.points);
+    assert.ok(head[0][0]-head[1][0] < -10);
+    assert.ok(chest[1][0]<chest[2][0]-18 && belly[1][0]>belly[2][0]+25);
+    assert.ok(arm[6][1]>arm[1][1]+40 && leg[10][1]<-15);
+    const light=response({side,part:'chest',ratio:.08});
+    const travel=(at,t)=>Math.abs(at(t).x-at(0).x);
+    assert.ok(travel(frames[1],285)>travel(frames[1],180)+8);
+    assert.ok(travel(light,285)<travel(light,180));
+    for (const at of frames) {
+      assert.deepEqual(at(-5),at(-5,false,false));
+      assert.deepEqual(at(750),at(750,false,false));
+      assert.deepEqual(at(190,true),at(190,true,false));
+    }
+  }
+});
+
+test('defense preserves floor contact and weapon grips through slipping, ducking and landing',()=>{
+  const slip=response({}),duck=response({step:'earth_root'}),jump=response({step:'zongyun_ti'});
+  assert.ok(slip(66).pose.points[0][0]<-20);
+  assert.ok(duck(66).pose.points[2][1]>slip(66).pose.points[2][1]+10);
+  const apex=jump(135);
+  assert.equal(apex.lift,-56);
+  assert.ok(apex.pose.points[10][1]<-40);
+  assert.equal(Math.abs(jump(375).lift),0);
+  assert.deepEqual(apex,jump(135));
+  for(const {id:step} of catalogs.step) for(const [weapon,gap] of [['staff_yuejiaqiang',61],['sword_xuantie',16]]) {
+    const at=response({step,weapon});
+    for(let t=-120;t<=630;t+=15) {
+      const {pose:{points:p,sword},lift}=at(t);
+      assert.ok(Math.max(...[7,8,9,10].map(i=>p[i][1]+lift))<=.01,step+' below floor');
+      assert.ok(distance(p[4],[p[6][0]-gap*Math.cos(sword),p[6][1]-gap*Math.sin(sword)])<.01,step+' grip');
+      assert.ok(p[6][1]+lift+(gap===61?140:110)*Math.sin(sword)<0,step+' weapon through floor');
+    }
+  }
+});
 
 test('the eight brush gestures meet their recorded target even after guard delays',()=>{
   const f=fighter(decode('6966571200235936'));
@@ -113,7 +185,7 @@ test('heart guard grounds the knee through the save, then yields to the next act
     const turn=stateAt(match,save.time).turn;
     const next=match.events.find(e=>e.time>save.time && ['attack','turn_start'].includes(e.type));
     const span=Math.min(830,next.time-save.time);
-    const at=(t,reduced=false)=>poseAt(match,save.target,t,600,stateAt(match,t).turn,'mixed',true,refinePose,stance,reduced,extraDistance);
+    const at=(t,reduced=false)=>poseAt(match,save.target,t,600,stateAt(match,t).turn,'mixed',true,refinePose,stance,reduced,extraDistance,defense);
     const mid=save.time+span*.42;
     const f=at(mid);
     assert.ok(Math.abs(f.pose.points[7][1]+4)<.1 && f.pose.points[9][1]<-35,cause);
@@ -257,7 +329,7 @@ test('wider stage preserves close contact and gives projectiles and the whip roo
       const match={attacker:f,defender:f,events:[turn,
         {...turn,type:'attack',time:2550,moveIndex:0,move:f.martialArt.moves[0].name,martialArtId:id,weaponType:f.martialArt.type},
         {...turn,type:'damage',cause:'strike',time:2950,hpAfter:80,amount:120},{type:'battle_end',time:4100}]};
-      const frame=(side,t,extra)=>poseAt(match,side,t,width,t<2000?undefined:turn,'current',true,refinePose,stance,false,extra);
+      const frame=(side,t,extra)=>poseAt(match,side,t,width,t<2000?undefined:turn,'current',true,refinePose,stance,false,extra,defense);
       const gap=(t,extra)=>dir*(frame(target,t,extra).x-frame(actor,t,extra).x);
       assert.ok(gap(1700,extraDistance)>gap(1700,0)*1.15);
       const hit=frame(actor,2950,extraDistance);
@@ -283,6 +355,8 @@ test('all move poses support either figure, both facings, weapon rendering and s
   let depth=0;
   const check=(...values)=>{for(const n of values)if(typeof n==='number')assert.ok(Number.isFinite(n))};
   const ctx=new Proxy({save:()=>depth++,restore:()=>depth--,
+    createRadialGradient:(...args)=>{check(...args);return {addColorStop:check}},
+    canvas:{width:600},getTransform:()=>({a:1,e:0}),measureText:()=>({width:40}),
     createLinearGradient:(...args)=>{check(...args);return {addColorStop:check}}
   },{get:(target,name)=>target[name]??check});
   let total=0;
@@ -297,8 +371,14 @@ test('all move poses support either figure, both facings, weapon rendering and s
           {...turn,type:'damage',cause:'strike',bodyPartKey:'chest',time:950,hpAfter:80,amount:120},
           {type:'battle_end',time:2200}]};
         for(const extra of [0,extraDistance])for(const time of [1110,685,950,1480,816,528]){
-          const at=(side,t)=>poseAt(match,side,t,600,turn,'mixed',true,refinePose,stance,false,extra);
+          const at=(side,t)=>poseAt(match,side,t,600,turn,'mixed',true,refinePose,stance,false,extra,defense);
           const frames={a:at('a',time),b:at('b',time)};
+          if (school.mechanic) {
+            assert.ok(frames[actor].river,move.name);
+            draw(ctx,match,time,600,false,true,'mixed',
+              {figure:inkFighter,refinePose,stance,defense,extraDistance:extra,sceneTheme:'classic'});
+            assert.equal(depth,0,move.name);
+          }
           const fit=framing(frames,600,.1,extra?(actor==='a'?.62:.38):.5);
           assert.ok(fit.scale>0&&fit.scale<=1.02);
           for(const [side,frame] of Object.entries(frames)){
@@ -320,5 +400,5 @@ test('all move poses support either figure, both facings, weapon rendering and s
       total++;
     }
   }
-  assert.equal(total,166);
+  assert.equal(total,198);
 });

@@ -278,6 +278,24 @@ class BattleDeliveryTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RenderDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_sound_replay_uses_one_video_component(self):
+        send = load_method("_send_battle_image_path_safe")
+        components = Mock()
+        event = Mock()
+        event.make_result.return_value.chain = []
+        event.send = AsyncMock()
+        with tempfile.TemporaryDirectory() as folder, patch.dict(
+            sys.modules, {"astrbot.api.message_components": components}
+        ):
+            video = Path(folder) / "replay.mp4"
+            video.touch()
+            state = await send(Mock(), event, str(video))
+            self.assertIs(state, BattleDeliveryState.CONFIRMED)
+            components.Video.fromFileSystem.assert_called_once_with(str(video))
+            result = event.make_result.return_value
+            self.assertEqual(result.chain, [components.Video.fromFileSystem.return_value])
+            event.send.assert_awaited_once_with(result)
+
     async def test_qq_dispatch_occurs_once_even_if_confirmed_metrics_fail(self):
         for outcome, metrics_error in [
             (BattleDeliveryState.CONFIRMED, None),
