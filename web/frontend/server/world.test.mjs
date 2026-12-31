@@ -182,6 +182,35 @@ test('web server caches immutable world-assets while keeping HTML/API no-store a
  })
 })
 
+test('a guest enters only when the browser can resume the session within 72 hours',async t=>{
+ const {funnel,report}=await import('./funnel.mjs')
+ const {rmSync}=await import('node:fs')
+ const directory=mkdtempSync(join(tmpdir(),'nf-entry-'))
+ const hour=3600_000
+ let now=Date.now()
+ const tracker=funnel(directory,()=>now)
+ t.after(()=>{tracker.close();rmSync(directory,{recursive:true,force:true})})
+ const visit={id:'00000000-0000-4000-8000-000000000001',source:'exp1'}
+ const session=account=>tracker.record('session',{visit},{account})
+ const counts=()=>{
+  const {visits,guests,entered}=report(directory,168,now)[0]
+  return [visits,guests,entered]
+ }
+ session(null)
+ tracker.record('guest',{visit},{})
+ session(null) // The browser did not retain the guest cookie.
+ assert.deepEqual(counts(),[1,1,0])
+ now+=72*hour
+ session({})
+ session({})
+ assert.deepEqual(counts(),[1,1,1])
+ visit.id='00000000-0000-4000-8000-000000000002'
+ session(null)
+ now+=73*hour
+ session({})
+ assert.deepEqual(counts(),[2,1,1])
+})
+
 test('72h first-touch cohorts count settlements once, never practice, replays or arbitrary sources',async t=>{
  const {funnel,report}=await import('./funnel.mjs')
  const {rmSync}=await import('node:fs')
