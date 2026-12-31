@@ -17,7 +17,7 @@
 
 <a href="https://nfight.trpg.fun/showcase/"><img width="29%" src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/realm-pick.jpg" alt="开包后比较三位侠客" /> <img width="29%" src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/realm-battle.jpg" alt="真人排位对决" /> <img width="29%" src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/realm-rank.jpg" alt="挑选守将与挑战擂主" /></a>
 
-[🎬 动画演示](#水墨战斗动画演示) · [✨ 核心特色](#核心特色) · [🚀 一分钟上手](#新手一分钟上手) · [📖 完整玩法教程](#完整玩法与养成教程) · [📜 完整指令表](#完整指令速查表) · [🛠️ 安装与配置](#安装与插件配置) · [📦 存档与分支](#存档更新与分支说明)
+[🎬 动画演示](#水墨战斗动画演示) · [演武特效](#实机特效与-web-演武扩展预览) · [网页版实机](#网页版实机界面) · [✨ 核心特色](#核心特色) · [🚀 一分钟上手](#新手一分钟上手) · [📖 完整玩法教程](#完整玩法与养成教程) · [📜 完整指令表](#完整指令速查表) · [🛠️ 安装与配置](#安装与插件配置) · [📦 存档与分支](#存档更新与分支说明)
 
 </div>
 
@@ -40,52 +40,73 @@
 
 ## 水墨战斗动画演示
 
-> 动画演示源自项目同源水墨引擎 `web_animation/`。其中《降龙十八掌》《玄墨剑典》《赤霄断魂刀》与 Web 实时演武界面位于 [`main`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main) / `dev-web` 分支；当前默认分支 `release-plugin-1-4-2` 为 **AstrBot 插件商店稳定发布版（v1.4.2）**，同样内置随包水墨动画渲染器，群聊即可直接生成并发送如下效果的战斗 GIF。
+以下画面来自 [main 整合版](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main)，收录 **27 套武学、198 招**。当前插件商店版 v1.4.2 收录 **18 套武学、126 招**，可在[武学图鉴](#武学图鉴一览)查看具体范围。
 
-### 1. 1v1 实机水墨对决（群聊发送效果）
+### 逍遥无相剑对岳家枪法
 
-<div align="center">
+青衫客以「白虹贯日」开场，踏雪无痕用「蛟龙出水」还击。看最后两手，剑招「逍遥游」之后，长枪如何回身反击？
 
-<img src="./docs/showcase/demo-battle-1v1.gif" alt="1v1 水墨实机对决演示" width="680" />
+<p align="center"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/sword-and-spear.gif" width="640" alt="青衫客与踏雪无痕六次出招，逍遥游对回马枪的完整战报" /></p>
 
-*▲ 完整展示双人血条、速度蓄势条、招式名浮现、护体真气、身法残影、暴击飘字与胜负收势*
+### 三式绝技连看
 
-</div>
+烟雨十三楼的「满城烟雨」、醉仙八式的「大梦浮生」、断岳流星锤的「陨星裂地」依次登场。留意伞面翻转、醉拳近身和重锤落地时的动作。
 
-### 2. 招牌宗师绝学水墨特效集锦
+<p align="center"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/umbrella-fist-hammer.gif" width="640" alt="满城烟雨、大梦浮生、陨星裂地三段战报动图" /></p>
 
-<div align="center">
+### 实机特效与 Web 演武扩展预览
 
-<img src="./docs/showcase/demo-martial-arts.gif" alt="四大招牌绝学水墨特效演示" width="680" />
-
-*▲ 《降龙十八掌·亢龙有悔》 · 《白蟒软鞭·白蟒索命》 · 《赤霄断魂刀·赤霄断魂》 · 《玄墨剑典·一剑霜寒》（`白蟒软鞭` 已内置于 v1.4.2，其余三套扩展宗师套路与 Web 演武同步于 `main` 分支）*
-
-</div>
-
-### 3. 实机特效与 Web 演武扩展预览
+下面八张图截自演武台的「Web 增强特效」画面。点击图片可放大查看兵器轨迹和命中瞬间。
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="./docs/showcase/preview-xianglong.png" alt="降龙十八掌绝招水墨巨龙" width="100%" /><br />
-      <sub><b>降龙十八掌 · 亢龙有悔</b>（`main` 分支苍金水墨巨龙特效）</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="./docs/showcase/preview-baimang.png" alt="白蟒软鞭绝招水墨灵蛇" width="100%" /><br />
-      <sub><b>白蟒软鞭 · 白蟒索命</b>（青白灵蛇鞭影与残影步法）</sub>
-    </td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/xiaoyao.jpg" alt="逍遥无相剑 · 逍遥游" width="100%" /><br /><b>逍遥无相剑 · 逍遥游</b></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/yanyu.jpg" alt="烟雨十三楼 · 满城烟雨" width="100%" /><br /><b>烟雨十三楼 · 满城烟雨</b></td>
   </tr>
   <tr>
-    <td align="center" width="50%">
-      <img src="./docs/showcase/preview-web-ui.jpg" alt="Web 端实时水墨对战回放界面" width="100%" /><br />
-      <sub><b>QQ 旧档演武回放</b>（`main`/`dev-web` 分支配套界面）</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="./docs/showcase/preview-web-overview.jpg" alt="QQ 旧档江湖总览与角色面板" width="100%" /><br />
-      <sub><b>QQ 旧档江湖总览</b>（角色仓库、六维评语、养成与世界 BOSS 状态）</sub>
-    </td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/duanyue.jpg" alt="断岳流星锤 · 陨星裂地" width="100%" /><br /><b>断岳流星锤 · 陨星裂地</b></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/zuixian.jpg" alt="醉仙八式 · 大梦浮生" width="100%" /><br /><b>醉仙八式 · 大梦浮生</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/xianglong.jpg" alt="降龙十八掌 · 亢龙有悔" width="100%" /><br /><b>降龙十八掌 · 亢龙有悔</b></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/baimang.jpg" alt="白蟒软鞭 · 白蟒索命" width="100%" /><br /><b>白蟒软鞭 · 白蟒索命</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/ittoryu.jpg" alt="北辰一刀流 · 一之太刀" width="100%" /><br /><b>北辰一刀流 · 一之太刀</b></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/yuejia.jpg" alt="岳家枪法 · 回马枪" width="100%" /><br /><b>岳家枪法 · 回马枪</b></td>
   </tr>
 </table>
+
+### 网页版实机界面
+
+[进入名战江湖](https://nfight.trpg.fun/) · [查看玩法图卷](https://nfight.trpg.fun/showcase/)
+
+从三位侠客中选一位，取名后进入侠客录。再到「擂台 → 排位」摆擂，选一位对手发起挑战。离线期间的守擂战报可以在「恩怨录」回看。
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/web-draw.jpg" alt="开卡包 · 三选一看六维与功法" width="100%" /><br /><b>开卡包 · 三选一看六维与功法</b></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/web-hero.jpg" alt="侠客录 · 查看招式与出战阵容" width="100%" /><br /><b>侠客录 · 查看招式与出战阵容</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/web-arena.jpg" alt="摆擂 · 选择守将和排位对手" width="100%" /><br /><b>摆擂 · 选择守将和排位对手</b></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/web-duel.jpg" alt="排位论剑 · 玉箫剑法对断指离弦琴" width="100%" /><br /><b>排位论剑 · 玉箫剑法对断指离弦琴</b></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>QQ 群旧档 · 江湖总览与战斗回放</b></summary>
+
+从 [QQ 旧档](https://nfight.trpg.fun/qq/) 进入原来的群侠客、背包和世界首领页面。绑定江湖号后，两边的进度仍分别保存。
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/qq-roster.jpg" alt="江湖总览 · 出战侠客与群档资产" width="100%" /><br /><b>江湖总览 · 出战侠客与群档资产</b></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/ink-duels/qq-replay.jpg" alt="擂台回放 · 暂停、变速与逐回合战报" width="100%" /><br /><b>擂台回放 · 暂停、变速与逐回合战报</b></td>
+  </tr>
+</table>
+
+</details>
 
 ---
 
@@ -229,7 +250,7 @@
   `乾坤大挪移` · `紫霞神功` · `嫁衣神功` · `金钟罩` · `神照经` · `先天气功` · `碧云心法` · `浑元气功` · `金风录` · `血月心经` · `铁壁功` · `长青诀`
 - **轻功身法（9 套）**：
   `移星乱步` · `乘风御气诀` · `暗影浮香` · `惊鸿照影` · `青莲身法` · `奔雷步` · `沉岳步` · `掠影身法` · `流云步`
-- *注：[`main`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main) 分支已追加「玄墨剑典」「赤霄断魂刀」「降龙十八掌」及配套内功、轻功（共 27 武学 / 18 内功 / 15 轻功）和 Web 端玩法。*
+- *注：[`main`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main) 另有玄墨剑典、赤霄断魂刀、降龙十八掌、九阴白骨爪、玉箫剑法、五轮大转、醉仙八式、烟雨十三楼、断岳流星锤，共 27 套武学、18 门内功、15 套轻功。*
 
 </details>
 
@@ -298,8 +319,8 @@ plugin_data/astrbot_plugin_name_fight/
 | 分支 | 说明 |
 | :--- | :--- |
 | **`release-plugin-1-4-2`**（当前默认） | **v1.4.2 AstrBot 插件稳定发布线**（插件商店安装默认拉取此分支） |
-| [`main`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main) | **Bot + Web 整合开发线**（含 Web 演武/PVE、AI 机器人玩家、21 套武学） |
-| `dev-web` | Web 应用独立开发分支 |
+| [`main`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main) | **Web、AstrBot 与 Toy 整合版**（江湖号、异步排位、QQ 旧档、27 套武学） |
+| `dev-web` | 早期 Web 开发分支，当前网页版见 `main` |
 | `archive-bot-baseline-20260922` | `2026-09-22` 历史 Bot 基线存档 |
 
 版本标签 `v1.2.1`、`v1.4.0`、`v1.4.1`、`v1.4.2` 标记各自固定提交；完整历史变更见 [CHANGELOG.md](./CHANGELOG.md)。
