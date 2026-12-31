@@ -121,6 +121,7 @@ export function accounts(directory,adapters={}){
      return session(user(record.owner),token)
    }
    check(u,'登录已过期，请重新登录',401)
+   if(path==='share')return {ok:true}
    check(input.account===u.id,'当前账号已切换，请刷新',409)
    if(path==='arena'){
      try{return await verified(token,input.action)}

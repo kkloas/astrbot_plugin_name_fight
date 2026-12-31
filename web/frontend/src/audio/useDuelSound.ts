@@ -51,7 +51,8 @@ export function useDuelSound(match:ReplayBattle | null, play:Playback, track:Mus
     reset(0);
     return ()=>{ audio.clear(); audio.pause(false); };
   },[track,cues]);
-  useEffect(()=>audio.pause(Boolean(match) && !play.playing),[play.playing,match]);
+  // A new match starts with playing=false while assets load. Suspending then can swallow its opening gong.
+  useEffect(()=>audio.pause(Boolean(match) && play.assetsReady && !play.playing),[play.playing,play.assetsReady,match]);
   // Clear the previous weapon queue before scheduling the new opening gong.
   const resetWeapon=useWeaponAudio(cues,play,enabled);
   useEffect(()=>{

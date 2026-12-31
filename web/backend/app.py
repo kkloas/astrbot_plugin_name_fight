@@ -99,7 +99,10 @@ async def protect_api(request: Request, call_next):
             logger.warning("API request failed: %s %s %s", request.method,
                            getattr(request.scope.get("route"), "path", "unmatched"), response.status_code)
         return response
-    return await call_next(request)
+    response = await call_next(request)
+    if response.status_code in (200, 304) and request.url.path.startswith("/world-assets/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return response
 
 
 def require_session(request: Request) -> WebIdentity:
@@ -928,7 +931,7 @@ if COOKIE_SECURE and (WORLD_DIR / "index.html").is_file():
 
     @world_api.post("/{route}")
     async def world_endpoint(route: str, request: Request):
-        if route not in {"session", "guest", "login", "register", "logout", "qq", "pair", "exchange", "command", "arena"}:
+        if route not in {"session", "guest", "login", "register", "logout", "qq", "pair", "exchange", "command", "arena", "share"}:
             raise HTTPException(404)
         if request.headers.get("content-type", "").split(";")[0] != "application/json":
             raise HTTPException(415)

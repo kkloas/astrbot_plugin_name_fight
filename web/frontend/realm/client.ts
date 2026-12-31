@@ -8,8 +8,26 @@ export class RemoteError extends Error{
   status:number
   constructor(text:string,status:number){super(text);this.status=status}
 }
+// One anonymous 72-hour cohort per browser. Never send the invitation or referrer.
+function startVisit(){
+ try{
+  const key='nf-visit-v1', now=Date.now()
+  const params=new URLSearchParams(location.search)
+  const src=params.get('src')?.toLowerCase()
+  const source=src && /^(bili|nga|tieba|github|exp|hupu|share)[0-9]{0,4}$/.test(src) ? src : params.has('challenge')?'share':'direct'
+  const prior=localStorage.getItem(key)
+  if(prior){
+   const v=JSON.parse(prior)
+   if(v?.until>now && typeof v.id==='string' && typeof v.source==='string')return {id:v.id,source:v.source}
+  }
+  const visit={id:crypto.randomUUID(),source}
+  localStorage.setItem(key,JSON.stringify({...visit,until:now+72*3600_000}))
+  return visit
+ }catch{return undefined}
+}
+export const visitInfo=startVisit()
 export async function call<T=unknown>(route:string,body:unknown={}):Promise<T>{
- const r=await fetch('/api/v1/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)})
+ const r=await fetch('/api/v1/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body as object,visit:visitInfo}),signal:AbortSignal.timeout(15000)})
  const data=await r.json()
  if(!r.ok)throw new RemoteError(data.error||'暂时无法连接江湖',r.status)
  return data

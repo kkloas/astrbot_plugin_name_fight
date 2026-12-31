@@ -162,17 +162,16 @@ body{min-width:0;background:linear-gradient(#f7f2e97d,#f7f3ed47),url('/assets/in
   #root .game-grid:not(.battle-focused),#root .game-grid{grid-template-columns:minmax(0,1fr);gap:14px;padding:12px}
   #root .app-shell,#root .topbar{-webkit-backdrop-filter:none;backdrop-filter:none}
   #root .app-shell{padding-bottom:calc(75px + env(safe-area-inset-bottom))}
-  #root .topbar{position:static;margin-inline:14px;padding:8px 0;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;min-height:78px}
-  #root .brand{min-height:42px;gap:6px}
+  #root .topbar{position:static;margin-inline:14px;padding:8px 0;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 6px;min-height:78px}
+  #root .brand{grid-column:1/4;min-height:42px;gap:6px}
   #root .brand .seal{font-size:24px;width:31px;height:36px}
   #root .brand-main{font-size:25px;letter-spacing:0}
   #root .brand small{font-size:9px;letter-spacing:2.6px}
   #root .resource-strip{display:contents}
   #root .resource-strip>.account-label{display:none}
-  #root .app-shell .resource-strip>button{font-size:13px;text-align:left;width:max-content;grid-column:1;padding-inline:0}
-  #root .resource-strip>button:nth-of-type(2){margin-left:71px}
-  #root .app-shell .resource-strip>button:nth-of-type(3){grid-column:2;justify-self:end;text-align:right;margin:0;color:var(--verm)}
-  #root .resource-strip>span:not(.account-label){grid-column:2;grid-row:1;font-size:12px;align-self:end;justify-self:end;line-height:1.2}
+  #root .app-shell .resource-strip>button{font-size:13px;text-align:center;width:100%;grid-column:auto;padding-inline:0}
+  #root .app-shell .resource-strip>button:last-of-type{color:var(--verm)}
+  #root .resource-strip>span:not(.account-label){grid-column:3/5;grid-row:1;font-size:12px;align-self:end;justify-self:end;line-height:1.2}
   #root .resource-strip>span:nth-of-type(2){align-self:start}
   #root .resource-strip span b{font-size:14px}
   #root .topbar nav{

@@ -637,7 +637,9 @@ test('totals ledger matches lobby, file-backed arena enables WAL, and HTTP handl
   const dir=mkdtempSync(join(tmpdir(),'toy-wal-')), path=join(dir,'arena.sqlite3');
   const s=createArena(path,Date.now,()=>0);
   const origin='https://nfight.trpg.fun';
-  const service=createServer(verifiedHandler(s,{origins:[origin],authenticate:async token=>
+  let received;
+  const checked={request(owner,body){received=body.note;return s.request(owner,body)}};
+  const service=createServer(verifiedHandler(checked,{origins:[origin],authenticate:async token=>
     token==='ok'?{subject:'utf8-user',roster:[a]}:undefined}));
   service.listen(0,'127.0.0.1');
   await once(service,'listening');
@@ -662,5 +664,6 @@ test('totals ledger matches lobby, file-backed arena enables WAL, and HTTP handl
     req.write(payload.subarray(0,split));
     setTimeout(()=>req.end(payload.subarray(split)),10);
   });
+  assert.equal(received,'江湖测试');
   assert.equal(reply.status,200);
 });

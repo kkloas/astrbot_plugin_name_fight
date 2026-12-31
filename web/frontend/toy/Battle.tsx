@@ -28,12 +28,13 @@ const useToyPlayback=(match:Match)=>useBattlePlayback(match,false,prepareSounds,
 type Track = 'duel'|'rank'|'boss';
 export type Report = { human?:{post:import('./jianghu').Post;watch:boolean;fresh:boolean}; simulation?:boolean; music?:Track; rounds: Match[]; text: string; title: string; stars?: number; arenaReply?: string; shared?:string; challenge?:string; side?: "a"|"b"; promotion?: string };
 
-export default function Battle({ report, back, share, challenge, footer }: { footer?:React.ReactNode; challenge:(digits:string)=>void; report: Report; back: () => void; share: () => void }) {
+export default function Battle({ report, back, share, challenge, footer, onFinished }: { onFinished?:(done:boolean)=>void; footer?:React.ReactNode; challenge:(digits:string)=>void; report: Report; back: () => void; share: () => void }) {
   const [copied,setCopied] = useState('');
   const [speed,setSpeed] = useState(1);
   const [at, setAt] = useState(0);
   const [review,setReview] = useState<number>();
   const [finished, setFinished] = useState(false);
+  useEffect(()=>onFinished?.(finished),[finished,onFinished]);
   const pve = report.stars !== undefined;
   const message=report.shared || report.arenaReply;
   const match = playbackBattle(report.rounds[at]);

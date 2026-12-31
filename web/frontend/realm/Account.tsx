@@ -7,8 +7,8 @@ import type {ArenaClient} from '../toy/arenaClient'
 import {LoginView} from '../src/auth/LoginView'
 import {api} from '../src/api'
 
-function Credentials({account,onAuthenticated}:{account?:Identity;onAuthenticated?:()=>Promise<void>}){
- const [register,mode]=useState(!!account)
+function Credentials({account,onAuthenticated}:{account?:Identity;onAuthenticated?:()=>Promise<boolean>}){
+ const [register,mode]=useState<boolean|undefined>(account ? true : undefined)
  const [busy,wait]=useState(false)
  const [error,notify]=useState('')
  const [qq,show]=useState(false)
@@ -18,7 +18,13 @@ function Credentials({account,onAuthenticated}:{account?:Identity;onAuthenticate
   try{
     await call(action,body)
     if(onAuthenticated){
-      try{await onAuthenticated();return}
+      try{
+       if(!await onAuthenticated()){
+        notify('无法保留登录状态，请允许本站使用 Cookie 后重试。')
+        wait(false)
+       }
+       return
+      }
       catch{}
     }
     location.reload()
@@ -34,10 +40,13 @@ function Credentials({account,onAuthenticated}:{account?:Identity;onAuthenticate
   catch{show(true)}
  }
  return <div className="credentials">
- {!account&&!qq&&<div className="authTabs">{['登录','注册'].map((t,i)=><button key={t} aria-pressed={register===!!i} onClick={()=>{mode(!!i);notify('')}}>{t}</button>)}</div>}
+ {!account&&!qq&&<>
+ <button className="primary tryNow" disabled={busy} onClick={()=>authenticate('guest')}>游客试玩</button>
+ <p className="tryHint">免注册 · 开包选侠客，取名就能打擂</p>
+ <div className="authTabs">{['登录','注册'].map((t,i)=><button key={t} aria-pressed={register===!!i} aria-expanded={register===!!i} disabled={busy} onClick={()=>{mode(register===!!i?undefined:!!i);notify('')}}>{t}</button>)}</div></>}
  {qq?<><LoginView onAuthenticated={qqLogin} world/><button className="link" onClick={()=>show(false)}>返回</button></>:
  <>
- {!account?.password&&<form onSubmit={e=>{
+ {register!==undefined&&!account?.password&&<form onSubmit={e=>{
    e.preventDefault();const form=new FormData(e.currentTarget)
    void authenticate(register?'register':'login',{...Object.fromEntries(form),account:account?.id})
  }}>
@@ -46,7 +55,6 @@ function Credentials({account,onAuthenticated}:{account?:Identity;onAuthenticate
   <button className="primary" disabled={busy}>{account?'保留进度并设置账号':register?'注册并进入江湖':'进入江湖'}</button>
  </form>}
  <div className="authLinks">
- {!account&&<button disabled={busy} onClick={()=>authenticate('guest')}>游客试玩</button>}
  {!account?.linked.includes('qq')&&<button disabled={busy} onClick={qqLogin}>{account?'绑定已验证的 QQ':'QQ 群登录'}</button>}
  </div>
  </>}
@@ -58,7 +66,12 @@ export function Gate({render}:{render:(world:World)=>ReactNode}){
  const [world,set]=useState<World>()
  const [error,fail]=useState(false)
  useEffect(()=>{call<World>('session').then(set).catch(()=>fail(true))},[])
- const enter=async()=>{set(await call<World>('session'))}
+ const enter=async()=>{
+  const next=await call<World>('session')
+  if(!next.account)return false
+  set(next)
+  return true
+ }
  if(error)return <div className="inkWait startup"><button onClick={()=>location.reload()}>连接失败 · 重新连接</button></div>
  if(!world)return <div className="inkWait startup">正在展开江湖绘卷</div>
  if(world.account)return render(world)
@@ -72,7 +85,7 @@ export function Gate({render}:{render:(world:World)=>ReactNode}){
   <section className="ledger">
    <Credentials onAuthenticated={enter}/>
    <div className="oldLink"><a href="/qq/">QQ 旧侠客与世界首领　›</a></div>
-   <small>游客进度保留 7 天，请及时设置账号。</small>
+   <small>游客进度保留 7 天，请及时设置账号。<br/>本站以匿名标识统计来源和试玩进度。</small>
   </section>
  </div>
 }
@@ -103,7 +116,7 @@ export function Account({account:a}:{account:Identity}){
  <button className="link" onClick={logout}>{warn?'确认退出并放弃游客访问':'退出登录'}</button>
  </section>
 }
-export function Wings({account,save,arena,accountOpen,jump,select}:{account:Identity;save:Save;arena:ArenaClient;accountOpen:()=>void;jump:(tab:ArenaClient['tab'])=>void;select:(i:number)=>void}){
+export function Wings({account,save,arena,playing,accountOpen,jump,select}:{playing:boolean;account:Identity;save:Save;arena:ArenaClient;accountOpen:()=>void;jump:(tab:ArenaClient['tab'])=>void;select:(i:number)=>void}){
  const l=arena.lobby
  return <>
  <aside className="wing west">
@@ -116,6 +129,7 @@ export function Wings({account,save,arena,accountOpen,jump,select}:{account:Iden
   <a href="/qq/?view=boss" className="bossDoor">世界首领 <small>QQ 群旧档　›</small></a>
  </aside>
  <aside className="wing east">
+  {playing ? <><h3>天下论剑</h3><p>比武进行中，结束后揭晓战绩。</p></> : <>
   <h3>天下论剑 <small>{l?'赛季余 '+l.daysLeft+' 天':'连接中'}</small></h3>
   <button className="score" onClick={()=>jump('排位')}><strong>{l?.rating??'—'}</strong> 排位分 <span>去打擂　›</span></button>
   <div className="standing"><span>胜场 {l?.wins??0}</span><span>今日可战 {l?.remaining??'—'} 场</span></div>
@@ -123,7 +137,7 @@ export function Wings({account,save,arena,accountOpen,jump,select}:{account:Iden
   <h3>恩怨录 <button onClick={()=>jump('恩怨录')}>全部 ›</button></h3>
   {!l?.recent.length&&<p>摆下擂台后，即使离线也能收到挑战。战报会留在这里。</p>}
   {l?.recent.slice(0,4).map(r=><button className="bout" key={r.id} onClick={()=>jump('恩怨录')}><b>{!r.victor?'平':r.victor===r.side?'胜':'负'}</b>{displayName(rankedOpponent(r.side==='a'?r.b:r.a)!)}<small>{r.ranked?'排位':'约战'}</small></button>)}
-  <button className="leader" onClick={()=>jump('英雄榜')}>查看英雄榜　›</button>
+  <button className="leader" onClick={()=>jump('英雄榜')}>查看英雄榜　›</button></>}
  </aside>
  </>
 }

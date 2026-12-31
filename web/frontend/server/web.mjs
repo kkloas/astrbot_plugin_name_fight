@@ -2,6 +2,7 @@ import {createServer,request as httpRequest} from 'node:http'
 import {mkdirSync,readFileSync} from 'node:fs'
 import {resolve,extname} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {funnel} from './funnel.mjs'
 import {accounts,lifetime} from './accounts.mjs'
 import {Refusal,requireRule as check} from './actions.mjs'
 const root=fileURLToPath(new URL('../dist-web/',import.meta.url))
@@ -14,6 +15,7 @@ export function start({port=8410,qqPort=8411,directory=resolve('../../local-data
  const qq='http://127.0.0.1:'+qqPort
  const cookieName=socketPath?'__Host-nf_world':'nf_world'
  const world=accounts(directory,adapters)
+ const visits=funnel(directory)
  const limits=new Map()
  const cleanup=setInterval(()=>{
    for(const [key,limit] of limits)if(limit.until<=Date.now())limits.delete(key)
@@ -48,6 +50,7 @@ export function start({port=8410,qqPort=8411,directory=resolve('../../local-data
          const response=await fetch(qq+'/api/session/bootstrap',{headers:{cookie:qqCookies(req)},signal:AbortSignal.timeout(4500)})
          if(response.ok)return (await response.json()).session
        })
+       visits.record(route,body,result)
        if(Object.hasOwn(result,'cookie')){
          res.setHeader('Set-Cookie',cookieName+'='+result.cookie+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(result.cookie?lifetime:0)+(socketPath?'; Secure':''))
          delete result.cookie
@@ -77,7 +80,7 @@ export function start({port=8410,qqPort=8411,directory=resolve('../../local-data
      send(500,{error:'服务暂不可用，请稍后重试'})
    }
  })
- server.on('close',()=>{clearInterval(cleanup);world.close()})
+ server.on('close',()=>{clearInterval(cleanup);visits.close();world.close()})
  if(socketPath)return server.listen(socketPath,()=>console.log('名战江湖 '+origin))
  return server.listen(port,'127.0.0.1',()=>{
    origin='http://127.0.0.1:'+server.address().port

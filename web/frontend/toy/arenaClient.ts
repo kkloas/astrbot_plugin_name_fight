@@ -14,7 +14,7 @@ export const arenaTabs = ['战书','排位','英雄榜','恩怨录'] as const;
 // A nickname, avatar or preview token is never a production identity.
 declare global { interface Window { nameFightSession?: ()=>Promise<string> } }
 const endpoint=import.meta.env.VITE_ARENA_URL as string|undefined;
-export function useArena(ready: boolean, inArena: boolean, save:Save, commit?:Commit,webId?:string) {
+export function useArena(ready: boolean, inArena: boolean, save:Save, commit?:Commit,webId?:string,visit?:{id:string;source:string}) {
   const [lobby,setLobby] = useState<Lobby>();
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -65,7 +65,7 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit?:Co
         redirect:'error',
         method:'POST', signal:controller.signal,
         headers:{'Content-Type':'application/json',...(webId?{}:{Authorization:'Bearer '+token})},
-        body:JSON.stringify(webId?{account:webId,action:{...action,heroId}}:{...action,heroId})
+        body:JSON.stringify(webId?{account:webId,visit,action:{...action,heroId}}:{...action,heroId})
       });
       const data: Reply = await res.json();
       if ('request' in action && res.status<500) retry.current=undefined;
@@ -90,7 +90,7 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit?:Co
       if (!quiet) { working.current = false; setBusy(false); }
       if (pending.current===controller) pending.current = undefined;
     }
-  },[remote,local,webId]);
+  },[remote,local,webId,visit]);
   useEffect(()=>{
     if ((!ready && !inArena) || !online) return;
     const refresh = () => {

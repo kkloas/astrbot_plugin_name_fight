@@ -71,7 +71,7 @@ button{padding:6px 10px}.links{font-size:14px;gap:14px}.cta{padding:10px 20px}
 <article><span class="kicker">03</span><h3>寄一封战书</h3><p>把六位码发给同服好友，约一场不改排位分的切磋。与虎扑、哔哩哔哩 Toy 的朋友过招，用战书长码，打完还能分享 NF3 战报。</p></article>
 </div></section>
 <section class="gallery"><p class="kicker">卷 二　／　实机留影</p><h2>回看这一战</h2>
-<nav aria-label="实机截图"><button aria-pressed="true" data-shot="history">恩怨录</button><button aria-pressed="false" data-shot="draw">开卡包</button><button aria-pressed="false" data-shot="entry">登录页</button></nav>
+<nav aria-label="实机截图"><button aria-pressed="true" data-shot="history">恩怨录</button><button aria-pressed="false" data-shot="draw">开卡包</button><button aria-pressed="false" data-shot="entry">游客试玩</button></nav>
 <a id="full" href="realm-history.jpg"><img id="screen" src="realm-history.jpg" alt="桌面版擂台恩怨录" loading="lazy"></a>
 <p class="caption" aria-live="polite">错过守擂也无妨。从恩怨录点开回放，看清决定胜负的那一招。</p></section>
 <section class="end"><p class="kicker">卷 三　／　再会有期</p><h2>留住你的江湖</h2>
@@ -81,7 +81,7 @@ button{padding:6px 10px}.links{font-size:14px;gap:14px}.cta{padding:10px 20px}
 </main>
 <footer><span>名战江湖 · Name Fight</span><a href="https://github.com/kkloas/astrbot_plugin_name_fight">AstrBot 插件与使用说明 ↗</a></footer>
 <script>
-const captions={history:'错过守擂也无妨。从恩怨录点开回放，看清决定胜负的那一招。',draw:'开包后点击任意一张牌，查看武学、内功、轻功和六维。',entry:'新玩家可以先试玩。想继续群里的进度，点「QQ 旧侠客与世界首领」。'}
+const captions={history:'错过守擂也无妨。从恩怨录点开回放，看清决定胜负的那一招。',draw:'开包后点击任意一张牌，查看武学、内功、轻功和六维。',entry:'点「游客试玩」免注册开包，取名后即可打擂。想继续群里的进度，点「QQ 旧侠客与世界首领」。'}
 const buttons=document.querySelectorAll('button')
 for(const b of buttons)b.onclick=()=>{
  for(const item of buttons)item.setAttribute('aria-pressed',String(item===b))

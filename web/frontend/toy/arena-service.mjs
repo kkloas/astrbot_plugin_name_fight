@@ -33,7 +33,7 @@ function view(row,id) {
 export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>randomInt(2**32)) {
   const db = new DatabaseSync(filename);
   if (filename !== ':memory:') {
-    db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;');
+    db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
   }
   db.exec(`
     PRAGMA busy_timeout=3000;

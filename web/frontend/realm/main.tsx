@@ -22,7 +22,7 @@ import '../toy/shop.css';
 import Arena, { Newcomer } from '../toy/Arena';
 import { Forge, Result } from '../toy/Forge';
 import { followSafeArea } from '../toy/platform';
-import { call, type World, type Outcome, type Commit, RemoteError } from './client';
+import { call, visitInfo, type World, type Outcome, type Commit, RemoteError } from './client';
 import { Gate, Account, Wings } from './Account';
 import { useScenery } from '../toy/artwork';
 import '../toy/mobile.css';
@@ -67,6 +67,7 @@ function Share({ hero, openArena, ticket }: { hero: Hero; openArena?: ()=>void; 
     try {
       const value=link ? location.origin+'/?challenge='+(ticket||code(hero)) : short ? localText : text;
       await navigator.clipboard.writeText(value);
+      void call('share').catch(()=>{});
       setStatus(link ? '已复制本服链接' : short ? '已复制，六位码仅限同一擂台' : '战书可在 Web、虎扑和 B 站使用');
     } catch { setManual(link?location.origin+'/?challenge='+(ticket||code(hero)):short?localText:text); setStatus('请长按选中文字，手动复制'); }
   }
@@ -123,6 +124,8 @@ function App({ save:initial, account, rev }: World) {
   const [chosen, setChosen] = useState<number | undefined>(save.pending?.selected);
   const [invitation,setInvitation]=useState(()=>readLetter(new URLSearchParams(location.search).get('challenge') || '') || save.invitation || '');
   const [report, setReport] = useState<Report>();
+  const [finished,setFinished] = useState(false);
+  const playing = screen==='battle' && !finished;
   const [replace, setReplace] = useState(0);
   const [stage, setStage] = useState(() => {
     const next = nextStage(save);
@@ -179,7 +182,7 @@ function App({ save:initial, account, rev }: World) {
     }finally{writing.current=false;setBusy(false)}
   };
   const weekly=useWeekly(heroes,conflict);
-  const arena = useArena(true,screen==='duel',save,undefined,account.id);
+  const arena = useArena(true,screen==='duel',save,undefined,account.id,visitInfo);
   const human=useHuman(hero,screen==='duel',conflict||arena.online,r=>{
     setReport(r);
     if(r.human?.fresh)arena.setTab('恩怨录');
@@ -209,9 +212,9 @@ function App({ save:initial, account, rev }: World) {
 
   useEffect(()=>{
     const totals = arena.lobby;
-    if (!arena.online || !totals || screen==='battle') return;
+    if (!arena.online || !totals || playing || arena.busy) return;
     if (!conflict && !busy && needsCredit(save,totals))void commit('credit');
-  },[arena.lobby,busy,save,conflict,screen]);
+  },[arena.lobby,arena.busy,busy,save,conflict,playing]);
   useEffect(()=>{
     if (!invitation) {
       if(hero && human.enabled && /^[0-9a-f]{12}$/.test(invitedTag) && !save.forged && !save.pending)openDuel();
@@ -262,7 +265,7 @@ function App({ save:initial, account, rev }: World) {
     go('battle');
   }
   function go(s: Screen) {
-    setScreen(s); setModal('');
+    setFinished(false); setScreen(s); setModal('');
     if (s === 'pack') {
       setSpecial(false); setChosen(undefined); setEdition(returnPack ?? 'trio'); setReturnPack(undefined);
     }
@@ -270,7 +273,7 @@ function App({ save:initial, account, rev }: World) {
   }
   function depart(destination: Destination) {
     if (destination==='duel') {
-      arena.setTab(arena.lobby?.unread||human.unread.length?'恩怨录':human.enabled||arena.online||arena.lobby?.stand?'排位':window.toy?.getRankList?'英雄榜':'战书');
+      arena.setTab(invitation?'战书':arena.lobby?.unread||human.unread.length?'恩怨录':human.enabled||arena.online||arena.lobby?.stand?'排位':window.toy?.getRankList?'英雄榜':'战书');
       arena.setError('');
     }
     go(destination);
@@ -360,7 +363,7 @@ function App({ save:initial, account, rev }: World) {
     void audio.play(id,id==='stamp' ? .31 : .25);
   }}>
     <ShowBattleFps.Provider value={showFps}>
-    <Wings account={account} save={save} arena={arena} accountOpen={()=>setModal('account')} jump={tab=>{arena.setTab(tab);go('duel')}} select={i=>{void commit('select',i);go('hero')}}/>
+    <Wings playing={playing} account={account} save={save} arena={arena} accountOpen={()=>setModal('account')} jump={tab=>{arena.setTab(tab);go('duel')}} select={i=>{void commit('select',i);go('hero')}}/>
     <header>
       <div className="brand"><span className="seal">名</span><div>名战江湖<small className={syncLabel?'syncLabel':''} role="status">
         <span className="signature">{syncLabel||'NAME FIGHT'}</span>
@@ -428,7 +431,7 @@ function App({ save:initial, account, rev }: World) {
       {screen === 'journey' && <Journey {...props} stage={stage} select={setStage} start={run} summon={summon}
         team={() => setModal('team')} recruit={() => go('pack')} />}
       {screen === 'shop' && <Shop {...props} train={train} mirror={mirror} open={(kind='trio') => { go('pack'); setEdition(kind); }} summon={summon} />}
-      {screen === 'battle' && report && <Suspense fallback={<p>擂台准备中…</p>}><Battle key={report.human?.post.body} report={report}
+      {screen === 'battle' && report && <Suspense fallback={<p>擂台准备中…</p>}><Battle onFinished={setFinished} key={report.human?.post.body} report={report}
         footer={report.human&&<HumanEnd h={human} report={report}/>} challenge={digits=>{
         setInvitation(digits);arena.setTab('战书');go('duel');
       }} back={() => {

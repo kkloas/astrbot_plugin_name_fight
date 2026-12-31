@@ -34,6 +34,10 @@ def verify():
                     return response.json()
 
                 assert "world-assets" in client.get("/").text
+                asset = next((root / "web/frontend/dist-web/world-assets").glob("index-*.js"))
+                assert "immutable" in client.get("/world-assets/" + asset.name).headers["cache-control"]
+                assert "immutable" not in client.get("/").headers.get("cache-control", "")
+                assert client.post("/api/v1/share", json={}).status_code == 401
                 assert "/assets/main-" in client.get("/qq/").text
                 assert client.get("/?view=boss").url.path == "/qq/"
                 assert post("session") == {"account": None}
@@ -44,6 +48,7 @@ def verify():
                 cookie = guest.headers["set-cookie"]
                 assert all(flag in cookie for flag in ["__Host-nf_world=", "Secure", "HttpOnly", "SameSite=Strict"])
                 account = guest.json()["id"]
+                assert post("share") == {"ok": True}
                 assert post("session")["account"]["id"] == account
                 code = client.post("/api/auth/challenge").json()["code"]
                 app.auth.confirm(code, WebIdentity("10000001", "20000001", "测试侠客"))

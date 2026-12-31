@@ -98,8 +98,10 @@ export function useBattlePlayback(battle: ReplayBattle | null, loop = false, pre
     let previous = performance.now();
     const tick = (now: number) => {
       // Hidden tabs do not consume the replay or jump over the fight on return.
-      const elapsed = document.hidden ? 0 : Math.min(80, now - previous);
-      previous = now;
+      // A frame timestamp can predate the effect (also after changing speed).
+      // Never rewind the clock and re-queue a cue on that first frame.
+      const elapsed = document.hidden ? 0 : Math.max(0, Math.min(80, now - previous));
+      previous = Math.max(previous, now);
       const next = clock.current + elapsed * speed;
       clock.current = loop && duration > 0 && next >= duration ? next % duration : Math.min(duration, next);
       setTime(clock.current);

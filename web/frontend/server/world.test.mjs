@@ -181,3 +181,38 @@ test('web server caches immutable world-assets while keeping HTML/API no-store a
   return true
  })
 })
+
+test('72h first-touch cohorts count settlements once, never practice, replays or arbitrary sources',async t=>{
+ const {funnel,report}=await import('./funnel.mjs')
+ const {rmSync}=await import('node:fs')
+ const directory=mkdtempSync(join(tmpdir(),'nf-stat-'))
+ let now=Date.now()
+ const tracker=funnel(directory,()=>now)
+ t.after(()=>{tracker.close();rmSync(directory,{recursive:true,force:true})})
+ const visit={id:'00000000-0000-4000-8000-000000000001',source:'bili1'}
+ const event=(route,result={},command)=>tracker.record(route,{visit,command},result)
+ event('session')
+ visit.source='share'
+ event('guest')
+ event('session',{account:{}})
+ event('command',{},['open'])
+ event('command',{save:{offlineReports:[{id:-1,practice:true}]}},['letter'])
+ event('arena',{history:[{id:1}]})
+ assert.equal(report(directory,72,now)[0].first,0)
+ event('arena',{match:{id:1,ranked:true}})
+ event('arena',{match:{id:1,ranked:true}})
+ event('share')
+ assert.deepEqual({...report(directory,72,now)[0]},{source:'bili1',visits:1,guests:1,entered:1,opened:1,first:1,ranked:1,friends:0,drafts:0,second:0,copied:1})
+ event('command',{save:{offlineReports:[{id:-2,practice:false}]}},['letter'])
+ assert.equal(report(directory,72,now)[0].second,1)
+ now+=73*3600_000
+ assert.deepEqual(report(directory,72,now),[])
+ visit.id='00000000-0000-4000-8000-000000000002'
+ visit.source='https://invalid.example/?challenge=do-not-store'
+ event('session')
+ assert.equal(report(directory,72,now)[0].source,'direct')
+ now+=31*86400_000
+ visit.id='00000000-0000-4000-8000-000000000003'
+ event('session')
+ assert.equal(report(directory,24*40,now)[0].visits,1)
+})

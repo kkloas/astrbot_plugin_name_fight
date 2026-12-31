@@ -200,7 +200,7 @@ export function Reveal({ cards, special, sound, take, discard, rewards, selected
   const back=useCardBack();
   const rareFoil=useArtwork(heroes.some(h=>h.stars>=5) ? seal() : '','high');
   const timers = useRef<number[]>([]);
-  const all = !batch && shown.length === cards.length;
+  const all = !busy && shown.length === cards.length;
   const after = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   function turn(indices: number[]) {
@@ -231,7 +231,7 @@ export function Reveal({ cards, special, sound, take, discard, rewards, selected
       const tier = grade(stars[i]);
       after(() => {
         setShown(prev => [...prev, i]);
-        if (!multiple) setCurrent(i);
+        if (!multiple) setCurrent(indices.length>1 && n===ordinary.length-1 && !rare.length ? strongest : i);
         if (sound) void audio.play('reveal',.42,.88+tier*.07);
       }, n * pace);
       after(() => {
