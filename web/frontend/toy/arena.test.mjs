@@ -78,6 +78,26 @@ test('two-player invites, isolated reports, stable replays, revenge and reward d
   assert.equal(saved.xp,15);
 });
 
+test('ticket lookup matches the lobby for just this pair, in both directions and excluding drafts',t=>{
+  const s=createArena(':memory:',()=>Date.UTC(2026,11,21),()=>0); t.after(()=>s.close());
+  const left=recruit(s,'A',a), right=recruit(s,'B',b), third=recruit(s,'C',b);
+  const rival=(user,ticket)=>s.request(user,{op:'lookup',ticket}).target.rival;
+  s.request('A',accept(third,a,'other-01'));
+  assert.equal(rival('A',right),undefined);
+  const pool=lobby(s,'A').pool;
+  s.request('A',{op:'pick',card:pool[0]});
+  s.request('B',{op:'pick',card:pool[1]});
+  s.request('B',{op:'draft',ticket:left,request:'draft-01'});
+  assert.equal(rival('A',right),undefined);
+  s.request('B',accept(left,b,'first-01'));
+  s.request('A',accept(right,a,'second-01'));
+  for (const [user,ticket] of [['A',right],['B',left]]) {
+    const peer=lobby(s,user).nearby.find(row=>row.ticket===ticket);
+    assert.equal(peer.rival.games,2);
+    assert.deepEqual(rival(user,ticket),peer.rival);
+  }
+});
+
 test('rank requires an explicit eligible opponent, one Elo update per pair per day',t=>{
   let now=Date.UTC(2026,11,21,15,59);
   const s=createArena(':memory:',()=>now,()=>0);t.after(()=>s.close());
