@@ -364,7 +364,7 @@ export function App() {
         close={()=>setEditing('')} saved={async()=>{await refresh();setNotice('头像已同步');}}/>}
       <header className="topbar">
         <div className="brand">
-          <span className="seal">名</span><div><span className="brand-main">名战江湖</span><small>NAME FIGHT</small></div>
+          <span className="brandMark" aria-hidden="true" /><div><span className="brand-main">名战江湖</span><small>NAME FIGHT</small></div>
         </div>
         <nav>
           {[

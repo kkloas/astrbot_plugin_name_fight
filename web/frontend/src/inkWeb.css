@@ -33,7 +33,6 @@ body{min-width:0;background:linear-gradient(#f7f2e97d,#f7f3ed47),url('/assets/in
 #root .brand,.login-brand{display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0;border:0;background:none;color:var(--jade);font:34px/1 var(--brush)}
 #root .brand-main{font:35px/1 var(--brush);color:var(--jade);background:none;letter-spacing:1px;text-shadow:none}
 #root .brand small{display:block;text-align:center;font:12px/1.3 Georgia;letter-spacing:4px;color:#665f50;margin-top:4px}
-#root .brand .seal,#root .login-brand .seal{display:grid;position:static;place-items:center;padding:0;background:var(--verm);color:#fff6df;border:3px double #fff4dd;outline:1px solid var(--verm);border-radius:6px;transform:rotate(-5deg);font:32px var(--brush);letter-spacing:0;width:43px;height:48px;box-shadow:none}
 #root .topbar nav{display:flex;align-items:stretch;justify-content:center;gap:2px;overflow:visible}
 #root .topbar nav button{
   display:grid;place-content:center;justify-items:center;gap:6px;min-width:0;flex:1;max-width:106px;
@@ -164,7 +163,7 @@ body{min-width:0;background:linear-gradient(#f7f2e97d,#f7f3ed47),url('/assets/in
   #root .app-shell{padding-bottom:calc(75px + env(safe-area-inset-bottom))}
   #root .topbar{position:static;margin-inline:14px;padding:8px 0;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 6px;min-height:78px}
   #root .brand{grid-column:1/4;min-height:42px;gap:6px}
-  #root .brand .seal{font-size:24px;width:31px;height:36px}
+  #root .brand .brandMark{width:36px;height:36px}
   #root .brand-main{font-size:25px;letter-spacing:0}
   #root .brand small{font-size:9px;letter-spacing:2.6px}
   #root .resource-strip{display:contents}

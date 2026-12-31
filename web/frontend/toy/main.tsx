@@ -380,7 +380,7 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
   }}>
     <ShowBattleFps.Provider value={showFps}>
     <header>
-      <div className="brand"><span className="seal">名</span><div>名战江湖<small className={syncLabel?'syncLabel':''} role="status">
+      <div className="brand"><span className="brandMark" aria-hidden="true" /><div>名战江湖<small className={syncLabel?'syncLabel':''} role="status">
         <span className="signature">{syncLabel||'NAME FIGHT'}</span>
         {preview && <span className="previewNote" aria-label={storageWarning}>预览 · 仅存本机</span>}
       </small></div></div>

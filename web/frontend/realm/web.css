@@ -2,7 +2,8 @@
 .entry:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#fbf0d92e,#f8eed420 55%,#23404628),url('../toy/river.png') center 63%/cover;filter:saturate(.82)}
 .frontispiece{width:min(45vw,520px);align-self:center;isolation:isolate}
 .mast{font:13px Georgia;letter-spacing:6px;display:flex;align-items:center;justify-content:center;gap:14px}
-.mast .seal,.person .seal{font:27px brush;letter-spacing:0}
+.mast .brandMark{width:54px;height:54px}
+.person .seal{font:27px brush;letter-spacing:0}
 .frontispiece h1{font:clamp(70px,min(9vw,12vh),124px)/1.12 brush,serif;color:#152f30;letter-spacing:.035em;margin:19px 0 6px;text-shadow:0 1px #fffae4}
 .frontispiece p{font:17px KaiTi,serif;letter-spacing:3px}
 .triptych{height:clamp(230px,36vh,395px);margin:42px auto 20px;position:relative;display:flex;justify-content:center}
@@ -74,7 +75,7 @@
  .frontispiece h1{font-size:clamp(46px,14vw,72px);margin-top:12px}
  .frontispiece p{font-size:13px;letter-spacing:1px}
  .mast{font-size:10px}
- .mast .seal{width:24px;height:26px;font-size:19px}
+ .mast .brandMark{width:40px;height:40px}
  .triptych{height:clamp(98px,15svh,165px);margin:18px auto 4px}
  .ledger{padding:18px 28px}
  .authTabs{margin-bottom:12px}
@@ -91,7 +92,7 @@
 @media(max-width:350px){.shell>header .rules svg{display:none}}
 
 @font-face{font-family:entryBrush;src:url('./entry.woff2') format('woff2');font-display:swap}
-.inkWait.startup:before,.entry .mast .seal,.entry h1,.entry .authTabs button,.entry .credentials .primary{font-family:entryBrush,serif}
+.entry h1,.entry .authTabs button,.entry .credentials .primary{font-family:entryBrush,serif}
 .shell>header .honorGate{position:relative;color:#805010;margin-left:auto}
 .shell>header .honorGate i{position:absolute;top:5px;right:0;background:var(--red);border-radius:50%;width:7px;height:7px;box-shadow:0 0 0 1px #fffae7}
 .shell>header .honorGate+.accountBtn{margin-left:0}

@@ -70,7 +70,7 @@ def web(path):
         files.extend(p for p in (FRONT/'node_modules'/folder).rglob('*') if p.is_file()
                      and (p.suffix in {'.js','.json','.mjs'} or p.name.startswith('LICENSE')))
     files.extend((ROOT/'docs/showcase').glob('realm-*.jpg'))
-    files.extend(ROOT/'docs/showcase'/name for name in ['index.html','brush.ttf','river.webp'])
+    files.extend(ROOT/'docs/showcase'/name for name in ['index.html','brush.ttf','river.webp','namefight-192.png'])
     with ZipFile(path,'x',ZIP_DEFLATED,compresslevel=5) as archive:
         for p in sorted(files):
             if p.is_symlink() or not p.resolve().is_relative_to(ROOT):

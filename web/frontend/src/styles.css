@@ -106,11 +106,6 @@ body {
   100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.55; }
 }
 
-@keyframes seal-breath {
-  0%, 100% { transform: rotate(-3deg) scale(1);   filter: drop-shadow(0 0 0 rgba(165,41,28,0)); }
-  50%      { transform: rotate(-3deg) scale(1.06); filter: drop-shadow(0 0 8px rgba(165,41,28,0.45)); }
-}
-
 @keyframes vs-spin {
   0%   { transform: rotate(-10deg) scale(1); }
   50%  { transform: rotate(-6deg)  scale(1.04); }
@@ -421,16 +416,12 @@ input:focus {
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-.seal {
-  color: var(--seal-red);
-  border: 2px solid var(--seal-red);
-  padding: 3px 5px;
-  font-size: 14px;
-  letter-spacing: 1px;
-  display: inline-block;
-  transform-origin: center;
-  animation: seal-breath 4s ease-in-out infinite;
-  background: rgba(165, 41, 28, 0.06);
+.brandMark {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 18%;
+  background: url("../../../docs/showcase/namefight-192.png") center/contain no-repeat;
 }
 
 .topbar nav {

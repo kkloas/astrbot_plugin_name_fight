@@ -370,7 +370,7 @@ function App({ save:initial, account, rev }: World) {
     <ShowBattleFps.Provider value={showFps}>
     <Wings playing={playing} account={account} save={save} arena={arena} accountOpen={()=>setModal('account')} jump={tab=>{arena.setTab(tab);go('duel')}} select={i=>{void commit('select',i);go('hero')}}/>
     <header>
-      <div className="brand"><span className="seal">名</span><div>名战江湖<small className={syncLabel?'syncLabel':''} role="status">
+      <div className="brand"><span className="brandMark" aria-hidden="true" /><div>名战江湖<small className={syncLabel?'syncLabel':''} role="status">
         <span className={honors.title&&!syncLabel?'wearTitle':'signature'}>{syncLabel||honors.title||'NAME FIGHT'}</span>
       </small></div></div>
       <button className="rules honorGate" aria-label="江湖成就" disabled={!revealHonors||busy} onClick={()=>{setNotice('');setModal('honors')}}>成就{revealHonors&&honors.payable&&<i aria-hidden/>}</button>

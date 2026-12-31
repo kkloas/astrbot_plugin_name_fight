@@ -77,7 +77,7 @@ export function Gate({render}:{render:(world:World)=>ReactNode}){
  if(world.account)return render(world)
  return <div className="entry">
   <section className="frontispiece">
-    <div className="mast"><i className="seal">名</i>NAME FIGHT</div>
+    <div className="mast"><span className="brandMark" aria-hidden="true" />NAME FIGHT</div>
     <h1>名战江湖</h1>
     <p>以名入武林，凭一纸战书论高下</p>
     <div className="triptych" aria-hidden><i/><i/><i/></div>

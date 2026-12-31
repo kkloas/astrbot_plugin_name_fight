@@ -122,7 +122,7 @@ function EndTitle({word,elapsed}: {word:string; elapsed:number}) {
   return <div className="endInk" role="img" aria-label={word} style={{'--ink-delay': -elapsed+'ms'} as CSSProperties}>
     <div className="endScript" aria-hidden>
       <span>{word[0]}</span><span>{word[1]}</span>
-      <i className="endSeal">名战<br/>江湖</i>
+      <i className="endSeal" />
     </div>
   </div>;
 }

@@ -126,9 +126,8 @@ dialog:has(.exhibition) h2,.battle h2{
 }
 .endSeal{
   position:absolute;left:103%;top:53%;transform:rotate(8deg);
-  font:normal .16em/.96 brush,KaiTi,serif;white-space:nowrap;
-  color:#fff4da;background:#a42618;padding:.16em .12em .09em;text-shadow:none;
-  border:1px solid #912417;border-radius:9% 12% 7% 11%;box-shadow:inset 0 0 0 1px #f6cd9c;
+  width:.36em;height:.36em;border-radius:18%;
+  background:var(--brand-image) center/contain no-repeat;
   animation-name:inkSeal;
 }
 .endInk,.endScript span,.endScript:after,.endSeal{

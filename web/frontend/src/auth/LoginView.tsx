@@ -139,7 +139,7 @@ export function LoginView({ onAuthenticated,world=false }: { world?:boolean; onA
   return (
     <main className="login-shell">
       <section className="login-panel" aria-labelledby="login-title">
-        <div className="login-brand"><span className="seal">名</span><span>名战江湖</span></div>
+        <div className="login-brand"><span className="brandMark" aria-hidden="true" /><span>名战江湖</span></div>
         <h1 id="login-title">用你的 QQ 角色进入江湖</h1>
         <p>{world?'验证后进入江湖号，群侠客与积分仍保留在 QQ 旧档。':'验证后自动载入群里的侠客、积分与背包。'}</p>
         <ol className="login-steps">
