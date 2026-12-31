@@ -28,11 +28,13 @@ export function funnel(directory,clock=Date.now){
     }
     const src=typeof visit.source==='string'&&/^(direct|(?:bili|nga|tieba|github|exp|hupu|share)[0-9]{0,4})$/.test(visit.source)?visit.source:'direct'
     db.prepare(`INSERT INTO visits(visitor,source,landed,entered) VALUES(?,?,?,?)
-      ON CONFLICT(visitor) DO UPDATE SET entered=1 WHERE excluded.entered=1 AND entered=0`).run(key,src,now,Number(!!result.account))
+      ON CONFLICT(visitor) DO UPDATE SET entered=1
+      WHERE excluded.entered=1 AND entered=0 AND visits.landed>=?`).run(key,src,now,Number(!!result.account),now-72*hour)
     return
    }
    const update=(fields,...values)=>db.prepare('UPDATE visits SET '+fields+' WHERE visitor=? AND landed>=?').run(...values,key,now-72*hour)
-   if(route==='guest')update('guest=1,entered=1')
+   // A guest can be created even if the browser refuses the session cookie.
+   if(route==='guest')update('guest=1')
    if(route==='share')update('copied=1')
    if(route==='command' && command?.[0]==='open')update('opened=1')
    const letter=route==='command' && command?.[0]==='letter' && result.save?.offlineReports?.[0]
