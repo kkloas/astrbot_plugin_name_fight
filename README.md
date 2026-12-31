@@ -13,9 +13,24 @@
 [![Martial Arts](https://img.shields.io/badge/武学体系-18武学%20·%2012内功%20·%209轻功-991b1b?style=flat-square)](#武学图鉴一览)
 [![License](https://img.shields.io/badge/License-MIT-4b5563?style=flat-square)](./LICENSE)
 
+### [进入名战江湖](https://nfight.trpg.fun/)　·　[玩法图卷](https://nfight.trpg.fun/showcase/)　·　[QQ 群旧档](https://nfight.trpg.fun/qq/)
+
+<a href="https://nfight.trpg.fun/showcase/"><img width="29%" src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/realm-pick.jpg" alt="开包后比较三位侠客" /> <img width="29%" src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/realm-battle.jpg" alt="真人排位对决" /> <img width="29%" src="https://raw.githubusercontent.com/kkloas/astrbot_plugin_name_fight/main/docs/showcase/realm-rank.jpg" alt="挑选守将与挑战擂主" /></a>
+
 [🎬 动画演示](#水墨战斗动画演示) · [✨ 核心特色](#核心特色) · [🚀 一分钟上手](#新手一分钟上手) · [📖 完整玩法教程](#完整玩法与养成教程) · [📜 完整指令表](#完整指令速查表) · [🛠️ 安装与配置](#安装与插件配置) · [📦 存档与分支](#存档更新与分支说明)
 
 </div>
+
+## 名战江湖网页版
+
+**[打开浏览器就能玩](https://nfight.trpg.fun/)**。手机与电脑都能进入。可以先用游客开包，记得在七天会话到期、退出或清理浏览器数据前，到「账号」设置江湖名与密码，或绑定已验证的 QQ。
+
+1. **选侠取名**　开卡包，三选一，取名后去侠客录查看六维、武学、内功和轻功。
+2. **真人排位**　进入「擂台 → 排位 → 摆下擂台」，选择守将。离线时也能应战，主动打满三场定段。优先匹配真人，人数不足时由标注为人机的对手补位。服务端负责结算，恩怨录可回放。
+3. **好友约战**　同服 Web 玩家用六位码切磋。Web、虎扑和哔哩哔哩 Toy 可互发战书长码与 NF3 战报。长码使用分享时的侠客阵容，战报只供回看。各端的账号、积分与排行榜仍独立。
+
+这个默认分支用于安装 **AstrBot 插件 v1.4.2**。网页服务和截图对应 [main 分支](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main)，[部署说明在这里](https://github.com/kkloas/astrbot_plugin_name_fight/blob/main/web/README.md)。自建插件的群档案保存在自己的服务器。官方站原有群玩家可从 [QQ 旧档](https://nfight.trpg.fun/qq/) 继续，绑定江湖号只关联登录身份。
+
 
 ---
 
@@ -63,11 +78,11 @@
   <tr>
     <td align="center" width="50%">
       <img src="./docs/showcase/preview-web-ui.jpg" alt="Web 端实时水墨对战回放界面" width="100%" /><br />
-      <sub><b>Web 端演武回放</b>（`main`/`dev-web` 分支配套界面）</sub>
+      <sub><b>QQ 旧档演武回放</b>（`main`/`dev-web` 分支配套界面）</sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/showcase/preview-web-overview.jpg" alt="Web 端江湖总览与角色面板" width="100%" /><br />
-      <sub><b>Web 端江湖总览</b>（角色仓库、六维评语、养成与世界 BOSS 状态）</sub>
+      <img src="./docs/showcase/preview-web-overview.jpg" alt="QQ 旧档江湖总览与角色面板" width="100%" /><br />
+      <sub><b>QQ 旧档江湖总览</b>（角色仓库、六维评语、养成与世界 BOSS 状态）</sub>
     </td>
   </tr>
 </table>
@@ -77,7 +92,7 @@
 ## 核心特色
 
 - **姓名铸侠，最多保留 5 名角色**：根据角色名确定性生成 `1.0 ~ 5.0 星` 基础资质（`0.3%` 概率直接诞生先天 `6.0 星` 绝品）与六维属性，支持生成水墨角色卡与上传自定义头像。
-- **18 套武学 × 12 门内功 × 9 套轻功**：自由组合兵器套路、护体反震/吸血/回血内功与抢速闪避轻功（`main` 分支已进一步扩展至 21 武学 / 15 内功 / 12 轻功与 Web 端）。
+- **18 套武学 × 12 门内功 × 9 套轻功**：自由组合兵器套路、护体反震/吸血/回血内功与抢速闪避轻功（`main` 分支已进一步扩展至 27 武学 / 18 内功 / 15 轻功与 Web 端）。
 - **1v1、3v3 与全群世界 BOSS**：支持单挑排位、3v3 车轮战、无确认强制切磋，以及群内共享二阶段血量的**两阶段世界 BOSS**（含无消耗演练 `/bosssim` 与快速实战 `/bossquick`）。
 - **完整养成与自动结算**：每日签到、积分互赠、商店与背包、星经验补星、5.0→6.0 星突破、三档武学洗练、特殊召唤令，并支持每天零点自动结算昨日日榜与管理员手动周榜结算。
 - **开箱即用 GIF 渲染 + 自动文字回退**：随包提供 `web_animation/` 动画资源，**无需 Node.js 或前端构建**；若环境缺少浏览器、依赖未装或渲染超时，会自动安全回退为清晰文字战报。
@@ -214,7 +229,7 @@
   `乾坤大挪移` · `紫霞神功` · `嫁衣神功` · `金钟罩` · `神照经` · `先天气功` · `碧云心法` · `浑元气功` · `金风录` · `血月心经` · `铁壁功` · `长青诀`
 - **轻功身法（9 套）**：
   `移星乱步` · `乘风御气诀` · `暗影浮香` · `惊鸿照影` · `青莲身法` · `奔雷步` · `沉岳步` · `掠影身法` · `流云步`
-- *注：[`main`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main) 分支已追加「玄墨剑典」「赤霄断魂刀」「降龙十八掌」及配套内功、轻功（共 21 武学 / 15 内功 / 12 轻功）和 Web 端玩法。*
+- *注：[`main`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main) 分支已追加「玄墨剑典」「赤霄断魂刀」「降龙十八掌」及配套内功、轻功（共 27 武学 / 18 内功 / 15 轻功）和 Web 端玩法。*
 
 </details>
 
