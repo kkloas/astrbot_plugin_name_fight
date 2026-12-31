@@ -901,7 +901,7 @@ def fighter_avatar(name: str, identity: WebIdentity = Depends(require_session)):
 DIST_DIR = ROOT_DIR / "web" / "frontend" / "dist"
 WORLD_DIR = DIST_DIR.with_name("dist-web")
 SHOWCASE = ROOT_DIR / "docs" / "showcase"
-WORLD_SOCKET = repo.db_path.parent / "realm.sock"
+WORLD_SOCKET = Path(os.environ.get("NFIGHT_WORLD_SOCKET") or repo.db_path.parent / "realm.sock")
 
 
 class WorldConnection(http.client.HTTPConnection):
@@ -916,6 +916,13 @@ def world_request(route: str, headers: dict, data: bytes) -> Response:
     try:
         conn.request("POST", "/api/v1/" + route, data, headers)
         result = conn.getresponse()
+        if result.status == 423 and "X-World-Lock" not in headers:
+            subject = result.getheader("X-World-Lock", "")
+            if subject.isascii() and subject.isdigit() and 5 <= len(subject) <= 15:
+                result.read()
+                conn.close()
+                with account_lock(repo.db_path, subject):
+                    return world_request(route, {**headers, "X-World-Lock": subject}, data)
         response = Response(result.read(), status_code=result.status, media_type="application/json")
         if cookie := result.getheader("Set-Cookie"):
             response.headers["Set-Cookie"] = cookie
@@ -931,13 +938,15 @@ if COOKIE_SECURE and (WORLD_DIR / "index.html").is_file():
 
     @world_api.post("/{route}")
     async def world_endpoint(route: str, request: Request):
-        if route not in {"session", "guest", "login", "register", "logout", "qq", "pair", "exchange", "command", "arena", "share"}:
+        if route not in {"session", "guest", "login", "register", "logout", "qq", "qq-preview", "collect", "swap", "restore", "pair", "exchange", "command", "arena", "triad", "share",
+                         "save-export", "save-inspect", "save-apply", "save-list", "save-backup"}:
             raise HTTPException(404)
         if request.headers.get("content-type", "").split(";")[0] != "application/json":
             raise HTTPException(415)
+        limit = 2 * 1024 * 1024 if route == "save-inspect" else 16384
         data = bytearray()
         async for chunk in request.stream():
-            if len(data) + len(chunk) > 16384:
+            if len(data) + len(chunk) > limit:
                 raise HTTPException(413)
             data.extend(chunk)
         # Build the headers here. No caller-supplied identity or QQ cookies reach Node.
@@ -950,7 +959,7 @@ if COOKIE_SECURE and (WORLD_DIR / "index.html").is_file():
         ticket = request.cookies.get("__Host-nf_world", "")
         if ticket.isascii() and ticket.replace("-", "").replace("_", "").isalnum() and len(ticket) == 43:
             headers["Cookie"] = "__Host-nf_world=" + ticket
-        if route == "qq":
+        if route in {"qq", "qq-preview"}:
             identity = await run_in_threadpool(auth.get_identity, request.cookies.get(SESSION_COOKIE))
             if identity:
                 headers["X-World-Identity"] = json.dumps({"userId": identity.user_id, "displayName": identity.display_name})

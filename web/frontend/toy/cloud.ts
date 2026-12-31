@@ -220,5 +220,6 @@ export async function openCloud(sdk:Store) {
     } else schedule(0);
   }
   function visible() { if(!failures) schedule(0); }
-  return {save,warning,write,drain,resume,visible};
+  // Local match history needs this account boundary before the first save write.
+  return {save:{...save,cloudSlot:slot},warning,write,drain,resume,visible};
 }

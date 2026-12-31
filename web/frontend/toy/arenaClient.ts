@@ -65,7 +65,7 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit?:Co
         redirect:'error',
         method:'POST', signal:controller.signal,
         headers:{'Content-Type':'application/json',...(webId?{}:{Authorization:'Bearer '+token})},
-        body:JSON.stringify(webId?{account:webId,visit,action:{...action,heroId}}:{...action,heroId})
+        body:JSON.stringify(webId?{account:webId,visit,arenaVersion:2,action:{...action,heroId}}:{...action,heroId})
       });
       const data: Reply = await res.json();
       if ('request' in action && res.status<500) retry.current=undefined;

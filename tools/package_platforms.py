@@ -11,6 +11,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONT = ROOT / 'web/frontend'
+LINKED_UPDATE = ('main.py', 'bot_saves.py', 'BOT_PLAYER_GUIDE.md', 'web/backend/app.py', 'web/README.md')
 
 
 def digest(path):
@@ -28,7 +29,13 @@ def validate(path, platform):
                     or any(p in {'.git','local-data','qa','.shaper'} or p.startswith('.env') for p in parts)
                     or name.endswith(('.sqlite','.db','.sqlite3','.pem','.key'))):
                 raise ValueError('Unexpected path: '+name)
-        if platform == 'web':
+        if platform == 'linked-update':
+            if set(names) != set(LINKED_UPDATE):
+                raise ValueError('Unexpected linked update layout')
+            for name in names:
+                if name.endswith('.py'):
+                    compile(archive.read(name), name, 'exec')
+        elif platform == 'web':
             for name in ['server/production.mjs','realm/honor.ts','dist-web/index.html','toy/arena-service.mjs']:
                 archive.getinfo('web/frontend/'+name)
         elif platform == 'astrbot':
@@ -58,12 +65,12 @@ def web(path):
         if not (dist/name).is_file():
             raise ValueError('Missing Web asset '+name)
     files = [ROOT/'LICENSE', ROOT/'web_animation/battle/replay.js', FRONT/'package.json', FRONT/'package-lock.json', FRONT/'realm/honor.ts']
-    for name in ['accounts','actions','funnel','production','web']:
+    for name in ['accounts','actions','continuity','linked-saves','save-center','save-merge','qq-roster','qq-live','funnel','production','web','triad']:
         files.append(FRONT/'server'/(name+'.mjs'))
     for name in ['martial_arts','neigong','qinggong','pve_chapters']:
         files.append(ROOT/'configs'/(name+'.json'))
     files.extend(p for p in (FRONT/'toy').iterdir() if p.suffix in {'.ts','.json','.mjs'}
-                 and '.test.' not in p.name and not p.name.startswith(('balance','simulate','vite.')))
+                 and '.test.' not in p.name and not p.name.startswith(('balance','simulate','vite.','verify-')))
     files.extend(p for p in dist.rglob('*') if p.is_file() and p.suffix in
                  {'.html','.js','.css','.woff2','.woff','.ttf','.mp3','.wav','.webp','.png','.txt','.svg','.jpg'})
     for folder in ('@noble/hashes','mersenne-twister'):
@@ -81,16 +88,19 @@ def web(path):
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('release')
+    args.add_argument('--linked', action='store_true', help='Include the /nfweb Bot and Python gateway update')
     for key in ('hupu','bili-toy','astrbot'):
         args.add_argument('--'+key,nargs=2,metavar=('VERSION','ZIP'))
     options = args.parse_args()
+    if options.linked and options.astrbot:
+        args.error('The linked update and standalone marketplace plugin use different branches')
     version = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}')
     if not version.fullmatch(options.release):
         args.error('Invalid release name')
     folder = ROOT/'output/releases'/options.release
     folder.mkdir(parents=True,exist_ok=False)
     items = []
-    for key,option in [('web',(options.release,None)),('hupu',options.hupu),
+    for key,option in [('web',(options.release,None)),('linked-update',(options.release,None) if options.linked else None),('hupu',options.hupu),
                        ('bili-toy',options.bili_toy),('astrbot',options.astrbot)]:
         if not option:
             continue
@@ -99,7 +109,14 @@ def main():
             args.error('Invalid platform version')
         dest = folder/key/f'NameFight-{key}-{tag}.zip'
         dest.parent.mkdir()
-        if source:
+        if key == 'linked-update':
+            with ZipFile(dest,'x',ZIP_DEFLATED) as z:
+                for name in LINKED_UPDATE:
+                    p = ROOT/name
+                    if p.is_symlink() or not p.resolve().is_relative_to(ROOT):
+                        raise ValueError(p)
+                    z.write(p,name)
+        elif source:
             validate(Path(source),key)
             shutil.copyfile(source,dest)
             if digest(dest)!=digest(Path(source)):

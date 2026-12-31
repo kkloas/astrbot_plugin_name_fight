@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模拟群聊 · 名战江湖</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{background:#ebe6da;color:#193f3f;font:16px/1.7 system-ui;margin:5vh auto;padding:0 16px;max-width:530px}
+article{padding:20px;background:#fffcf3;border:1px solid #bb9f79;box-shadow:0 12px 32px #3820090d}
+h1{font:700 30px serif;margin:0}small{color:#7f5b3a}header{margin:12px 0;border-bottom:1px solid #dfd1bb;padding-bottom:12px}
+button,a{font:inherit;cursor:pointer;border:0;background:#234743;color:white;padding:6px 12px;text-decoration:none}
+button:disabled{background:#a73921}nav,section{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+section{padding:10px 0;border-bottom:1px solid #dfd1bb}nav{margin-top:20px}p{color:#973d29}
+</style>
+<article><h1>群侠小筑</h1><small>本机模拟群聊　·　不会发送 QQ 消息</small>
+<header>在此更换出战侠客或签到，回到网页刷新即可查看。网页操作后，点「查询」读取最新进度。</header>
+<b id="balance"></b><div id="team"></div><p role="status"></p>
+<nav><button id="query">查询</button><button id="sign">签到</button><button id="buy">购包 −20</button><a href="/">回到江湖</a></nav></article>
+<script>
+let rev,waiting=false
+const el=s=>document.querySelector(s)
+async function send(command){
+ if(waiting)return
+ waiting=true
+ try{
+  const result=await fetch('/api/v1/group',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,rev})})
+  const data=await result.json()
+  if(!result.ok)throw Error(data.error)
+  rev=data.rev
+  const s=data.save
+  el('#balance').textContent='积分 '+s.coins+'　侠客包 '+s.packs+'　存档版本 '+rev
+  el('#team').replaceChildren(...s.heroes.map((h,i)=>{
+    const row=document.createElement('section'),button=document.createElement('button')
+    row.textContent=(h.title?.final_name||h.imprint?.final_name||'侠客')+'　'+h.rating+' 星'
+    button.textContent=i===s.active?'已出战':'出战'
+    button.disabled=i===s.active
+    button.onclick=()=>send(['select',i])
+    row.append(button)
+    return row
+  }))
+  el('p').textContent=data.message||(command?.[0]==='sign'?'今日已签到，奖励不会重复发放':command?'已保存，网页刷新后同步':'已读取最新进度')
+ }catch(e){el('p').textContent=e.message}finally{waiting=false}
+}
+el('#query').onclick=()=>send()
+el('#sign').onclick=()=>send(['sign'])
+el('#buy').onclick=()=>send(['buyPack'])
+send()
+</script></html>

@@ -141,11 +141,11 @@ export function LoginView({ onAuthenticated,world=false }: { world?:boolean; onA
       <section className="login-panel" aria-labelledby="login-title">
         <div className="login-brand"><span className="brandMark" aria-hidden="true" /><span>名战江湖</span></div>
         <h1 id="login-title">用你的 QQ 角色进入江湖</h1>
-        <p>{world?'验证后进入江湖号，群侠客与积分仍保留在 QQ 旧档。':'验证后自动载入群里的侠客、积分与背包。'}</p>
+        <p>{world?'验证后先核对存档，确认后再进入江湖。':'验证后自动载入群里的侠客、积分与背包。'}</p>
         <ol className="login-steps">
           <li>复制下方指令。</li>
           <li>发送到有名战机器人的 QQ 群。</li>
-          <li>回到这里，验证成功后自动进入江湖。</li>
+          <li>{world?'回到这里核对账号和侠客。':'回到这里，验证成功后自动进入江湖。'}</li>
         </ol>
         {challenge && remaining > 0 ? (
           <div className="login-challenge">
@@ -158,7 +158,7 @@ export function LoginView({ onAuthenticated,world=false }: { world?:boolean; onA
         )}
         <p className="login-notice" role="status">{notice}</p>
         {!world && <a href="/">返回新版江湖</a>}
-        <p className="login-footnote">手机和电脑请分别验证。{world?'江湖号独立存档，绑定后可用 QQ 登录。':'旧档与 QQ 群共用，培养和道具消耗都会同步。'}只发送自己页面上的指令。</p>
+        <p className="login-footnote">手机和电脑请分别验证。{world?'换设备后使用同一 QQ 找回存档。':'旧档与 QQ 群共用，培养和道具消耗都会同步。'}只发送自己页面上的指令。</p>
       </section>
     </main>
   );

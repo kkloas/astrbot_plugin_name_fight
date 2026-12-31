@@ -34,6 +34,7 @@ export const tick = config.energy.recovery_seconds * 1000;
 export const maxEnergy = config.energy.maximum;
 type ArenaLedger = Pick<Lobby,'uid'|'coins'|'xp'|'fighters'|'awards'>;
 export type Save = {
+  vault?: Hero[];
   portraitPool?: number;
   arenaLedger?: ArenaLedger;
   cloudSlot?: string; cloudRevision?: string;

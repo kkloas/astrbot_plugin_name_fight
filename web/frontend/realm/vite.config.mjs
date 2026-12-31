@@ -33,6 +33,6 @@ const optimized={
   }
  }
 }
-export default {...base,plugins:[...base.plugins,webFont,optimized],root:'realm',base:'/',build:{
+export default {...base,define:{...base.define,__NF_WEB__:true},plugins:[...base.plugins,webFont,optimized],root:'realm',base:'/',build:{
  ...base.build,assetsDir:'world-assets',outDir:'../dist-web',rolldownOptions:{output:{assetFileNames}}
 }}

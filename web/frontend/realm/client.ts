@@ -1,7 +1,17 @@
 import type {Save} from '../toy/progress'
+import type {Hero} from '../toy/game'
 import type {Report} from '../toy/Battle'
-export type Identity={id:string;name:string;guest:boolean;password:boolean;linked:string[];enabled:string[]}
-export type World={account:Identity;save:Save;rev:number}
+export type Archive={id:string;name:string;heroes:Hero[];coins:number;level:number;rev:number}
+export type QQPreview={name:string;heroes:number;coins:number;webCoins?:number;guestHeroes:number;guestCoins:number;switching:boolean;proof:string;linked:boolean}
+export type Platform='web'|'qq'|'hupu'|'bili'
+export type Identity={
+ id:string;name:string;guest:boolean;password:boolean;linked:string[];enabled:string[]
+ portable?:boolean;platform?:Platform
+ unified?:boolean;saveId?:string;botActive?:boolean
+ preview?:boolean;parked?:boolean;archives?:Archive[]
+ qqHistory?:{fights:number;wins:number;stages:number;boss:string;items:number;points:number;webCoins?:number;webItems?:number}
+}
+export type World={account:Identity;save:Save;rev:number;preview?:boolean;portable?:boolean}
 export type Outcome={save:Save;rev:number;message?:string;report?:Report}
 export type Commit=(op:string,...args:unknown[])=>Promise<boolean>
 export class RemoteError extends Error{

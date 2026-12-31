@@ -1,0 +1,91 @@
+.triadSwitch{--hairline:1px solid #9470435e;--bronze:#885527;color:var(--ink);width:100%;min-width:0}
+.triadModes{display:flex;justify-content:center;isolation:isolate;border:1px solid #9c753b88;background:#fff9eeb3;margin-bottom:10px}
+.triadModes button{flex:1;min-height:38px;font:bold 16px/1 KaiTi,serif;letter-spacing:.05em}
+.triadModes button[aria-pressed=true]{background:#163d3c;color:#fff1cf;box-shadow:inset 0 0 0 2px #f8efd9,inset 0 0 0 3px #986e34}
+.triadModes small{font:12px Georgia;letter-spacing:0;opacity:.9;color:inherit}
+.triad{font-size:14px;overflow-wrap:anywhere;text-align:left}
+.triadBanner{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:12px 15px;background:linear-gradient(90deg,#fdf5e6cb,#fffaf173,#fbf3e2dc),url('./river.png') center 63%/cover;border:3px double #805527;box-shadow:0 3px 7px #53350d15}
+.triadBanner h1{font:clamp(26px,8vw,37px)/1.2 brush,KaiTi,serif;letter-spacing:.06em}
+.triadBanner>div:last-child{text-align:right}
+.triadBanner strong{font:bold 29px Georgia,serif;color:var(--red)}
+.triad small,.triadResult small{display:block;font:12px/1.5 system-ui,sans-serif;color:#695335}
+.triadBanner>b{font:20px KaiTi,serif;color:#933723}
+.triadLine,.triadRow,.triadLookup{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.triadLine{min-height:42px}
+.triadLine>b{margin-right:auto;font:bold 17px KaiTi,serif}
+.triadLine button,.triadLink,.triadEdit button{color:var(--red);min-height:38px;font-weight:600}
+.triadParty,.triadConfirm>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.triadParty{margin-bottom:12px}
+.triadParty button,.triadConfirm>div span{display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:flex-start;min-width:0;position:relative;gap:1px}
+.triadParty button{padding:9px 3px 6px;border:1px solid #ae864d94;box-shadow:inset 0 0 0 3px #fff9ec,inset 0 0 0 4px #ba995750;background:linear-gradient(#fffaf091,#fffbf2eb)}
+.triadParty .portrait,.triadConfirm .portrait{width:clamp(49px,15vw,75px);margin-bottom:4px;object-fit:cover;outline:1px solid #9675448a;outline-offset:1px}
+.triadParty i{position:absolute;left:5px;top:4px;z-index:1;background:#173e3e;color:#ffeece;writing-mode:vertical-rl;font:bold 12px/1.4 KaiTi,serif;padding:4px 0;letter-spacing:.14em}
+.triadParty button:first-child i{background:#9c2b1b}
+.triadParty span{margin:auto;font-size:15px;color:var(--bronze);min-height:80px;display:grid;place-content:center}
+.triadParty b,.triadParty small,.triadRow b,.triadConfirm span b,.triadResult span b{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.triad p{font:13px/1.6 system-ui,sans-serif;text-align:center;margin:8px 0;color:#705b40}
+.triad p[role=alert]{color:#a52c17}
+.triadEdit{background:#f9f0dda8;border:var(--hairline);text-align:center;padding:2px 5px 8px;margin:0 0 8px}
+.triadEdit button{font:14px KaiTi,serif;min-height:36px;padding:4px 9px;border:var(--hairline);margin:3px}
+.triadEdit button[aria-pressed=true]{background:#204342;color:#fff5de}
+.triadLookup{gap:0;margin:0 0 6px}
+.triadLookup input,.triad textarea{display:block;flex:1;min-width:0;width:100%;font-size:15px;background:#fffaf1c4;padding:8px 10px;border:var(--hairline);color:#193a39;border-radius:0;min-height:40px;user-select:text;-webkit-user-select:text}
+.triad textarea{font:13px/1.45 monospace;margin-bottom:10px;height:70px}
+.triadLookup button,.triadDuel{min-height:40px;color:#fff4d8;background:#1a4140;padding:0 14px;font-weight:bold}
+.triadRow{border-top:var(--hairline);min-height:62px;padding:5px 2px;background:#fff9ef80}
+.triadRow>span{flex:1;min-width:0}
+.triadRow strong,.triadLine strong{color:var(--red)}
+.triadRow .triadDuel,.triadConfirm .triadDuel{background:#982f21;box-shadow:inset 0 0 0 2px #942812,inset 0 0 0 3px #cc9756}
+.triadFaces{display:flex;padding-left:8px}
+.triadFaces .portrait{margin-left:-8px;width:clamp(30px,9vw,42px);border:1px solid #96774e;background:#fff9ef}
+.triadConfirm{text-align:center;background:#fffaeeea;border:3px double #9a673c;padding:12px 6px;margin-top:10px}
+.triadConfirm>div{margin-top:12px}
+.triadConfirm>button{min-width:100px;min-height:40px}
+.triad p.triadNote{margin:14px auto 8px;padding-top:8px;border-top:var(--hairline);font-size:12px}
+.triadStrip{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:6px auto}
+.triadStrip>div{display:flex;gap:4px}
+.triadStrip>div:nth-child(2){order:3;flex-direction:row-reverse}
+.triadStrip span{width:clamp(28px,8vw,40px);display:block}
+.triadStrip .portrait{display:block}
+.triadStrip .out{opacity:.28;filter:grayscale(1)}
+.triadStrip .in{outline:2px solid #a4341c;animation:triadIn .38s ease-out}
+.triadStrip b{font:bold 14px KaiTi,serif}
+@keyframes triadIn{from{opacity:.1;transform:translateY(-8px)}}
+@media(prefers-reduced-motion:reduce){.triadStrip .in{animation:none}}
+.triadResult{width:100%;background:#fff9edaa;border-block:var(--hairline);padding:6px 0}
+.triadSwitch .battle>h2{font-size:clamp(19px,5.6vw,26px);letter-spacing:.025em;white-space:nowrap}
+.triadSwitch .battle>h2:before,.triadSwitch .battle>h2:after{content:none}
+.triadVerdict{font:32px brush,KaiTi,serif;letter-spacing:.12em;margin:0}
+.results[data-outcome="胜"] .triadVerdict{color:var(--red)}
+.triadResult strong{display:block;color:var(--red);font:600 14px KaiTi,serif;margin:5px auto}
+.triadResult>div:not(.triadVerdict){display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));align-items:center;gap:4px;border-top:var(--hairline);font-size:13px;padding:5px}
+.triadResult>div>b{writing-mode:vertical-rl;color:var(--bronze)}
+.triadResult small{font-size:11px}
+@media(max-width:600px){
+  .triadSwitch{height:100%;display:flex;flex-direction:column}
+  .triadModes{margin-bottom:6px;flex:none}
+  .triadSwitch>.arena:has(.arenaBody){flex:1;min-height:0;height:auto}
+  .triadWrap{min-height:0;overflow:auto}
+  .triadBanner{padding:9px}
+  .triadLine{gap:6px}
+  .triadRow{gap:6px}
+  .triadModes button{font-size:15px;min-height:36px}
+  .triadSwitch .results,.triadSwitch .battle{margin-block:0}
+  .triadSwitch .battle .actions{position:sticky;bottom:0;background:#f8f6f1;z-index:2}
+  .triadSwitch .battle .arenaInk{width:min(100%,max(190px,calc((100cqh - 390px)*600/430)))}
+}
+@container play (height < 630px){
+  .triadSwitch .battle .duelists.showPair{margin-block:3px}
+  .triadSwitch .battle .battleLine{font-size:12px;min-height:2.9em;margin-block:4px}
+  .triadSwitch .battle .actions button{min-height:38px}
+  .triadSwitch .triadStrip{margin:4px auto}
+  .triadResult .triadVerdict{font-size:24px}
+}
+@media(max-width:359px){
+  .triadBanner small{font-size:11px}
+  .triadParty button{font-size:13px}
+  .triadParty .portrait{width:44px}
+  .triadParty small{font-size:11px}
+  .triadLine>b{font-size:15px}
+  .triadLine{font-size:13px}
+}

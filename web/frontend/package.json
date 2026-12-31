@@ -13,6 +13,9 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "build:world": "tsc -p realm && vite build --config realm/vite.config.mjs",
     "start:world": "node server/start.mjs",
+    "preview:saves": "node server/preview-saves.mjs",
+    "preview:portable": "node server/preview-portable.mjs",
+    "test:saves": "node --test server/continuity.test.mjs server/qq-*.test.mjs server/linked-saves.test.mjs server/save-*.test.mjs",
     "serve:world": "node server/production.mjs",
     "test:world": "node --test server/world.test.mjs"
   },

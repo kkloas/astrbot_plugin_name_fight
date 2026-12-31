@@ -1,0 +1,162 @@
+.trialSeal,.trialGuide{font:13px/1.5 "Microsoft YaHei",sans-serif;color:#77471d;background:#f2dfb85c;border-block:1px solid #aa814144;padding:6px 2px}
+.trialGuide{width:min(100%,680px);min-height:34px}
+.trialGuide b{color:var(--red);border-right:1px solid var(--line);padding-right:8px}
+.ledger .trialTip{font-size:13px;line-height:1.6;margin:8px 0 14px}
+.accountSheet .trialSeal a{font-size:13px;padding:4px;color:var(--red);font-weight:bold}
+.credentials .qqRecover,.archiveActions button,.fileReserve button{
+ background:var(--ink);color:#fff6dd;border:1px solid var(--ink);border-radius:3px;min-height:42px;
+ box-shadow:inset 0 0 0 2px var(--ink),inset 0 0 0 3px #d2b7838a
+}
+.credentials .qqRecover{width:100%;font-weight:600;letter-spacing:.08em}
+.ledger .qqRecover{margin-bottom:8px}
+.ledger .trialSeal~.credentials{margin-bottom:10px}
+.credentials.saveCompare p{font-size:14px;margin:12px 0}
+.fileBody:has(.saveCompare)>.fileOverview,.fileBody:has(.saveCompare)>p{display:none}
+.saveCompare .fileStrip{display:grid;grid-template-columns:1fr auto;padding:12px 14px;text-align:left;background:#f4e9d0a3;border:1px solid var(--line);margin-bottom:8px}
+.saveCompare .destination{background:linear-gradient(135deg,#f7f4de,#dee7d8);border-color:#38665880}
+.fileStrip strong{overflow-wrap:anywhere}
+.fileStrip small{grid-column:2;grid-row:1;align-self:center;color:#76532a}
+.fileBalance{display:block;color:#6f604b;font-size:13px;grid-column:1/-1;margin-top:4px}
+.fileBalance b{font-size:16px;color:var(--red);font-variant-numeric:tabular-nums}
+.accountSheet h3,.saveCompare h3{font:600 16px/1.6 "Microsoft YaHei",sans-serif;letter-spacing:.04em;margin:0 0 10px}
+.shell>dialog[open]:has(>.accountSheet){
+ width:min(94%,444px);display:flex;flex-direction:column;overflow:hidden;
+ padding:18px clamp(12px,4vw,22px) 10px;background:linear-gradient(#f8efdac9,transparent 180px),var(--paper)
+}
+.shell>dialog:has(>.accountSheet)>h2{font-size:29px;margin-bottom:12px}
+.accountSheet{display:flex;flex-direction:column;min-height:0;overflow:auto;overscroll-behavior:contain}
+.fileOwner{display:flex;gap:12px;align-items:center;text-align:left;padding:12px 4px;border-block:1px solid var(--line)}
+.trialSeal+.fileOwner{border-top:0}
+.fileOwner .seal{font:28px/1 brush,serif;flex:none;width:40px;height:42px}
+.fileOwner div{min-width:0}
+.fileOwner strong,.fileArchive strong,.fileTransfer strong{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.fileOwner strong{font:23px/1.25 brush,serif}
+.fileOwner small{flex:none;color:#8b4528;margin-left:auto;border:1px solid #ae6f4f99;padding:2px 7px;font-size:12px}
+.fileTabs{position:sticky;top:0;z-index:1;display:flex;gap:2px;background:var(--paper);border-bottom:1px solid var(--line)}
+.fileTabs button{min-height:44px;flex:1;color:#644e39;font-size:14px}
+.fileTabs button[aria-pressed=true]{background:linear-gradient(transparent,#a52d1f0e);color:var(--red);font-weight:600;box-shadow:inset 0 -2px var(--red)}
+.fileTabs b{font-size:12px;color:var(--red);font-weight:600}
+.unifiedSheet .fileTabs button{padding-inline:2px;gap:3px;white-space:nowrap}
+.unifiedSheet .fileOwner code{letter-spacing:0;overflow-wrap:anywhere}
+.unifiedSheet .profileNo{display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line);padding-bottom:9px}
+.unifiedSheet .passport .saveHint{background:#e9dfc269;text-align:left;border-inline-start:2px solid #ad8244;padding:8px 10px;margin:6px auto 12px}
+.unifiedSheet .passport:has(.saveCompare,.credentials form,.login-shell)>:not(.credentials){display:none}
+.unifiedSheet .worldRecord{display:block;color:var(--ink);border-top:1px solid var(--line);padding-block:12px;font-weight:600}
+.shell .pendingGroup,.cloudConflict a{display:block;padding:10px;text-align:center;font-size:14px;color:#97341f;background:#f8e9cf}
+.unifiedSheet .fileBody:has(.saveCompare,.credentials form,.login-shell){padding-top:4px}
+.fileBody{padding:12px 4px 4px;overflow-y:auto;overscroll-behavior:contain}
+.fileBody .credentials form{padding-top:4px}
+.fileBody .credentials .link{font-weight:400;color:#724426}
+.fileBody .primary,.saveCompare .primary{width:100%;min-height:46px;font-size:20px;letter-spacing:.02em;gap:8px;margin-top:12px}
+.fileBody p[role=alert]{color:var(--red)}
+.fileOverview{display:flex;padding:12px 0;background:linear-gradient(90deg,#e1d7b65c,#fbf5e7a6,#e1d7b65c);margin-bottom:12px}
+.fileOverview span{flex:1;color:#745c3b;font-size:13px}
+.fileOverview span+span{border-left:1px solid var(--line)}
+.fileOverview b{display:block;color:var(--ink);font-size:17px;margin-top:2px}
+.fileArchive,.fileHistory{text-align:left}
+.fileArchive{padding:12px;margin:10px 0 16px;background:#fffaf0;border:1px solid #b09365}
+.fileArchive h3,.fileHistory h3{display:flex;align-items:center;gap:8px}
+.fileArchive h3:after,.fileHistory h3:after{content:"";border-bottom:1px solid var(--line);flex:1}
+.fileHistory dl{display:grid;grid-template-columns:auto 1fr;gap:6px;font-size:14px;margin:0 0 12px}
+.fileHistory dt{color:#755e42}
+.fileHistory dd{text-align:right;margin:0;overflow-wrap:anywhere}
+.fileArchive .fileBalance{margin:0 0 8px}
+.fileArchive strong{font-size:14px}
+.fileFighter,.fileReserve{display:flex;gap:12px;align-items:center;text-align:left}
+.fileFighter{flex:1;min-width:0;padding:6px 0}
+.fileFighter span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fileFighter small{display:block;color:#875720;margin-top:2px}
+.fileFighter .portrait,.swapGrid .portrait{width:42px;height:46px;object-fit:cover;flex-shrink:0;border:3px double #a28a5e;border-radius:3px}
+.fileReserve{padding:6px 0;border-top:1px solid var(--line)}
+.fileReserve button{padding:4px 18px;font-size:14px}
+.archiveActions{display:flex;gap:8px;font-size:14px;margin-top:10px}
+.archiveActions button{flex:1}
+.archiveActions button:first-child{background:transparent;color:var(--ink);box-shadow:none;border-color:#44615b88}
+.swapGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.swapGrid button{border:1px solid var(--line);justify-content:flex-start;padding:4px;font-size:14px}
+.swapGrid span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.emptyReserve{display:grid;justify-items:center;gap:10px;padding:8px 0 24px;color:#78644e;font-size:14px}
+.emptyReserve i{font:44px/1.3 brush,serif;width:60px;opacity:.54;border:3px double currentColor;transform:rotate(-6deg)}
+@media(max-height:560px){
+ .accountSheet .fileBody{overflow:visible}
+ .accountSheet .fileOwner{padding:5px}
+}
+@media(max-width:360px){
+ .fileTabs button,.trialGuide,.trialSeal,.accountSheet .trialSeal a{font-size:12px}
+ .credentials .primary:before,.credentials .primary:after{display:none}
+ .accountSheet .fileOwner{gap:6px}
+ .accountSheet .fileOwner small{padding:2px 4px}
+}
+.passportGate>span{font-size:13px;letter-spacing:2px;color:#884820}
+.passportGate h2{font:600 29px/1.5 KaiTi,serif;letter-spacing:.13em;margin:6px 0}
+.passportGate p,.passportGate>small{font:13px/1.7 "Microsoft YaHei",sans-serif;color:#6d5c49}
+.passportGate [role=alert]{color:var(--red)}
+.passportGate>div,.saveDoors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.passportGate>div{margin:20px 0}
+.passportGate button{min-height:80px;flex-direction:column;gap:3px;background:linear-gradient(145deg,#fffbed,#ebdfc7);border:1px solid #ae9468;outline:1px solid #b9976d75;outline-offset:-4px}
+.passportGate b{font:600 19px/1.3 KaiTi,serif}
+.passportGate button small{font-size:12px}
+.passportGate button:hover,.passportGate button:focus-visible,.saveDoors button:first-child,.changeWorld button[aria-pressed=true]{color:#fff5d9;background:#224844;outline-color:#ccb07b}
+.portableDoor{width:100%}
+.passport{font-size:14px}
+.passport .link{min-height:40px}
+.passport p[role=status]{background:#3654480e;color:#244942;border-left:2px solid #365448;text-align:left;padding:6px 12px;margin-top:0}
+.saveDoors button,.saveAction{min-height:46px;border:1px solid var(--ink);border-radius:3px;font-weight:600;font-size:15px}
+.saveDoors button:first-child{outline:1px solid #d1b37884;outline-offset:-4px}
+.saveDoors svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.saveAction,.saveOther{width:100%;margin-top:10px}
+.saveOther{min-height:42px;justify-content:space-between;border-block:1px solid var(--line)}
+.saveOther span,.fileRecord small,.saveOption span,.saveStamp small{color:#725c44;font-size:13px}
+.saveOther span{color:var(--red)}
+.saveSync{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#725c44}
+.saveSync button{min-height:40px;color:#16504a;font-size:13px;font-weight:600}
+.originRecord{text-align:left;border-top:1px solid var(--line);color:#725c44;font-size:13px}
+.originRecord summary{cursor:pointer;padding:9px 0}
+.originRecord p{margin-top:0}
+.changeWorld{margin-top:18px}
+.changeWorld h3{display:flex;align-items:center;gap:10px;font-size:14px}
+.changeWorld h3:before,.changeWorld h3:after{content:"";border-bottom:1px solid var(--line);flex:1}
+.changeWorld>div{display:flex;gap:5px}
+.changeWorld button{border:1px solid #29595270;min-height:40px;flex:1;white-space:nowrap;font-size:13px}
+.changeWorld button:last-child{flex:1.35}
+.changeWorld button[aria-pressed=true]{opacity:1}
+.passport .codeSlip{padding:12px;background:#f7ecd6;border:1px solid var(--line);color:#765833}
+.codeSlip input,.importField input{display:block;width:100%;border:1px solid #b09d7c;background:#fffdf6;color:var(--ink);font:16px/1.5 monospace;border-radius:2px;padding:10px;margin-top:10px}
+.codeSlip input{text-align:center;letter-spacing:.02em;font-size:clamp(14px,4.3vw,20px);font-weight:700;padding-inline:3px}
+.codeSlip button{min-height:38px;color:var(--red);font-weight:bold}
+.importField label{font-size:16px;font-weight:bold}
+.saveStamp,.saveOption,.fileRecord{display:block;position:relative;width:100%;text-align:left;overflow-wrap:anywhere;border:1px solid var(--line);padding:9px 12px;margin-bottom:8px}
+.saveStamp{background:#f6ecd8;line-height:1.75}
+.saveStamp div:first-child{display:flex;justify-content:space-between;color:#73522a;font-size:13px}
+.saveStamp div:first-child b{color:var(--red)}
+.saveStamp strong{margin-right:6px}
+.saveStamp:nth-of-type(2){background:#2347430a;border-color:#23474355}
+.saveStamp:nth-of-type(3){background:#f5e6bf;border:1px solid #b48240}
+.saveOption{padding-left:36px}
+.saveOption:before{content:"";position:absolute;top:12px;left:12px;width:12px;height:12px;border-radius:50%;border:1px solid var(--ink)}
+.saveOption[aria-pressed=true]:before{background:#234743;box-shadow:inset 0 0 0 2px #fff8e9}
+.saveOption span,.fileRecord small{display:block;margin-top:3px;line-height:1.6}
+.saveOption[aria-pressed=true],.fileRecord:hover,.saveAction:hover{background:#2347430d;border-color:var(--ink)}
+.fileRecord{padding-right:28px}
+.fileRecord:after{content:"›";position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--red);font-size:20px}
+.compareFiles .fileWarning{text-align:left;color:#934429}
+.accountSheet:has(.compareFiles) .fileOwner{display:none}
+.compareFiles .saveStamp{padding:6px 10px;line-height:1.55}
+.compareFiles .saveOption{padding-block:7px}
+.compareFiles:has(.saveOption[aria-pressed=true]) .saveOption[aria-pressed=false]{min-height:40px}
+.compareFiles:has(.saveOption[aria-pressed=true]) .saveOption[aria-pressed=false] span{display:none}
+.compareFiles button.saveOption[aria-pressed=true]{background:#234743;border-color:#234743;color:#fff8e9}
+.compareFiles button.saveOption[aria-pressed=true] span{color:#f4e7ce}
+.compareFiles button.saveOption[aria-pressed=true]:before{background:#fff8e9;border-color:#fff8e9;box-shadow:inset 0 0 0 2px #234743}
+.mergeResult{background:#f5e6bf;border:1px solid #b48240;text-align:left;font-size:13px;line-height:1.85;padding:7px 9px}
+.mergeResult b{color:#912a1b;margin-right:10px}
+.mergeResult span{display:inline-block}
+.saveConfirm{display:flex;align-items:center;padding:8px 0 0;gap:8px}
+.accountSheet .saveConfirm .link{width:24%;font-size:15px}
+.accountSheet .saveConfirm .primary{margin:0;min-width:0;flex:1;font-size:19px}
+@media(max-width:360px){
+ .changeWorld button{font-size:12px}
+ .saveDoors button{font-size:14px}
+ .passportGate b{font-size:16px}
+ .passport .primary:before,.passport .primary:after{display:none}
+}

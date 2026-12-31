@@ -19,6 +19,8 @@ import './toy.css';
 import './effects.css';
 import './forge.css';
 import './shop.css';
+import { TriadSwitch } from './TriadPanel';
+import { biliTriad } from './triadBili';
 import Arena, { Newcomer } from './Arena';
 import { Forge, Result } from './Forge';
 import { conflictMessage } from './cloud';
@@ -441,9 +443,10 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
       {screen === 'duel' && !hero && <Newcomer watch={watchLetter} reconnect={arena.reconnect} online={arena.online && !!arena.lobby} invitation={invitation} recruit={ticket=>{
         setInvitation(ticket);commit(s=>{s.invitation=ticket;});go('pack');
       }}/>}
-      {screen === 'duel' && hero && <Arena weekly={weekly} human={human} heroes={heroes} active={active} client={arena}
+      {screen === 'duel' && hero && <TriadSwitch heroes={heroes} active={active} friendly transport={action=>biliTriad(action,save.cloudSlot)}>
+        <Arena weekly={weekly} human={human} heroes={heroes} active={active} client={arena}
         offline={save.offlineReports} invitation={invitation} clearInvitation={()=>setInvitation('')}
-        select={i=>commit(s=>{s.active=i;})} start={start} simulate={simulate} share={share} play={playMatch} />}
+        select={i=>commit(s=>{s.active=i;})} start={start} simulate={simulate} share={share} play={playMatch} /></TriadSwitch>}
       {screen === 'journey' && <Journey {...props} stage={stage} select={setStage} start={run} summon={summon}
         team={() => setModal('team')} recruit={() => go('pack')} />}
       {screen === 'shop' && <Shop {...props} train={train} mirror={mirror} open={(kind='trio') => { go('pack'); setEdition(kind); }} summon={summon} />}

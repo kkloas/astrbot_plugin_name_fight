@@ -88,7 +88,7 @@ function Letter({client,hero,start,play,share,invitation,clearInvitation,trackLe
   const received=useMemo(()=>readReport(digits),[digits]);
   const actions=useRef<HTMLDivElement>(null);
   const short = digits.length===6 && /^\d+$/.test(digits);
-  const opponent = short ? (target?.ticket===digits ? decode(target.card) : null) : decode(digits);
+  const opponent = short ? (target?.ticket===digits ? decode(target.card) : null) : /^\d+$/.test(digits) ? decode(digits) : null;
   const kind=short?'short':'long';
   const isInvite=!!opponent && !received && (short || digits!==code(hero));
   useEffect(()=>{
@@ -143,7 +143,7 @@ function Letter({client,hero,start,play,share,invitation,clearInvitation,trackLe
     if (response?.match) play(response.match,false);
   }
   return <>
-    {!client.online && !received && !opponent && <div className="post offlinePost">
+    {!hero.qqFighter && !client.online && !received && !opponent && <div className="post offlinePost">
       <span>我的战力 <strong>{power(hero)}</strong></span>
       <button onClick={async()=>{
         const text=challengeText(hero);
@@ -183,7 +183,8 @@ function Letter({client,hero,start,play,share,invitation,clearInvitation,trackLe
             digits?'战书或战报不完整，请核对内容':'识别后可查看对手的六维、武学和战力')}</div>
         {opponent && <Stats card={opponent}/>}
         {trackLetter && isInvite && <p className="offlineHint">对方离线也能接战 · 切磋不扣排位次数</p>}
-        <button className="primary" disabled={!opponent || busy} onClick={accept}>接下战书</button>
+        {hero.qqFighter&&opponent&&!short?<p>群侠客请使用本服六位擂台码约战，或换一位侠客接长码。</p>:
+          <button className="primary" disabled={!opponent || busy} onClick={accept}>接下战书</button>}
       </>}
     </div>
     {!client.online && <p className="offlineHint">{received?'观看后可用当前侠客再约一战。':'按好友分享时的阵容切磋。打完可复制战报发给好友回看。'}</p>}

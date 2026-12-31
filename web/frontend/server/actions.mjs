@@ -57,6 +57,9 @@ export function apply(player,s,command,lobby){
   requireRule(Array.isArray(command)&&command.length<=5)
   const [op,a,b,c]=command
   const hero=s.heroes[s.active]
+  if(op==='letter'&&hero?.qqFighter)throw new Refusal('群侠客请用六位擂台码约战，或直接参加排位')
+  if(['feed','breakthrough','reroll'].includes(op)&&hero?.qqFighter&&!hero.qqFighter.raw)
+    throw new Refusal('缺少原始属性，暂时保留此侠客的原貌')
   p.refresh(s);p.visit(s)
   const h=initHonor(s)
   const bag={...s.bag}
@@ -92,6 +95,11 @@ export function apply(player,s,command,lobby){
     }
     case 'join':
       requireRule(index(a,p.slots)&&a<=s.heroes.length&&s.choice?.slot!==a)
+      requireRule(b===true?s.forged:s.summon?.title&&s.bag.special_summon_token>0)
+      if(s.heroes[a]){
+        p.identifyRoster(s)
+        ;(s.vault??=[]).push(s.heroes[a])
+      }
       if(b===true){requireRule(s.forged);p.storeForged(s,a)}
       else{requireRule(s.summon?.title);p.recruitSummon(s,a)}
       if(c)journey.leadTeam(s,a)
@@ -125,6 +133,7 @@ export function apply(player,s,command,lobby){
       requireRule(s.mirrorPreview?.slot===a&&game.isPortraitId(b))
       message=p.useMirror(s,s.mirrorPreview,b)
       requireRule(message,'立绘选项已更新，请重新打开易容镜')
+      if(s.heroes[a].qqFighter)delete s.heroes[a].qqFighter.portrait
       delete s.mirrorPreview
       break
     case 'claim':

@@ -17,11 +17,6 @@ class RuleError extends Error {}
 function check(condition,message) {
   if (!condition) throw new RuleError(message);
 }
-function unpack(code) {
-  const card = typeof code === 'string' && code.length <= 26 && decode(code);
-  check(card,'战书数据有误，请重新摆擂');
-  return card;
-}
 function standOf(p) {
   if (p?.ticket) return {ticket:p.ticket,card:p.card,rating:p.rating,games:p.games,expires:p.expires};
 }
@@ -33,6 +28,11 @@ function view(row,id) {
 }
 
 export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>randomInt(2**32), {web=false}={}) {
+  function unpack(value) {
+    const card=typeof value==='string' && (web||!value.startsWith('Q1:')) && decode(value);
+    check(card,'战书数据有误，请重新摆擂');
+    return card;
+  }
   const db = new DatabaseSync(filename);
   if (filename !== ':memory:') {
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');

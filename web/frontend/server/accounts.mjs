@@ -5,15 +5,19 @@ import {fresh,refresh,visit} from '../toy/progress.ts'
 import {code} from '../toy/game.ts'
 import {createArena,verifiedArena} from '../toy/arena-service.mjs'
 import {apply,initHonor,requireRule as check,Refusal} from './actions.mjs'
+import {continuity} from './continuity.mjs'
+import {linkedSaves} from './linked-saves.mjs'
+import {createTriad} from './triad.mjs'
 const derive=promisify(scrypt)
 const random=()=>randomBytes(32).toString('base64url')
 const hash=value=>createHash('sha256').update(value).digest('hex')
 const providers=['bilibili','hupu']
 export const lifetime=7*86400
-export function accounts(directory,adapters={}){
+export function accounts(directory,adapters={},roster,saveCenter,botFile){
  const db=new DatabaseSync(directory+'/accounts.sqlite')
+ check(!(botFile&&(roster||saveCenter)),'模拟存档不能接入真实数据库')
  const arena=createArena(directory+'/arena.sqlite',undefined,undefined,{web:true})
- db.exec(`PRAGMA journal_mode=WAL;
+ db.exec(`PRAGMA busy_timeout=4000; PRAGMA journal_mode=${botFile?'DELETE':'WAL'};
  CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT UNIQUE, salt TEXT, secret BLOB, rev INTEGER DEFAULT 0, state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(ticket TEXT PRIMARY KEY,owner TEXT NOT NULL,expires INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS links(provider TEXT,subject TEXT,owner TEXT,PRIMARY KEY(provider,subject),UNIQUE(owner,provider));
@@ -23,10 +27,14 @@ export function accounts(directory,adapters={}){
  const user=id=>one('SELECT * FROM users WHERE id=?',id)
  const links=id=>db.prepare('SELECT provider FROM links WHERE owner=?').all(id).map(r=>r.provider)
  const current=token=>one('SELECT users.* FROM users JOIN sessions ON users.id=sessions.owner WHERE ticket=? AND expires>?',hash(token),Date.now())
+ const live=botFile?linkedSaves({db,one,run,user,create,current,session,hash},botFile):null
+ const saves=continuity({db,one,run,links,user,current,create,link,session,roster,live})
+ const center=saveCenter?.({db,one,run,user,create,current,session,hash})
+ const triad=createTriad(db)
  const verified=verifiedArena(arena,token=>{
-   const u=current(token)
+   const u=live?live.player(token):current(token)
    check(u,'请重新登录',401)
-   return {subject:u.id,roster:JSON.parse(u.state).heroes.map(h=>({heroId:h.heroId,card:code(h)}))}
+   return {subject:center?.arenaId(token)??u.id,roster:JSON.parse(u.state).heroes.map(h=>({heroId:h.heroId,card:code(h)}))}
  })
  function create(name,login=null,salt=null,secret=null){
    const id='NF'+randomBytes(6).toString('hex').toUpperCase()
@@ -49,16 +57,33 @@ export function accounts(directory,adapters={}){
    const save=JSON.parse(u.state)
    refresh(save);visit(save);initHonor(save)
    const linked=links(u.id)
-   return {account:{id:u.id,name:u.name,password:!!u.login,linked,guest:!u.login&&!linked.length,
+   return {account:{...saves.details(u.id),id:u.id,name:u.name,password:!!u.login,linked,guest:!u.login&&!linked.length,
      enabled:providers.filter(p=>typeof adapters[p]==='function')},rev:u.rev,save}
  }
  async function request(path,token,input,qqIdentity){
    const u=current(token)
-   if(path==='session')return u?snapshot(u):{account:null}
+   if(path==='session'){
+     if(!u)return roster||center?{account:null,preview:!!roster,portable:!!center}:{account:null}
+     if(live)return live.snapshot(token,snapshot)
+     const world=snapshot(u)
+     if(center)center.decorate(token,world)
+     return world
+   }
+   if(live&&path.startsWith('save-'))return live.request(token,path,input)
+   if(live&&['collect','swap','restore'].includes(path))return live.manage(token,path,input,saves)
+   if(center){
+     if(path.startsWith('save-'))return center.request(path,token,input)
+     check(['logout','swap','share','arena','triad','command'].includes(path),'本机模拟仅支持存档操作和游戏指令',404)
+   }
    if(path==='logout'){
      check(!u||input.account===u.id,'当前账号已切换，请刷新',409)
      run('DELETE FROM sessions WHERE ticket=?',hash(token));return {cookie:''}}
-   if(path==='guest'){check(!u,'请先退出当前账号');return session(create(),token)}
+   if(path==='guest'){
+     check(!u,'请先退出当前账号')
+     const g=create()
+     if(roster?.guest)run('UPDATE users SET state=? WHERE id=?',JSON.stringify(roster.guest()),g.id)
+     return session(g,token)
+   }
    if(path==='register'||path==='login'){
      check(input.account===u?.id,'当前登录已变化，请刷新',409)
      const {name,password}=input
@@ -75,27 +100,18 @@ export function accounts(directory,adapters={}){
      }
      check(!one('SELECT id FROM users WHERE login=?',login),'江湖名已被使用',409)
      if(u){
+       check(!saves.holder(u.id),'该游客进度已由江湖主档保管，请用 QQ 返回主档',409)
        check(current(token)?.id===u.id&&!user(u.id).login,'当前登录已变化',409)
        run('UPDATE users SET name=?,login=?,salt=?,secret=? WHERE id=?',name,login,salt,secret,u.id)
        return session(u,token)
      }
      return session(create(name,login,salt,secret),token)
    }
-   if(path==='qq'){
+   if(path==='qq'||path==='qq-preview'){
      check(input.confirm===u?.id,'当前登录已变化，请刷新',409)
-     const q=await qqIdentity()
-     check(q?.userId,'请先完成 QQ 群验证',401)
-     const subject=String(q.userId)
-     if(u){
-       check(input.confirm===u.id&&current(token)?.id===u.id,'请确认要绑定的江湖号')
-       link('qq',subject,u.id)
-       return session(u,token)
-     }
-     const record=one("SELECT owner FROM links WHERE provider='qq' AND subject=?",subject)
-     const player=record?user(record.owner):create(q.displayName?.slice(0,18))
-     link('qq',subject,player.id)
-     return session(player,token)
+     return saves.qq(path,token,input,await qqIdentity())
    }
+   if(['collect','swap','restore'].includes(path))return saves.manage(path,token,input)
    if(path==='exchange'||path==='pair'){
      const provider=input.provider
      check(providers.includes(provider)&&typeof adapters[provider]==='function','该平台尚未开通可信身份验证',503)
@@ -123,6 +139,10 @@ export function accounts(directory,adapters={}){
    check(u,'登录已过期，请重新登录',401)
    if(path==='share')return {ok:true}
    check(input.account===u.id,'当前账号已切换，请刷新',409)
+   if(path==='triad'){
+     const play=p=>triad(center?.arenaId(token)??p.id,JSON.parse(p.state).heroes,input.action)
+     return live?live.player(token,play):play(u)
+   }
    if(path==='arena'){
      try{return await verified(token,input.action)}
      catch(e){
@@ -132,7 +152,9 @@ export function accounts(directory,adapters={}){
      }
    }
    if(path==='command'){
+     if(live)return live.command(token,input,arena)
      check(input.rev===u.rev,'存档已更新，请刷新后继续',409)
+     if(center)return center.command(token,u,input.command,arena)
      const s=JSON.parse(u.state)
      const result=apply(u,s,input.command,()=>arena.totals('verified:'+u.id))
      const write=run('UPDATE users SET state=?,rev=rev+1 WHERE id=? AND rev=?',JSON.stringify(s),u.id,u.rev)
@@ -141,5 +163,5 @@ export function accounts(directory,adapters={}){
    }
    throw new Refusal('无效接口',404)
  }
- return {request,close(){arena.close();db.close()}}
+ return {request,bot:live?.bot,lockSubject:live?.lockSubject,close(){arena.close();db.close();roster?.close()}}
 }

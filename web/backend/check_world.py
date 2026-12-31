@@ -19,6 +19,7 @@ def verify():
         os.environ.update(NFIGHT_PUBLIC_ORIGIN=origin, NFIGHT_DB_PATH=str(path / "fighters.db"),
                           NFIGHT_WORLD_DIR=directory, NFIGHT_WORLD_SOCKET=str(path / "realm.sock"))
         from web.backend import app
+        from bot_saves import BotSaves
         from web_auth import WebIdentity
 
         process = subprocess.Popen(["node", "server/production.mjs"], cwd=root / "web/frontend")
@@ -56,6 +57,13 @@ def verify():
                 assert post("qq", confirm=account)["id"] == account
                 assert post("session")["account"]["linked"] == ["qq"]
                 assert post("command", account=account, rev=0, command=["sign"])["save"]["coins"] == 50
+                bot = BotSaves(app.repo.db_path)
+                assert client.post("/api/v1/bot-saves", json={"subject": "10000001", "action": "status"}).status_code == 404
+                assert bot._request("10000001", "status")["coins"] == 50
+                assert bot._request("10000001", "backup")["ok"]
+                current = post("session")
+                assert current["account"]["botActive"]
+                assert post("save-list", account=account, rev=current["rev"])["history"][0]["coins"] == 50
                 post("logout", account=account)
                 assert post("session")["account"] is None
                 assert post("qq")["id"] == account

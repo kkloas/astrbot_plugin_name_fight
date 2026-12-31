@@ -83,6 +83,7 @@ except ImportError:
 
 try:
     from .web_auth import WebAuthRepository, qq_group_identity
+    from .bot_saves import BotSaves, private_subject
     from .battle_delivery import (
         BATTLE_SEND_TIMEOUT_SECONDS,
         BattleDeliveryState,
@@ -90,6 +91,7 @@ try:
     )
 except ImportError:
     from web_auth import WebAuthRepository, qq_group_identity
+    from bot_saves import BotSaves, private_subject
     from battle_delivery import (
         BATTLE_SEND_TIMEOUT_SECONDS,
         BattleDeliveryState,
@@ -343,6 +345,7 @@ class Main(Star):
         self.repo = FighterRepository()
         self.world_boss = WorldBossService(self.repo)
         self.web_auth = WebAuthRepository(self.repo.db_path)
+        self.bot_saves = BotSaves(self.repo.db_path)
         self.engine = CombatEngine()
         self.broadcast_delay = float(self.config.get('broadcast_delay', 1.6))
         self._battling_groups: set[str] = set()
@@ -2061,6 +2064,21 @@ class Main(Star):
             return str(exc)
         return await self._bot_accept_team3(event, bot_id, group_id)
 
+    @filter.command("nfsave", alias={"存档", "江湖存档"})
+    async def nfsave(self, event: AstrMessageEvent):
+        event.stop_event()
+        subject = private_subject(event)
+        pending = bool(subject and (
+            self._consume_pending_creation(subject)
+            or self._consume_pending_martial_choice(subject)
+            or self._consume_pending_avatar_upload(subject, consume=False)
+        ))
+        text = event.message_str if subject else ""
+        result = await asyncio.to_thread(
+            self.bot_saves.handle, subject, text, pending_choice=pending
+        )
+        await event.send(event.plain_result(result))
+
     @filter.command("nfweb")
     async def nfweb(self, event: AstrMessageEvent, code: str = ""):
         event.stop_event()
@@ -2083,7 +2101,9 @@ class Main(Star):
 
     @filter.command('fhelp', alias={'帮助'})
     async def help_command(self, event: AstrMessageEvent):
-        await event.send(event.plain_result(join_lines(HELP_LINES)))
+        await event.send(event.plain_result(
+            join_lines(HELP_LINES) + "\n江湖存档 · 请私聊发送「/存档」查看导入导出说明，请勿在群内发送迁移码。"
+        ))
         event.stop_event()
 
 

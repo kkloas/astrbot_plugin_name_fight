@@ -131,6 +131,21 @@ class WebAuthTests(unittest.TestCase):
 
 
 class WebAccountHttpTests(unittest.TestCase):
+    def test_world_gateway_retries_only_with_server_requested_account_lock(self):
+        locked = Mock(status=423)
+        locked.getheader.return_value = "20000001"
+        ok = Mock(status=200)
+        ok.read.return_value = b'{"rev":1}'
+        ok.getheader.return_value = None
+        with patch.object(self.api, "WorldConnection") as connect, patch.object(self.api, "account_lock") as lock:
+            conn = connect.return_value
+            conn.getresponse.side_effect = [locked, ok]
+            response = self.api.world_request("command", {}, b"{}")
+            lock.assert_called_once_with(self.repo.db_path, "20000001")
+            conn.request.assert_called_with("POST", "/api/v1/command", b"{}", {"X-World-Lock": "20000001"})
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("X-World-Lock", response.headers)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.repo = FighterRepository(Path(self.temp.name) / "fighters.db")

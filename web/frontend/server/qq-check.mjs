@@ -6,11 +6,13 @@ import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
-import {once} from 'node:events'
+import {seedRoster} from './qq-roster.mjs'
 const directory=mkdtempSync(join(tmpdir(),'nf-qq-'))
 const db=join(directory,'qq.db'),port=8422,qqPort=8423
+const shared=process.argv.includes('--linked')
+if(shared)seedRoster(db,'90000002')
 const qq=legacy(port,qqPort,db)
-const world=start({directory,port,qqPort})
+const world=start({directory,port,qqPort,botFile:shared?db:undefined})
 const origin='http://127.0.0.1:'+port
 const jar=new Map()
 async function send(path,body){
@@ -41,15 +43,37 @@ WebAuthRepository(db).confirm(sys.argv[2],WebIdentity("20000001","30000001","测
  assert.equal((await send('/api/auth/challenge/exchange',{})).status,'authenticated')
  const before=await send('/api/session/bootstrap')
  assert.equal(before.fighters[0].name,'测试老侠客')
- const linked=await send('/api/v1/qq',{})
+ const initial=await send('/api/v1/qq-preview',{})
+ assert.equal(initial.linked,false)
+ if(shared){
+   assert.equal(initial.heroes,1)
+   await wait(1100)
+ }
+ const linked=await send('/api/v1/qq',{proof:initial.proof})
  const state=await send('/api/v1/session',{})
  assert.equal(state.account.id,linked.id)
  assert.deepEqual(state.account.linked,['qq'])
+ if(shared){
+   assert.equal(state.account.botActive,true)
+   assert.equal(state.save.heroes[0].qqFighter.name,'测试老侠客')
+   assert.equal((await send('/api/v1/save-list',{account:linked.id,rev:state.rev})).others.length,1)
+ }
  await send('/api/v1/command',{account:linked.id,rev:state.rev,command:['sign']})
+ await send('/api/v1/logout',{account:linked.id})
+ const guest=await send('/api/v1/guest',{})
+ const recovery=await send('/api/v1/qq-preview',{confirm:guest.id})
+ assert.equal(recovery.switching,true)
+ assert.equal(recovery.coins,50)
+ await send('/api/v1/qq',{confirm:guest.id,proof:recovery.proof})
+ const restored=await send('/api/v1/session',{})
+ assert.equal(restored.account.id,linked.id)
+ assert.equal(restored.account.archives[0].id,guest.id)
+ assert.equal(restored.save.coins,50)
  const after=await send('/api/session/bootstrap')
- assert.deepEqual(before.wallet,after.wallet)
+ if(shared)assert.equal(after.wallet.points,50)
+ else assert.deepEqual(before.wallet,after.wallet)
  assert.deepEqual(before.fighters,after.fighters)
  assert.ok((await fetch(origin+'/qq/')).ok)
  assert.ok((await send('/api/world-boss')).assets)
- console.log('QQ account, old roster, inventory isolation, boss and Web session passed')
+ console.log('QQ account, old roster, boss and Web session passed, shared =',shared)
 }finally{world.close();qq.kill()}

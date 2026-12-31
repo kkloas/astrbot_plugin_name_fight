@@ -3,6 +3,7 @@ import { extractTicket, type RecordLine } from './ladder.ts';
 
 // Only the public battle codes cross devices. No localHero, nickname, URL or rewards.
 export function challengeText(hero:Card) {
+  if(hero.qqFighter)return '';
   const digits = code(hero);
   const f = fighter(decode(digits)!);
   return '《名战江湖》' + f.stars + '星「' + f.name + '」邀你切磋，一手' + f.martialArt.name +

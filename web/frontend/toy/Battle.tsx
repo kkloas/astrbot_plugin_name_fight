@@ -1,6 +1,7 @@
 import { useDuelSound } from '../src/audio/useDuelSound';
 import { audio } from '../src/audio/player';
 import { battleCues } from '../src/audio/battleCues';
+import type { TriadMatch } from './triad';
 import { Portrait } from './CardView';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { InkStage, poseAt } from '../src/battle/InkStage';
@@ -26,7 +27,7 @@ const prepareSounds=(battle:Parameters<typeof battleCues>[0])=>audio.prepareBatt
 // Optional ink paintings can finish decoding over the fallback strokes.
 const useToyPlayback=(match:Match)=>useBattlePlayback(match,false,prepareSounds,650);
 type Track = 'duel'|'rank'|'boss';
-export type Report = { human?:{post:import('./jianghu').Post;watch:boolean;fresh:boolean}; simulation?:boolean; music?:Track; rounds: Match[]; text: string; title: string; stars?: number; arenaReply?: string; shared?:string; challenge?:string; side?: "a"|"b"; promotion?: string };
+export type Report = { triad?:TriadMatch; human?:{post:import('./jianghu').Post;watch:boolean;fresh:boolean}; simulation?:boolean; music?:Track; rounds: Match[]; text: string; title: string; stars?: number; arenaReply?: string; shared?:string; challenge?:string; side?: "a"|"b"; promotion?: string };
 
 export default function Battle({ report, back, share, challenge, footer, onFinished }: { onFinished?:(done:boolean)=>void; footer?:React.ReactNode; challenge:(digits:string)=>void; report: Report; back: () => void; share: () => void }) {
   const [copied,setCopied] = useState('');
@@ -42,7 +43,7 @@ export default function Battle({ report, back, share, challenge, footer, onFinis
     if (at + 1 < report.rounds.length) setAt(at + 1);
     else setFinished(true);
   };
-  const outcome = report.human?.watch && match.victor ? (match.victor==='a'?'攻胜':'守胜') : pve ? (report.stars ? '通关' : '惜败') : match.victor === (report.side ?? 'a') ? '胜' : match.victor ? '负' : '平局';
+  const outcome = report.triad ? (!report.triad.victor?'平局':report.triad.victor===report.side?'胜':'负') : report.human?.watch && match.victor ? (match.victor==='a'?'攻胜':'守胜') : pve ? (report.stars ? '通关' : '惜败') : match.victor === (report.side ?? 'a') ? '胜' : match.victor ? '负' : '平局';
   useEffect(()=>{
     if (!finished) return;
     audio.scene(outcome==='平局'||report.human?.watch ? undefined : outcome==='通关'||outcome==='胜' ? 'win':'loss');
@@ -50,7 +51,7 @@ export default function Battle({ report, back, share, challenge, footer, onFinis
   if (review!==undefined) return <Moment match={playbackBattle(report.rounds[review])} music={report.music} close={()=>{ audio.scene(); setReview(undefined); }}/>;
   if (finished) return <section className="results" data-outcome={outcome}>
     <small>{report.title}</small>
-    <Verdict match={report.rounds[report.rounds.length-1]} outcome={outcome}/>
+    {report.triad ? <TriadResult game={report.triad} outcome={outcome} side={report.side??'a'}/> : <Verdict match={report.rounds[report.rounds.length-1]} outcome={outcome}/>}
     {pve && <strong className="earnedStars" aria-label={report.stars+' 星'}>{[1,2,3].map(i=>
       <span key={i} aria-hidden>{i<=report.stars!?'★':'☆'}</span>)}</strong>}
     {report.promotion && <b className="rankPromotion">段位 · {report.promotion}</b>}
@@ -64,20 +65,43 @@ export default function Battle({ report, back, share, challenge, footer, onFinis
       </button>;
     })}</div>
     {footer}
-    <button className="primary" onClick={back}>{report.simulation || report.arenaReply || report.challenge ? '返回擂台' : pve ? '返回历练' : '回侠客录培养'}</button>
+    <button className="primary" onClick={back}>{report.triad || report.simulation || report.arenaReply || report.challenge ? '返回擂台' : pve ? '返回历练' : '回侠客录培养'}</button>
     <div className="actions"><button onClick={() => { setSpeed(1); setAt(0); setFinished(false); }}>重看比试</button>
       {report.human ? <button onClick={share}>分享战报</button> : report.challenge ? <button onClick={()=>challenge(report.challenge!)}>{report.side==='b' && match.victor==='a'?'发起复仇':'再约一战'}</button> :
         message ? <button onClick={async ()=>{
           try {await navigator.clipboard.writeText(message); setCopied('已复制，发给好友即可');}
           catch {setCopied(message);}
-        }}>复制战报</button> : !pve && <button onClick={share}>分享战书</button>}</div>
+        }}>复制战报</button> : !pve && !report.triad && <button onClick={share}>分享战书</button>}</div>
     {copied && <p role="status" className="letterCopy">{copied}</p>}
   </section>;
   return <section className="battle">
     <h2>{report.title}</h2>
+    {report.triad && <div className="triadStrip" key={'line'+at}>
+      {(['a','b'] as const).map(side=><div key={side}>
+        {report.triad!.teams[side].map((unit,i)=><span key={i} className={i===report.triad!.starts[at][side]?'in':i<report.triad!.starts[at][side]?'out':''}>
+          <Portrait card={unit.card}/>
+        </span>)}
+      </div>)}
+      <b>第 {at+1} / {report.rounds.length} 场</b>
+    </div>}
     {pve && <small>第 {at+1} 场 · 共 {report.rounds.length} 场</small>}
-    <Round finale={at===report.rounds.length-1 ? report : undefined} music={report.music} key={at} match={match} speed={speed} cycle={()=>setSpeed(speed===4 ? 1 : speed*2)} advance={advance} pve={pve} skip={() => setFinished(true)} />
+    <Round finale={at===report.rounds.length-1 ? report : undefined} music={report.music} key={at} match={match} speed={speed} cycle={()=>setSpeed(speed===4 ? 1 : speed*2)} advance={advance} pve={pve||!!report.triad} skip={() => setFinished(true)} />
   </section>;
+}
+
+function TriadResult({game,outcome,side}:{game:TriadMatch;outcome:string;side:'a'|'b'}){
+  const sides=[side,side==='a'?'b':'a'] as const
+  const fighters=sides.flatMap(s=>game.teams[s].map((unit,i)=>({unit,side:s,kills:game.kills[s][i]})))
+  const best=fighters.slice().sort((a,b)=>b.kills-a.kills||b.unit.currentHp-a.unit.currentHp)[0]
+  return <div className="triadResult">
+    <div className="triadVerdict" role="heading" aria-level={1}>{outcome==='胜'?'旗开得胜':outcome==='负'?'惜败':'平分秋色'}</div>
+    {best.kills>0 && <strong>全场最佳 · {best.side===side?'我方':'对方'} {best.unit.name} · 击败 {best.kills} 人</strong>}
+    {sides.map(s=><div key={s}><b>{s===side?'我方':'对方'}</b>
+      {fighters.filter(x=>x.side===s).map(({unit,kills},i)=><span key={i}>
+        <b>{unit.name}</b><small>{kills} 破 · {unit.currentHp?unit.currentHp+' 血':'退场'}</small>
+      </span>)}
+    </div>)}
+  </div>
 }
 
 // Continue the last round's survivor beside the seal. This is only a visual

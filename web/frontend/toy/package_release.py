@@ -70,7 +70,8 @@ def package(output):
     variants = {}
     extra = [intro_font(files)]
     for path, raw in list(files.items()):
-        if not path.endswith('.png'):
+        # Keep the PNG favicon and Apple touch icon in the format declared by index.html.
+        if not path.endswith('.png') or path.startswith('assets/namefight-192-'):
             continue
         with Image.open(io.BytesIO(raw)) as image:
             if image.info.get('icc_profile') or image.is_animated or image.mode != 'RGB':

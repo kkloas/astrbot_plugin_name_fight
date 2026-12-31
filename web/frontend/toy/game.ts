@@ -7,11 +7,13 @@ import rules from './rules.json' with { type: 'json' };
 
 import { fight } from './combat.ts';
 import { loadOldFriends, recordedStats } from './oldFriends.ts';
-export { fight };
+export { fight, random as battleRandom };
 
 export const catalogs = { art: arts, inner, step: steps };
 export type Skill = keyof typeof catalogs;
 export type Card = {
+  publicName?: string;
+  qqFighter?: {id:string; name:string; stats:Stats; raw?:Stats; portrait?:string; rating:number; art:number; inner:number; step:number; ascended?:boolean};
   seed: number; alias: number; hp: number; atk: number; spd: number;
   imprint?: Imprint; // Pre-draft saves generated from a name.
   title?: Pick<Imprint, 'final_name' | 'hasUserId' | 'nickname'>;
@@ -39,6 +41,8 @@ export const nameOf = (alias: number) => surnames[Math.floor(alias / 10)] + give
 
 export const fullName = (c: Card) => c.title?.final_name ?? c.imprint?.final_name ?? nameOf(c.alias);
 export function displayName(c: Card) {
+  if(c.qqFighter)return c.qqFighter.name;
+  if(c.publicName)return c.publicName;
   const nick = c.title?.nickname ?? c.imprint?.nickname;
   return nick ? fullName(c).replace(nick, () => shortID(nick)) : fullName(c);
 }
@@ -155,7 +159,9 @@ export function fighter(c: Card, omit?: Skill) {
   const martialArt = c.art === undefined ? a : arts[c.art];
   const neigong = c.inner === undefined ? n : inner[c.inner];
   const qinggong = c.step === undefined ? q : steps[c.step];
-  const recorded = recordedStats(c);
+  const source=c.qqFighter;
+  const unchanged=source&&source.rating===stars&&source.art===c.art&&source.inner===c.inner&&source.step===c.step;
+  const recorded = unchanged&&!omit ? source.stats : recordedStats(c);
   if (recorded) return { name: displayName(c), portrait, stars, martialArt, neigong, qinggong, stats: {...recorded} };
   const m = omit==='art' ? { atk:1, spd:1, crt:1, eva:1 } : martialArt.stat_modifiers;
   const hpFactor = omit==='inner' ? 1 : neigong.hp_multiplier;
@@ -165,8 +171,9 @@ export function fighter(c: Card, omit?: Skill) {
   const base = (lo: number, range: number) => (lo + roll() * range) * (1 + (Math.min(5, stars) - 3) * .04);
   const integer = (min: number, max: number) => min + Math.floor(roll() * (max - min + 1));
   let stats: Stats;
-  const round = c.imprint ? even : Math.round;
-  const two = (n: number) => !c.imprint ? Math.round(n * 100) / 100
+  const exact=!!(c.imprint||source?.raw);
+  const round = exact ? even : Math.round;
+  const two = (n: number) => !exact ? Math.round(n * 100) / 100
     : n % .25 === .125 ? even(n * 100) / 100 : Number(n.toFixed(2));
   if (legacy) stats = {
     hp: Math.round(base(370, 95) * hpFactor) + c.hp * 35,
@@ -177,10 +184,10 @@ export function fighter(c: Card, omit?: Skill) {
     eva: Math.round(base(2, 5) * (m.eva ?? 1) + evadeBonus),
   };
   else {
-    const raw = c.imprint ? { ...c.imprint.raw } : { hp: integer(110,190), atk: integer(42,96), def: integer(32,88),
+    const raw = source?.raw ? {...source.raw} : c.imprint ? { ...c.imprint.raw } : { hp: integer(110,190), atk: integer(42,96), def: integer(32,88),
       spd: integer(22,64), crt: integer(6,26), eva: integer(6,24) };
     const pool = stars === 6 && !c.ascended ? rules.INNATE_SIX_STAR_POOL : pools[Math.min(5, stars).toFixed(1)];
-    scale(raw, pool, !!c.imprint);
+    scale(raw, pool, exact);
     stats = {
       hp: round(raw.hp * hpFactor * rules.HP_BATTLE_SCALE),
       atk: round(raw.atk * m.atk), def: round(raw.def * defFactor),
@@ -231,7 +238,37 @@ for (const previous of [true,false]) {
   }
 }
 
+declare const __NF_WEB__: boolean;
+const aliasFor = (tag:string) => '无名剑客·'+tag.slice(0,4);
+const publicTag = (key:string) => BigInt(seedFor('arena/'+key)).toString(16).toUpperCase().padStart(16,'0');
+
+// Internal Web arena records only. Keep these out of numeric challenge codes.
+// Freeze the six actual values, not the raw rolls or identifying profile fields.
+function guardSnapshot(c: Card) {
+  const source=c.qqFighter!;
+  const tag=source.id.startsWith('public:') ? source.id.slice(7) : publicTag('qq/'+source.id);
+  const {stars,martialArt,neigong,qinggong,stats:{hp,atk,def,spd,crt,eva}}=fighter(c);
+  // Web-born fighters mirrored in the Bot may have implicit seeded skills.
+  return 'Q1:'+tag+':'+[stars,Number(!!c.ascended),arts.indexOf(martialArt),inner.indexOf(neigong),
+    steps.indexOf(qinggong),hp,atk,def,spd,crt,eva].join(',');
+}
+
+function readGuard(s:string):Card|null {
+  if(s.length>180 || !/^Q1:[0-9A-F]{16}:[0-9.,]+$/.test(s))return null;
+  const [,tag,values]=s.split(':');
+  const nums=values.split(',').map(Number);
+  if(nums.length!==11||!nums.every(Number.isFinite))return null;
+  const [rating,up,art,innerId,step,hp,atk,def,spd,crt,eva]=nums;
+  if(rating<1||rating>6||!Number.isInteger(rating*2)||!(up===0||up===1&&rating===6)
+    || !arts[art]||!inner[innerId]||!steps[step]||nums.slice(5).some(n=>n<=0||n>1000000))return null;
+  const build={rating,ascended:!!up,art,inner:innerId,step};
+  const card:Card={...build,seed:parseInt(tag.slice(-8),16)%10000,alias:0,hp:0,atk:0,spd:0,
+    qqFighter:{...build,id:'public:'+tag,name:aliasFor(tag),stats:{hp,atk,def,spd,crt,eva}}};
+  return guardSnapshot(card)===s?card:null;
+}
+
 export function code(c: Card) {
+  if(c.qqFighter)return guardSnapshot(c);
   const build = builds.findIndex(b => b.hp === c.hp && b.atk === c.atk && b.spd === c.spd);
   let body = String(c.seed * 100 + c.alias).padStart(6, '0');
   const p = c.title ?? c.imprint;
@@ -261,6 +298,8 @@ export function code(c: Card) {
 }
 
 export function decode(s: string): Card | null {
+  if(typeof s!=='string')return null;
+  if(s.startsWith('Q1:'))return readGuard(s);
   if (!/^(?:\d{9}|\d{12,14}|\d{16}|\d{19}|\d{26})$/.test(s)) return null;
   let c: Card;
   if ([13,16,19].includes(s.length)) {
@@ -306,7 +345,11 @@ export function decode(s: string): Card | null {
     if (loadout === 10) c.ascended = true;
     if (s.length === 14) c.legacy = true;
   }
-  return code(c) === s ? c : null;
+  if(code(c)!==s)return null;
+  // Display-only. Older letters and imported profiles retain their exact format.
+  if(typeof __NF_WEB__!=='undefined' && __NF_WEB__ && (c.title?.hasUserId||c.imprint?.hasUserId))
+    c.publicName=aliasFor(publicTag('web/'+s.slice(0,-6)));
+  return c;
 }
 
 export function validHero(h: Hero) {
@@ -318,7 +361,7 @@ export function validHero(h: Hero) {
 }
 
 export function validCard(c: Card) {
-  return !!c && Number.isInteger(c.seed) && c.seed >= 0 && c.seed < 10000 && Number.isInteger(c.alias)
+  return !!c && !c.qqFighter && Number.isInteger(c.seed) && c.seed >= 0 && c.seed < 10000 && Number.isInteger(c.alias)
     && (c.title === undefined || (!!c.title && !c.imprint && c.rating !== undefined && !c.legacy
       && typeof c.title.final_name === 'string' && typeof c.title.hasUserId === 'boolean'
       && (c.title.hasUserId ? typeof c.title.nickname === 'string' && !!c.title.nickname && c.title.final_name.includes(c.title.nickname)
@@ -332,7 +375,7 @@ export function validCard(c: Card) {
 
 export type Combatant = Pick<ReturnType<typeof fighter>, 'stats' | 'martialArt' | 'neigong' | 'qinggong' | 'name'> & { currentHp?: number; card?: Card };
 // A new name cannot change who wins a tie or which dice are rolled.
-export const combatKey = (c: Card) => c.imprint ? 1e14 + Number(seedFor(code(c)).slice(-14))
+export const combatKey = (c: Card) => c.imprint||c.qqFighter ? 1e14 + Number(seedFor(code(c)).slice(-14))
   : c.rating === undefined ? c.seed * 1000 + c.hp * 100 + c.atk * 10 + c.spd
   : Number(code({ ...c, alias: 0, title: undefined }).slice(0,-1)) + (c.legacy ? 1e12 : 1e8);
 
