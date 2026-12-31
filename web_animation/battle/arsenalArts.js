@@ -1,20 +1,17 @@
+import { inkAsset } from './inkAssets.js';
 import {moves,needleTiming,needleCounts,rand} from './arsenalScores.js'
 import {pose,pi,add,mix,polar,clamp,phase,ease} from './arsenalMotion.js'
 import {dryStroke,flick} from './dryBrush.js'
 import {drawDharmaWheel,getWulunAsset} from './wulunArts.js'
-const loaded={}
-const ready=typeof Image==='undefined'?[]:Object.entries({
+const urls={
  blossom:new URL('./assets/ink-blossom.png',import.meta.url),
  orbit:new URL('./assets/ink-orbit.png',import.meta.url),
-}).map(async ([key,url])=>{
- const img=new Image()
- img.src=url.href
- try{await img.decode();loaded[key]=img}catch{ /* The ink strokes still work without sprites. */ }
-})
-export const waitForArsenalAssets=()=>Promise.all(ready)
+}
+const loaded=Object.fromEntries(Object.entries(urls).map(([key,url])=>[key,inkAsset(key,url)]))
+export const waitForArsenalAssets=()=>Promise.all(Object.values(loaded).map(img=>img?.decode?.().catch(()=>{})))
 function paint(c,key,[x,y],w,h,alpha,a=0){
  const img=loaded[key]||getWulunAsset(key)
- if(!img||alpha<=.002)return
+ if(!img?.naturalWidth||alpha<=.002)return
  c.save();c.translate(x,y);c.rotate(a);c.globalAlpha=clamp(alpha)
  c.drawImage(img,-w/2,-h/2,w,h);c.restore()
 }
@@ -257,17 +254,19 @@ export function arsenalFrame(i,local,contact,hit,home,dir,gap){
  return {x:home+dir*(shift+(f.x-205)),pose:f.pose,arsenal:{origin,dir,i,t,age,hit,f,goal}}
 }
 // Leave room beyond the target for the far wheel and the widest rain arc.
-export function fitArsenal(ctx,{i,t,dir},width,reduced){
+export function fitArsenal(ctx,{i,t,dir},width,reduced,anchor){
  if(width>700 || ![2,6,7,14,15].includes(i))return
  const weight=reduced?1:phase(t,125,330)*(1-phase(t,1110,465))
  const pullback=(i===7||i===15 ? .14 : .09)*weight
- ctx.translate(width*pullback/2-dir*32*weight,324*pullback)
+ // Preserve the caster's footing when the tracking camera already pans.
+ ctx.translate(anchor===undefined ? width*pullback/2-dir*32*weight : anchor*pullback,324*pullback)
  ctx.scale(1-pullback,1-pullback)
 }
 export function drawArsenalLayer(ctx,frame,front,effects,low){
  const {origin,dir,i,t,age,hit,f}=frame
  ctx.save()
- ctx.translate(origin,324)
+ // The painted wheel follows the hand through a low counter leap.
+ ctx.translate(origin,324+(frame.lift??0))
  ctx.scale(dir,1)
  const layer=i<8?wheels:needles
  layer(ctx,i,t,age,f,hit,low,front,effects,frame.goal)

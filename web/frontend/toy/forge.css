@@ -1,5 +1,5 @@
-:root{--ink:#203d41;--red:#9d3529;--paper:#faf4e7;--line:#90754b54;--river:url('./river.png');color:var(--ink);background:#f7f3e9}
-body:before{background:url('../public/assets/ink-bg.png') center bottom/cover;filter:grayscale(1);opacity:.48;mask-image:linear-gradient(#0007,#000 22%)}
+:root{--ink:#203d41;--red:#9d3529;--paper:#faf4e7;--line:#90754b54;--river:none;color:var(--ink);background:#f7f3e9}
+body:before{background:var(--landscape,none) center bottom/cover;filter:grayscale(1);opacity:.48;mask-image:linear-gradient(#0007,#000 22%)}
 .shell{overflow-x:clip}
 header,.resources,nav{width:min(100%,570px)}
 nav{background:linear-gradient(90deg,transparent,#fffaefc9 8% 92%,transparent);text-shadow:0 1px 2px #fffbef}
@@ -56,9 +56,10 @@ main .opening h1{white-space:nowrap;font-size:min(10vw,5.5svh,44px)}
 .bundle.five,.bundle.special{--pack-x:50%}
 .bundle.ten,.bundle.fate{--pack-x:99.9%}
 .bundle.focus,.bundle.special,.bundle.fate{--pack-y:99.8%}
-.bundle .foil,.item.packIcon,.gift{
+.item.packIcon,.gift{
   background:#182323 url('./pack-moon.png') var(--pack-x,.1%) var(--pack-y,.2%)/301% 200.8% no-repeat
 }
+.bundle .foil{background:#182323 var(--foil) var(--pack-x,.1%) var(--pack-y,.2%)/301% 200.8% no-repeat}
 .bundle .back{filter:brightness(.84) saturate(.86)}
 .bundle .foil{box-shadow:0 0 0 1px #30220d,0 6px 14px #1e120a66}
 .openAction{letter-spacing:1px;gap:8px;white-space:nowrap;font-size:clamp(16px,4.7vw,19px)}
@@ -117,6 +118,10 @@ main:has(.forge){animation:none}
 .sockets .mask{width:64%;color:#533519}
 .birds{position:absolute;right:6%;top:0;width:25%;height:auto;fill:#2e2a2536;pointer-events:none}
 .forge .hint{font-size:13px;margin-top:10px}
+.profileIssue{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px auto;color:var(--red);font-size:13px;line-height:1.4}
+.profileIssue span{overflow-wrap:anywhere}
+.profileIssue button{flex:none;min-height:40px;padding:0 12px;border:1px solid currentColor;border-radius:4px;font-weight:bold;background:#fff8ea99}
+.forge .sockets:has(.tile)+.recipe[aria-busy=true]{font-size:15px}
 .forge .primary{margin-top:6px}
 .scrollCard,.chart{position:relative;border-radius:6px;isolation:isolate}
 .scrollCard>.portrait{object-fit:cover;box-shadow:0 3px 8px #41352433}

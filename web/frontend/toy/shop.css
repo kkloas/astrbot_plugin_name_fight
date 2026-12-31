@@ -70,6 +70,11 @@
   background:#e4dccbc7;color:#6d6150;border-color:#b8a98f;box-shadow:none;font-weight:400;opacity:1;
 }
 .shop .checkin button:disabled{background:#fbf3e4b0;border:1px dashed #856a47;color:#675133}
+.shop .switch button{padding-inline:2px;letter-spacing:.03em}
+.shop .supportGifts .pair small{display:block;margin-left:0}
+.shop .supportGifts .promo{background:#f9efd9;color:var(--ink);overflow-wrap:anywhere;line-height:1.45}
+.shop .supportGifts .promo small{color:var(--red)}
+.supportGifts .giftHelp{font-size:13px;line-height:1.65;color:#564629;text-wrap:pretty;margin:5px 4px 0}
 
 dialog:has(> .mirror,> .trainingPanel){
   padding:20px clamp(14px,4.8vw,21px) 12px;border:0;border-radius:0;

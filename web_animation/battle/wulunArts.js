@@ -1,3 +1,4 @@
+import { inkAsset } from './inkAssets.js';
 import { twoBone } from './sampleMotion.js';
 import { ease } from './choreography.js';
 
@@ -46,8 +47,7 @@ export const wulunArt = {
 
 const wulunAssets = typeof Image === 'undefined' ? {} : Object.fromEntries(
     ['dharma-wheel', 'wheel-saw', 'mandala-burst'].map((name) => {
-        const image = new Image();
-        image.src = new URL(`./assets/ink-${name}.png`, import.meta.url).href;
+        const image = inkAsset(name, new URL(`./assets/ink-${name}.png`, import.meta.url));
         return [name, image];
     }),
 );

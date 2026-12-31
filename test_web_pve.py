@@ -90,7 +90,7 @@ class WebPveApiTest(unittest.TestCase):
                     self.assertEqual(request("leaderboards/duel")["leaderboard"], [])
                     shop = request("shop")["shop"]
                     energy_item = next(item for item in shop if item["item_id"] == "energy_pill")
-                    self.assertEqual(energy_item["price"], 80)
+                    self.assertEqual(energy_item["price"], 60)
                     self.assertTrue(energy_item["description"])
                     with repo._connect() as connection:
                         connection.execute(
@@ -98,7 +98,8 @@ class WebPveApiTest(unittest.TestCase):
                             ("10000001",),
                         )
                         connection.commit()
-                    request("shop/buy", {"itemId": "energy_pill", "quantity": 1})
+                    bought = request("shop/buy", {"itemId": "energy_pill", "quantity": 1})
+                    self.assertEqual(bought["state"]["wallet"]["points"], 140)
                     used = request("items/use", {"itemId": "energy_pill"})
                     self.assertEqual(used["result"]["restored"], 10)
                     self.assertEqual(used["state"]["pveSummary"]["profile"]["energy"], 100)

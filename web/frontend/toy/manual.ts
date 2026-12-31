@@ -1,4 +1,5 @@
 import { fighter, type Card, type Skill, type Stats } from './game.ts';
+import { recordedStats } from './oldFriends.ts';
 import type { MoveEffect, Passive } from './combat.ts';
 import rules from './rules.json' with { type: 'json' };
 
@@ -49,14 +50,15 @@ function moveEffect(e:MoveEffect) {
 export function manual(card:Card, school:Skill, previous?:Card) {
   const f = fighter(card);
   const skill = {art:f.martialArt,inner:f.neigong,step:f.qinggong}[school];
-  const before = previous ? fighter(previous).stats : fighter(card,school).stats;
+  // Historical records have final stats only, without unequipped rolls.
+  const before = previous ? fighter(previous).stats : recordedStats(card) ? undefined : fighter(card,school).stats;
   const changes: {label:string; effect:string; from:string; to:string; delta:number}[] = [];
   function add(key:keyof Stats, factor:number, points=false) {
     const suffix = key==='eva' || key==='crt' ? '%' : '';
     const diff = num(points ? factor : (factor-1)*100);
-    if (!diff && before[key]===f.stats[key]) return;
+    if (!diff && (!before || before[key]===f.stats[key])) return;
     changes.push({label:labels[key],effect:(diff>0?'+':'')+diff+(points?' 个百分点':'%'),
-      from:before[key]+suffix,to:f.stats[key]+suffix,delta:num(f.stats[key]-before[key])});
+      from:before?before[key]+suffix:'—',to:f.stats[key]+suffix,delta:before?num(f.stats[key]-before[key]):0});
   }
   if (school==='art') {
     const m = f.martialArt.stat_modifiers;

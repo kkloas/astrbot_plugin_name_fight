@@ -1,3 +1,4 @@
+import { tipTrail } from './tipTrail.js';
 import { dryStroke } from './dryBrush.js';
 import { ease, unit } from './choreography.js';
 const noise = (i) => { const n = Math.sin(i * 127.1 + 31.7) * 43758.5453; return n - Math.floor(n); };
@@ -71,7 +72,7 @@ export function drawNewMartialEffects(ctx, feather, local, sample, dir, hitAge, 
             const opacity = signature ? ease((local - 760) / 90) * (1 - ease((local - 1030) / 150)) :
                 ease((local - start) / 55) * (1 - ease((local - (end - 55)) / 115));
             const tail = Math.min(feather ? 125 : 175, end - start);
-            const tips = Array.from({ length: 40 }, (_, i) =>
+            const tips = tipTrail(40, i =>
                 sample(Math.max(start - 30, local - tail + i * tail / 39)).tip);
             dryStroke(ctx, tips, feather ? 18 : 32, feather ? '#af4231' : '#237c80',
                 opacity * budget, feather ? 'feather' : 'tide');

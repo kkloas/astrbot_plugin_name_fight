@@ -1,7 +1,7 @@
 {
   "type": "module",
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": ">=24.13.1"
   },
   "scripts": {
     "arena:toy": "node toy/arena-service.mjs",
@@ -10,7 +10,11 @@
     "build:toy": "tsc -p toy && vite build --config toy/vite.config.mjs",
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "tsc && vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 4173"
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "build:world": "tsc -p realm && vite build --config realm/vite.config.mjs",
+    "start:world": "node server/start.mjs",
+    "serve:world": "node server/production.mjs",
+    "test:world": "node --test server/world.test.mjs"
   },
   "devDependencies": {
     "@types/canvas-confetti": "1.9.0"
@@ -25,6 +29,6 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "typescript": "^5.4.0",
-    "vite": "^8.3.5"
+    "vite": "^8.3.7"
   }
 }

@@ -1,11 +1,11 @@
 # Ink Battle Replay
 
-Procedural ink figures remain independent of character portraits. All 13 configured
-martial arts and 86 moves have explicit visual mappings in `martialVisuals.ts`.
-The two new arts have sixteen authored motion scores and staged effects. All arts
-use the approved curved figure renderer; see [NEW_MARTIAL_REVIEW.md](./NEW_MARTIAL_REVIEW.md).
-Weapon silhouettes cover swords, katana, blades, spears, judge pens, unarmed combat,
-needles and zither. Palm and leg styles have different unarmed actions. Audio is not implemented.
+The [shared renderer](../../../../SHARED_ANIMATION.md) covers 27 martial arts
+and 198 moves. This directory supplies React playback and typed re-exports.
+Follow the [G combat reference](../../../../web_animation/battle/INK_VFX_REFERENCE.md#43-全武学战斗衔接与击退g-版)
+for guard timing, foot contacts, camera cues, weapon handoffs and replay codes.
+Keep [healing cues](../audio/battleCues.ts), including Evergreen Breath, in sync
+with the recorded healing events. The ink figures are independent of portraits.
 
 - `engine.py` records real mutations during combat without additional RNG calls.
 - Each turn starts on a 1900 ms presentation interval. Attacks begin at +550 ms,
@@ -28,13 +28,16 @@ needles and zither. Palm and leg styles have different unarmed actions. Audio is
   Melee advances include foot swings, a final lunge and a backward step or bound.
   Per-move patterns distinguish cross cuts, falling cuts, needle fans/rain,
   sound crescendos and focused thrusts; historical poses generate afterimages.
-- Impact force uses strike damage / target maximum HP, with a small critical bonus.
-  Heavy hits require at least 22% HP damage, or a critical hit of at least 13%.
-  Camera emphasis additionally requires 32% damage or a weight >= 1.5 heavy move.
-  Dodges have no impact burst. Visual contact holds last 22-100 ms and catch up
-  within the same turn; event timestamps, HP and combat rules remain unchanged.
-  Reduced-motion preferences disable camera translation. Camera zoom is removed
-  so striking never enlarges the figures.
+- Contact holds use the original damage ratio and critical flag. Enhanced
+  playback carries the recovery into the next wind-up. The defender covers
+  the target, absorbs the hit, plants the rear foot and follows with the lead
+  foot when the original reaction needs more retreat. Use the
+  [spacing guide](../../../../web_animation/battle/RANGED_FOOTWORK.md)
+  for a ranged counter. Preserve the visible reach of the move at contact.
+- A critical hit shakes along its line of force. An ultimate opens the shot.
+  A missed ultimate keeps that wider shot without an impact. Reserve the
+  vignette for a critical ultimate or a finisher. Keep the HUD stable and
+  respect reduced motion. The base pose viewer retains its original framing.
 - Internal skill effects distinguish leaf-like regeneration, scattered blood
   particles, armor-shaped guard, outward reflection, cloud-like burst healing and
   persistent crisis-defense outlines. Leeching has no connecting beam or line.
@@ -103,10 +106,10 @@ original `legacyTechniqueFor` mapping verified against Git checkpoint `f39413d`.
 It uses that version's `drawTechnique`/`drawImpact` effects, without new profile
 colors or accents. The current branch uses the new motion samplers and matching
 effects. Each action chooses a complete branch, including historical afterimages.
-Shared fixed-bone rendering, raised idle posture, removed foot marks and removed
-camera zoom remain in both branches; this is not a repository rollback.
+The enhanced camera and footwork run in current and mixed playback.
+Legacy mode keeps its original framing.
 
-`/motion-preview.html` is a standalone, offline-data comparison of all 86 moves.
+`/motion-preview.html` is a standalone, comparison of the 198 configured moves.
 The original sword thrust, returning spear and airborne kick remain the first
 three choices. Both panels share one clock; the left
 disables effects, while the right uses the game's effects. No API is called.
@@ -122,10 +125,11 @@ uses their locomotion foundation for the remaining named moves. Unknown moves
 retain the existing fallback animations.
 Tip trails sample the same motion clock, including contact holds.
 
-`rig.ts` constrains the final rendered pose to fixed arms, legs, torso, neck and
-shoulder width. This includes idle, attacks, reactions, skipped turns, death and
-victory, not just the attack sampler. Standing idle has a raised pelvis; legacy
-poses can no longer stretch the limbs during interpolation into the new rig.
+The basic rig uses fixed limb lengths. Dedicated poses with `pose.limbs`
+can rotate a limb into depth, shortening its projection. Preserve each
+authored wrist and elbow at the handoff. The Yue spear and Ittoryu blade
+use the same [geometry](../../../../web_animation/battle/threeSchools/gear.js)
+during ordinary stance, attacks and recovery.
 
 `swordSequences.ts` overrides only six approved sword samples: You Feng Lai Yi
 (descending aerial thrust), Tian Shen Dao Xuan (low rising thrust), Wu Bian Luo Mu

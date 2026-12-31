@@ -1,3 +1,4 @@
+import { katana, sheath, spearReady } from './threeSchools/gear.js';
 import { drawSerpentWhip } from './serpentMotion.js';
 import { drawWeapon } from './inkWeapons.js';
 // A fixed, slightly uneven rim. Keep the brush grain attached to the head
@@ -8,7 +9,7 @@ const rim=Array.from({length:72},(_,i)=>{
   return [r*Math.cos(t),r*Math.sin(t)];
 });
 
-export const inkFighter=(ctx,x,side,pose,time,weapon,alpha=1,lift=0,sheathed=false,_art,history)=>{
+export const inkFighter=(ctx,x,side,pose,time,weapon,alpha=1,lift=0,sheathed=false,art,history)=>{
   const [head,neck,hip,backElbow,backHand,elbow,hand,knee,foot,leadKnee,leadFoot]=pose.points;
   const [back,front]=pose.shoulders??[neck,neck];
   const dir=(side==='a'?1:-1)*(pose.facing||1);
@@ -117,6 +118,12 @@ export const inkFighter=(ctx,x,side,pose,time,weapon,alpha=1,lift=0,sheathed=fal
       ctx.restore();
     }
   }
+  // The school shot paints its own scabbard and passes 'unarmed' here.
+  if(weapon==='katana'&&!sheathed) {
+    const w=pose.drawIn?.weight||0;
+    const at=[hip[0]+2,hip[1]-8].map((u,i)=>u+(backHand[i]-u)*w);
+    sheath(ctx,{saya:{at,angle:-.18+(pose.sword+.18)*w}});
+  }
   leg(knee,foot,far);
   if(weapon!=='zither') {
     arm(back,backElbow,backHand,far);
@@ -191,7 +198,7 @@ export const inkFighter=(ctx,x,side,pose,time,weapon,alpha=1,lift=0,sheathed=fal
     ctx.fillStyle='#f0e1c1';ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=1.35;ctx.stroke();
     brush([34,0],[45,0],3.6,.5,'#a62212',-.5);
     ctx.restore();
-  } else if(weapon!=='zither' && (weapon!=='unarmed'||sheathed)) drawHeldWeapon(ctx,pose,time,weapon,sheathed,ink);
+  } else if(weapon!=='zither' && (weapon!=='unarmed'||sheathed)) drawHeldWeapon(ctx,pose,time,weapon,sheathed,ink,art);
   ctx.restore();
 };
 
@@ -201,10 +208,16 @@ export function drawCurvedFigure(ctx, x, dir, pose, time, weapon, alpha, lift, s
     inkFighter(ctx, x, side, pose, time, weapon, alpha, lift, sheathed, artId);
 }
 
-export function drawHeldWeapon(ctx, pose, time, weapon, sheathed, ink) {
+export function drawHeldWeapon(ctx, pose, time, weapon, sheathed, ink, art) {
     const p = pose.points;
     ctx.save();
-    if (sheathed) {
+    if (sheathed && weapon === 'katana') {
+        const at = [p[2][0]+2,p[2][1]-8];
+        sheath(ctx, {saya: {at, angle: -.18}});
+        ctx.translate(...at); ctx.rotate(-.18); ctx.translate(12,0); ctx.scale(-1,1);
+        katana(ctx, 0);
+    }
+    else if (sheathed) {
         ctx.strokeStyle = ink;
         ctx.lineWidth = 5;
         ctx.beginPath();
@@ -221,7 +234,16 @@ export function drawHeldWeapon(ctx, pose, time, weapon, sheathed, ink) {
         const hand = weapon === 'zither' ? [5, -83] : p[6];
         ctx.translate(...hand);
         ctx.rotate(weapon === 'zither' ? 0 : pose.sword);
-        if (weapon !== 'whip' || !pose.whip) drawWeapon(ctx, weapon, ink, time, pose.spearFlex);
+        if (weapon === 'katana' && pose.drawIn) {
+            const {axis,show,weight}=pose.drawIn;
+            // Turn in depth without a one-frame reversal of the blade.
+            const cross=-.48*Math.sin(Math.PI*weight);
+            ctx.rotate(Math.atan2(cross,axis));
+            ctx.scale(Math.hypot(axis,cross),axis<0?-1:1);
+            katana(ctx,show);
+        }
+        else if (weapon !== 'whip' || !pose.whip) drawWeapon(ctx, weapon, ink, time, pose.spearFlex,
+            pose.spearLength ?? (art==='staff_yuejiaqiang' ? spearReady : undefined));
     }
     ctx.restore();
 }

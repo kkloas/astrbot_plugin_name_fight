@@ -2,7 +2,7 @@ import { blocked, compose, deal, restoreHand, ID, validTiles, type Profile } fro
 import config from '../../../configs/pve_chapters.json' with { type: 'json' };
 import rules from './rules.json' with { type: 'json' };
 import type { Lobby, RecordLine } from './ladder.ts';
-import { newId, catalogs, code, decode, draw, editions, fivePoints, displayName, fighter, fullName, isPortraitId, pack, portraitCount, type Edition, type Stats, validHero, validCard, type Card, type Hero, type Skill } from './game.ts';
+import { newId, catalogs, code, decode, draw, editions, fivePoints, displayName, fighter, fullName, isPortraitId, pack, pinOriginalPortrait, portraitCount, type Edition, type Stats, validHero, validCard, type Card, type Hero, type Skill } from './game.ts';
 
 export const items = {
   portrait_mirror: { name: '易容镜', price: 50, category: 'appearance', description: '随机三选一，改变侠客立绘' },
@@ -24,6 +24,9 @@ export const fateInterval = 10;
 export const firstBoss = '1-6';
 export const duelLimit = 10;
 export const packPrice = 20;
+export const supportPacks = 5;
+export const supportTasks = { like:'点赞视频', coin:'投币支持', follow:'关注作者' };
+export type SupportTask = keyof typeof supportTasks;
 export const day = () => new Date().toLocaleDateString('sv-SE');
 export const storageKey = 'name-fight:toy:v2';
 export const oldStorageKey = 'name-fight:toy:v1';
@@ -31,15 +34,18 @@ export const tick = config.energy.recovery_seconds * 1000;
 export const maxEnergy = config.energy.maximum;
 type ArenaLedger = Pick<Lobby,'uid'|'coins'|'xp'|'fighters'|'awards'>;
 export type Save = {
+  portraitPool?: number;
   arenaLedger?: ArenaLedger;
   cloudSlot?: string; cloudRevision?: string;
   // Links to legacy snapshots created before the server stored the roster id.
   arenaAliases?: Record<string,string>;
+  firstJourney?: boolean;
   soloRank?: import('./soloRank.ts').SoloRank;
   offlineReports?: RecordLine[];
   invitation?: string;
   heroes: Hero[]; active: number; team: number[];
   level: number; xp: number; packs: number; coins: number; signed: string;
+  supportClaimed?: Partial<Record<SupportTask, true>>;
   days: number; visited: string; trainedToday: boolean; duelsToday: number; fatePacks: number; nextFateLevel: number;
   energy: number; last: number; bag: Record<Item, number>;
   stars: Record<string, number>; chests: string[];
@@ -59,7 +65,7 @@ export function tokenLevel(s: Save, id: Item) {
 }
 
 export function fresh(): Save {
-  return { heroes: [], active: 0, team: [], level: 1, xp: 0, packs: 10, coins: 0, signed: '',
+  return { portraitPool: portraitCount, heroes: [], active: 0, team: [], level: 1, xp: 0, packs: 10, coins: 0, signed: '',
     days: 1, visited: day(), trainedToday: false, duelsToday: 0, fatePacks: 0, nextFateLevel: firstFateLevel,
     energy: maxEnergy, last: Date.now(), stars: {}, chests: [],
     bag: Object.fromEntries(itemKeys.map(k => [k, 0])) as Record<Item, number> };
@@ -77,6 +83,7 @@ export function parseSave(text: string, legacy = false): Save {
   if (!Array.isArray(old?.heroes) || old.heroes.length > slots || !old.heroes.every(validHero)) throw new Error('存档格式错误');
   const base = fresh();
   const save: Save = !legacy ? { ...base, ...old } : { ...base, heroes: old.heroes, active: old.active };
+  if (save.trainedToday) save.firstJourney=true;
   if (save.offlineReports) save.offlineReports=Array.isArray(save.offlineReports)
     ? save.offlineReports.filter(r=>r?.offline && r.rules===3 && validCard(r.localHero!) && code(r.localHero!)===r.a && decode(r.b)
       && Number.isInteger(r.seed) && r.seed!>=0 && r.seed!<2**32).slice(0,10) : [];
@@ -111,6 +118,13 @@ export function parseSave(text: string, legacy = false): Save {
   if (legacy) save.team = save.heroes.slice(0,3).map((_, i) => i);
   if (save.pending && (save.pending.cards.length !== editions[save.pending.kind ?? 'trio']?.size || !save.pending.cards.every(validCard))) delete save.pending;
   if (save.summon && !validCard(save.summon)) delete save.summon;
+  // V1 predates the ink roster. Pin existing K cards once, before drawing from the expanded pool.
+  if (!legacy && old.portraitPool === undefined) {
+    for (const card of [...save.heroes, ...(save.pending?.cards ?? []), save.summon, save.forged]) {
+      if (card) pinOriginalPortrait(card);
+    }
+    for (const report of save.offlineReports ?? []) pinOriginalPortrait(report.localHero!);
+  }
   // Refund a letter-only pack opened in the old version. No stats were drawn yet.
   if (save.hand && !save.pending) { delete save.hand; save.packs++; }
   if (save.pending && (!save.hand || !save.pending.cards[save.pending.selected!])) delete save.pending.selected;
@@ -165,6 +179,13 @@ export function sign(s: Save) {
   return '签到成功 · 50 积分 · 侠客包 ×2';
 }
 
+export function claimSupport(s: Save, task: SupportTask) {
+  if (!Object.prototype.hasOwnProperty.call(supportTasks,task) || s.supportClaimed?.[task]) return;
+  s.supportClaimed = { ...s.supportClaimed, [task]:true };
+  s.packs += supportPacks;
+  return supportTasks[task]+' · 侠客包 +'+supportPacks;
+}
+
 export function openPack(s: Save, kind: PackMode = 'trio', focus: keyof Stats = 'atk') {
   if (!canOpen(s,kind)) return;
   visit(s);
@@ -200,17 +221,18 @@ export function beginNaming(s: Save, index: number, special = false) {
   }
 }
 
-export function forge(s: Save, parts: string[], profile: Profile, special = false) {
+export function forge(s: Save, parts: string[], profile?: Profile, special = false) {
   const hand = special ? s.summonHand : s.hand;
   const card = special ? s.summon : s.pending?.cards[s.pending.selected!];
   if (!card || !hand || !validTiles(parts,hand)) return '请先选定侠客和名字';
   const hasUserId = parts.includes(ID);
-  const name = compose(parts, profile.nickname);
+  if (hasUserId && !profile?.nickname.trim()) return '请先读取 B 站昵称';
+  const name = compose(parts, profile?.nickname ?? '');
   if (!hasUserId && blocked(name)) return '此名因果过重，请换字重铸';
   if (special && s.forged && fullName(s.forged) === name) return '待入库侠客已用此名，请换个组合';
   if (!special && s.summon?.title?.final_name===name) return '特殊召唤候选已用此名，请换个组合';
   if (s.heroes.some(h => fullName(h) === name)) return '仓库中已有此侠客，请换个组合';
-  card.title = { final_name: name, hasUserId, ...(hasUserId ? {nickname: profile.nickname} : {}) };
+  card.title = { final_name: name, hasUserId, ...(hasUserId ? {nickname: profile!.nickname} : {}) };
   if (special) {
     if (s.heroes.length < slots) recruitSummon(s,s.heroes.length);
     return;

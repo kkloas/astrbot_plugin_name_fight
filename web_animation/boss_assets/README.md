@@ -1,14 +1,19 @@
 # Shared world boss artwork
 
-`manifest.json` is the versioned source of asset names for both the Web dossier and Bot cards. Keep these assets in the release; do not store them only in a machine-local data directory.
+The original full-length portraits in `manifest.json` remain available for Bot cards and API consumers. The Web dossier imports the two v2 portraits from this directory. Its image URLs are content-hashed by Vite.
 
 - `dragon-chief-guardian-v1.png`: phase-one sword guardian, transparent RGBA.
 - `dragon-chief-sovereign-v1.png`: phase-two dragon sovereign, transparent RGBA.
-- `../battle/bossVisuals.js`: deterministic Canvas armor, gate/mountain backdrop, dragon seal, arrival, sword and healing effects. Combat animation does not download or rasterize the portraits per frame.
+- `dragon-chief-guardian-v2.png` and `dragon-chief-sovereign-v2.png` are transparent waist-up paintings. Both look left toward the encounter text. Keep the guardian's red mantle, hair knot and level blade distinct from the sovereign's green eye, branching horns and heavy blade.
+- `../battle/bossFigure.js` paints each body on the current rig, including the cloak, mask, arms, weapon and their mirrored poses. The figures and resting postures work independently of the effect layer.
+- `../battle/bossVisuals.js` samples the blade in replay time. The slash follows the blade even on a miss. Impact marks require a real strike and healing marks require an actual heal.
+- `../battle/assets/boss-dragon-wake.png` is a right-facing, transparent Chinese ink dragon, with the snout near (0.91, 0.53). The Web entry supplies its bundled URL. Direct renderer modules load the adjacent sheet. Keep the filename outside the shared Toy `ink-*.png` glob.
+
+Check both phases with `node --test test_boss_visuals.mjs` and a practice replay. Inspect both orientations, the guard, the hit frame and the reduced-motion variant. For the Web layout check a long event title and the empty activity state.
 
 Names, stats, HP and skill descriptions are drawn from the encounter payload, never embedded into these portraits. The built-in image generation tool produced the artwork; no external API credential or CLI fallback was used.
 
-Generation prompts:
+Original full-length portrait prompts
 
 1. Use case: stylized-concept. Project game asset: full-body transparent character illustration for a Chinese wuxia ink-painting browser game. Phase one of the world boss 'Dragon Chief', a human mountain-gate sword guardian. Single solitary adult male warrior, restrained upright guarding stance, long straight Chinese jian pointed diagonally down, weathered black-bronze lamellar armor with subtle dragon engraving, dark cloth layered robe, tied long dark hair, muted antique gold edges, sharp readable silhouette, painterly ink outlines with restrained realistic texture, front three-quarter view looking slightly left. Full figure including feet and sword, centered with generous transparent margin, no cropped limbs. Match a dark antique bronze dragon-themed boss card but make this an independent figure suitable over pale rice-paper backgrounds. Actual transparent alpha background. No letters, numbers, text, panels, card frames, drop shadow, scenery or second character.
 2. Use case: stylized-concept. Project game asset: full-body transparent character illustration for a Chinese wuxia ink-painting browser game. Phase two true form of the world boss 'Dragon Chief'. Single imposing humanoid dragon sovereign swordmaster, dark antique bronze armor, sculptural dragon-headed helmet with branching swept horns and small jade glowing eyes, layered charcoal-black robe, broad heavy Chinese straight sword held low, calm grounded stance, front three-quarter view looking slightly left. Strong readable silhouette, painterly Chinese ink outlines and detailed but restrained bronze texture, gold and jade accents, heavier and more regal than a human gate guardian. Full figure including feet, horns and blade centered with generous transparent margins. Independent collectible-quality figure usable over pale rice-paper backgrounds. Actual transparent alpha background. No lettering, numbers, text, stat panels, frames, scenery, ground shadow or second character.

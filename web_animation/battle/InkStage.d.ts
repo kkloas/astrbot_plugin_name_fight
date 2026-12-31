@@ -15,4 +15,5 @@ export type StageOptions = { webEnhanced?: boolean; sceneTheme?: SceneTheme; bat
     frameScene?: (ctx:CanvasRenderingContext2D,frames:SceneFrames,width:number,reducedMotion:boolean)=>void };
 export function draw(ctx: CanvasRenderingContext2D, battle: ReplayBattle, time: number, width: number, reducedMotion: boolean, effects: boolean, mode?: MotionMode, options?: StageOptions): void;
 export function poseAt(battle: ReplayBattle, side: Side, time: number, width: number, turn?: BattleEvent, mode?: MotionMode, webEnhanced?:boolean, refinePose?:PoseRefiner, stance?:Stance, reducedMotion?:boolean, extraDistance?:number, defense?:Defense): { x: number; lift: number; opacity: number; blink: number; pose: RigPose; weapon: Weapon; armed: boolean; sheathed: boolean; variant: string };
-export function waitForBattleAssets(): Promise<void>;
+export function setBossDragonUrl(url: URL): void;
+export function waitForBattleAssets(battle?: Partial<Pick<ReplayBattle, 'attacker' | 'defender' | 'events'>>): Promise<void>;

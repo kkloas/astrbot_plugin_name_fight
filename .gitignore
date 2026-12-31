@@ -21,3 +21,11 @@ data/tmp_*
 *.db-shm
 .env
 .env.*
+
+web/frontend/dist-*/
+local-data/
+qa/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sock

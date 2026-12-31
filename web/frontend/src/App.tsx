@@ -1,4 +1,10 @@
+/// <reference types="vite/client" />
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AvatarEditor } from './AvatarEditor';
+import { BattleView } from './battle/BattleView';
+import type { ReplayBattle } from './battle/replay';
+import { useWebBattlePlayback } from './audio/useWebBattlePlayback';
+import { audio } from './audio/player';
 import { BossView } from './boss/BossView';
 import { PveView } from './pve/PveView';
 import { LoginView } from './auth/LoginView';
@@ -181,16 +187,7 @@ function stableIndex(text: string, modulo: number): number {
   return modulo > 0 ? hash % modulo : 0;
 }
 
-function lowStarAvatarUrl(fighter: Fighter): string {
-  const index = stableIndex(fighter.name || 'fighter', 7) + 1;
-  return `/assets/character-avatars/avatar_${String(index).padStart(2, '0')}.png`;
-}
-
-function highStarAvatarUrl(fighter: Fighter): string {
-  const index = stableIndex(`${fighter.name}:high`, 8) + 1;
-  return `/assets/character-avatars/high-star/high_avatar_${String(index).padStart(2, '0')}.png`;
-}
-
+const portraits=Object.values(import.meta.glob<string>('../toy/portraits/ink-*.webp',{eager:true,query:'?url',import:'default'}));
 
 function displayItem(item: Item): string {
   const id = item.item_id || item.itemId || '';
@@ -207,11 +204,14 @@ function hpPercent(hp: number, maxHp: number): string {
 }
 
 export function App() {
+  useEffect(()=>audio.listen(),[]);
   const [game, setGame] = useState<GameState | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
-  const [view, setView] = useState<View>('jianghu');
+  const [view, setView] = useState<View>(new URLSearchParams(location.search).get('view')==='boss'?'boss':'jianghu');
+  useEffect(() => { window.scrollTo(0, 0); }, [view]);
   const [shopTab, setShopTab] = useState<'bag' | 'shop'>('bag');
   const [selectedName, setSelectedName] = useState<string>('');
+  const [editing,setEditing]=useState('');
   const [newName, setNewName] = useState('');
   const [replaceMode, setReplaceMode] = useState(false);
   const [notice, setNotice] = useState('');
@@ -230,6 +230,7 @@ export function App() {
       setGame(null);
       setAuthRequired(true);
       setSelectedName('');
+      setEditing('');
       setChoiceOpen(false);
       setSummonOpen(false);
       setItemUse(null);
@@ -358,11 +359,12 @@ export function App() {
 
   return (
     <>
-    <div className={`app-shell${view === 'pve' ? ' battle-page' : ''}`}>
+    <div data-screen={view} className={`app-shell${view === 'pve' || view==='leaderboard' || view==='showcase' || view==='boss' ? ' battle-page' : ''}`}>
+      {editing && <AvatarEditor name={editing} current={game.fighters.find(f=>f.name===editing)?.avatarPath}
+        close={()=>setEditing('')} saved={async()=>{await refresh();setNotice('头像已同步');}}/>}
       <header className="topbar">
         <div className="brand">
-          <span className="brand-main">江湖行</span>
-          <span className="seal">名战</span>
+          <span className="seal">名</span><div><span className="brand-main">名战江湖</span><small>NAME FIGHT</small></div>
         </div>
         <nav>
           {[
@@ -374,24 +376,25 @@ export function App() {
             ['leaderboard', '排行'],
             ['boss', '世界BOSS'],
           ].map(([key, label]) => (
-            <button key={key} className={view === key ? 'active' : ''} onClick={() => {
+            <button key={key} aria-label={label} aria-current={view===key?'page':undefined} className={view === key ? 'active' : ''} onClick={() => {
               if (key === 'shop') setShopTab('bag');
               setView(key as View);
             }}>
-              {label}
+              <NavMark id={key}/><span>{{jianghu:'江湖',fighters:'侠客录',pve:'历练',leaderboard:'擂台',shop:'商铺',boss:'世界首领'}[key] || label}</span>
             </button>
           ))}
         </nav>
         <div className="resource-strip">
-          <span className="account-label" title={`QQ ${game.session.userId}, 群 ${game.session.groupId}`}>{game.session.displayName} / QQ {game.session.userId}</span>
+          <span className="account-label" title={`QQ ${game.session.userId}, 群 ${game.session.groupId}`}>{game.session.displayName}</span>
           <button onClick={() => refresh().catch((error) => setNotice(String(error)))}>刷新存档</button>
+          <button onClick={()=>location.assign('/')}>新版江湖</button>
           <button onClick={logout}>退出登录</button>
-          <span>积分 {game.wallet.points}</span>
+          <span>积分 <b>{game.wallet.points}</b></span><span>体力 <b>{game.pveSummary.profile.energy}</b>/{game.pveSummary.profile.maximum_energy}</span>
           <button onClick={() => mutate(() => api('/api/signin', { method: 'POST' }), '今日签到完成')}>签到</button>
         </div>
       </header>
 
-      <main className={`game-grid${view === 'pve' || view === 'showcase' ? ' battle-focused' : ''}`}>
+      <main className={`game-grid${view === 'pve' || view === 'leaderboard' || view === 'showcase' || view === 'boss' ? ' battle-focused' : ''}`}>
         <aside className="side-panel">
           <h2>角色信息</h2>
           {game.activeFighter ? <HeroCard fighter={game.activeFighter} compact /> : <p>尚无出战角色</p>}
@@ -412,6 +415,7 @@ export function App() {
           )}
           {view === 'fighters' && (
             <FightersView
+              editAvatar={setEditing}
               game={game}
               selected={selected}
               selectedName={selectedName}
@@ -451,7 +455,7 @@ export function App() {
               openItem={(itemId) => setItemUse({ itemId, fighterName: selected?.name || '' })}
             />
           )}
-          {view === 'leaderboard' && <LeaderboardView entries={game.leaderboard} />}
+          {view === 'leaderboard' && <LeaderboardView entries={game.leaderboard} active={game.activeFighter}/>}
           {view === 'boss' && <BossView initialBoss={game.worldBoss} fighters={game.fighters} request={api} identityKey={`${game.session.groupId}:${game.session.userId}`} onRefreshGame={refresh} onNotice={setNotice} />}
           </div>
         </section>
@@ -606,33 +610,10 @@ function FighterPortrait({ fighter, size = 'normal' }: { fighter: Fighter; size?
       <img src={fighter.avatarPath} alt={`${fighter.name} avatar`} onError={() => setFailed(true)} />
     </div>;
   }
-  if ((rating >= 5 || breakthrough > 0) && !failed) {
-    return (
-      <div className={`portrait portrait-avatar portrait-avatar-high ${tierClass} size-${size}`}>
-        <img src={highStarAvatarUrl(fighter)} alt={`${fighter.name} avatar`} onError={() => setFailed(true)} />
-        <span className="ink-seal">{rating >= 6 || breakthrough > 0 ? '绝' : '传'}</span>
-      </div>
-    );
-  }
-
-  if (rating < 5 && breakthrough <= 0) {
-    return (
-      <div className={`portrait portrait-avatar ${tierClass} size-${size}`}>
-        <img src={lowStarAvatarUrl(fighter)} alt={`${fighter.name} avatar`} />
-        <span className="ink-seal">{rating >= 4 ? '上' : '中'}</span>
-      </div>
-    );
-  }
-  // 低星/未生成卡面的回落：纸卷式水墨大字
-  return (
-    <div className={`portrait portrait-ink ${tierClass} size-${size}`}>
-      <div className="ink-scroll">
-        <span className="ink-char">{fighter.name.slice(0, 1)}</span>
-        <span className="ink-sub">{fighter.martialArt?.name?.slice(0, 2) || ''}</span>
-      </div>
-      <span className="ink-seal">{rating >= 5 ? '绝' : rating >= 4 ? '上' : '中'}</span>
-    </div>
-  );
+  return <div className={`portrait portrait-avatar ${tierClass} size-${size}`}>
+    <img src={portraits[stableIndex(fighter.name,portraits.length)]} alt={fighter.name+'立绘'}/>
+    <span className="ink-seal">{rating>=6 || breakthrough>0?'绝':rating>=5?'传':rating>=4?'上':'中'}</span>
+  </div>;
 }
 
 function StatBars({ stats }: { stats: Stats }) {
@@ -678,126 +659,54 @@ function DailyPanel({ game }: { game: GameState }) {
   );
 }
 
-function JianghuView({
-  game,
-  newName,
-  setNewName,
-  createFighter,
-  setView,
-}: any) {
-  const active = game.activeFighter;
-  const boss = game.worldBoss?.activity;
-  return (
-    <div className="overview-view">
-      <section className="center-stage">
-        {game.needsFirstFighter ? (
-          <div className="stage-empty">
-            <span className="section-mark">Name Fight</span>
-            <h1>创建你的第一名角色</h1>
-            <CreateBox newName={newName} setNewName={setNewName} createFighter={createFighter} />
-          </div>
-        ) : (
-          <StageReady active={active} openPve={() => setView('pve')} setView={setView} />
-        )}
-      </section>
-
-      <section className="workflow-grid">
-        <button className="workflow-card workflow-roster" onClick={() => setView('fighters')}>
-          <span>01</span>
-          <h3>角色仓库</h3>
-          <p>当前 {game.fighters.length}/{game.session.maxFighters} 名角色，可创建、替换并设置出战。</p>
-        </button>
-        <button className="workflow-card workflow-growth" onClick={() => setView('fighters')}>
-          <span>02</span>
-          <h3>培养养成</h3>
-          <p>使用升星丹、突破丹和武学洗练道具，全部走现有道具体系。</p>
-        </button>
-        <button className="workflow-card workflow-trial" onClick={() => setView('pve')}>
-          <span>03</span>
-          <h3>江湖历练</h3>
-          <p>三人接力挑战三十个固定关卡,争取满星通关并领取章节宝箱.</p>
-        </button>
-        <button className="workflow-card workflow-rank" onClick={() => setView('leaderboard')}>
-          <span>04</span>
-          <h3>排行榜</h3>
-          <p>{game.leaderboard.length ? `已有 ${game.leaderboard.length} 条排行记录。` : '完成一场战斗后进入排行。'}</p>
-        </button>
-      </section>
-
-      <section className="status-grid">
-        <div className="status-card status-active">
-          <h3>当前出战</h3>
-          {active ? (
-            <>
-              <p>{active.name} | {active.martialArt.name}</p>
-              <p>气血 {active.stats.hp} / 攻击 {active.stats.atk} / 防御 {active.stats.def}</p>
-            </>
-          ) : (
-            <p>暂无出战角色。</p>
-          )}
-        </div>
-        <div className="status-card status-resource">
-          <h3>资源</h3>
-          <p>积分 {game.wallet.points}</p>
-          <p>历练体力 {game.pveSummary.profile.energy}/{game.pveSummary.profile.maximum_energy}</p>
-          <p>背包物品 {game.items.reduce((sum: number, item: Item) => sum + Number(item.quantity || 0), 0)}</p>
-        </div>
-        <div className="status-card status-boss">
-          <h3>世界BOSS</h3>
-          {boss ? (
-            <>
-              <p>{boss.boss_name}</p>
-              <p>二阶段气血 {boss.phase2_current_hp}/{boss.phase2_max_hp}</p>
-            </>
-          ) : (
-            <p>未开启。</p>
-          )}
-        </div>
-      </section>
-    </div>
-  );
+function NavMark({id}:{id:string}) {
+  const paths:Record<string,string>={
+    jianghu:'M3 6h18M6 6v14h12V6M4 10h16M9 17l3-4 3 4M9 3h6',
+    fighters:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21v-2a8 6 0 0 1 16 0v2H4M9 14l3 4 3-4',
+    pve:'M2 20l8-15 5 9 3-5 5 11H2M7 11l3 2 3-2',
+    leaderboard:'M3 3l4 1 12 13-2 2L4 7zM14 20l6-6M18 18l3 3M14 9l4-5 3-1-1 4M4 14l6 6M3 21l6-6',
+    shop:'M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M5 13v7h14v-7M10 20v-5h4v5',
+    boss:'M3 4l5 4h8l5-4-2 9-7 8-7-8zM7 11l3 2m4 0 3-2',
+    showcase:'M4 19h16M6 16l5-12 3 5-3 5-5 2zM14 9l5 6'
+  };
+  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={paths[id]}/></svg>;
 }
 
-function StageReady({ active, openPve, setView }: { active: Fighter | null; openPve: () => void; setView: (view: View) => void }) {
-  return (
-    <div className="stage-ready">
-      <div className="stage-ink-bg" />
-      <div className="stage-fighter left">
-        {active ? <FighterPortrait fighter={active} size="large" /> : (
-          <div className="portrait portrait-ink tier-3 size-large empty">
-            <div className="ink-scroll"><span className="ink-char">?</span></div>
-          </div>
-        )}
-        <h3>{active?.name || '暂无角色'}</h3>
-        <p>{active ? `${active.martialArt.name} / ${active.neigong.name}` : '请先创建角色'}</p>
+function JianghuView({game,newName,setNewName,createFighter,setView}:any) {
+  const active:Fighter|null=game.activeFighter;
+  const full=game.fighters.length>=game.session.maxFighters;
+  return <div className="ink-home">
+    <section className="scroll-hero">
+      <div className="hero-illustration">{active?<FighterPortrait fighter={active} size="large"/>:<div className="crane-back"/>}</div>
+      <div className="hero-heading">
+        <small>{active?'当值侠客':'初入江湖'}</small>
+        <h1>{active?.name || '以名入江湖'}</h1>
+        {active ? <>
+          <strong>{stars(active.starRating)}　{active.starRating.toFixed(1)} 星</strong>
+          <div className="school-strip">{[active.martialArt,active.neigong,active.qinggong].map((entry,i)=>
+            <span key={entry.id}><small>{['外功','内功','轻功'][i]}</small>{entry.name}</span>)}</div>
+          <button className="cinnabar" onClick={()=>setView('pve')}>进入历练</button>
+        </>:<p>为第一位侠客取名，揭晓武学与六维。</p>}
       </div>
-      <div className="stage-versus">
-        <span>行</span>
-        <button onClick={openPve} disabled={!active}>进入历练</button>
-      </div>
-      <div className="stage-fighter right ghost">
-        <div className="portrait portrait-ink tier-3 size-large">
-          <div className="ink-scroll"><span className="ink-char">影</span><span className="ink-sub">试炼</span></div>
-          <span className="ink-seal">影</span>
-        </div>
-        <h3>江湖舆图</h3>
-        <p>青石镇,黑水寨,天机楼与隐潮盟</p>
-      </div>
-      <div className="stage-footer">
-        <button onClick={() => setView('fighters')}>角色仓库</button>
-        <button onClick={() => setView('shop')}>培养道具</button>
-        <button onClick={() => setView('leaderboard')}>排行榜</button>
-      </div>
+    </section>
+    {full?<button className="roster-full" onClick={()=>setView('fighters')}>侠客已满 · 前往侠客录管理栏位 ›</button>:
+      <CreateBox {...{newName,setNewName,createFighter}}/>}
+    <div className="ink-routes">
+      {([['fighters','侠客录',game.fighters.length+' / '+game.session.maxFighters+' 位侠客'],
+        ['leaderboard','擂台','切磋 · 排行'],['boss','世界首领',game.worldBoss?.activity?.boss_name || '暂未开启'],
+        ['shop','商铺','道具 · 背包']] as const).map(([id,title,note])=>
+        <button key={id} onClick={()=>setView(id)}><NavMark id={id}/><b>{title}</b><small>{note}</small></button>)}
     </div>
-  );
+  </div>;
 }
 
 function CreateBox({ newName, setNewName, createFighter }: any) {
   return (
     <div className="create-box">
-      <h2>创建角色</h2>
+      <h2>招募侠客</h2>
       <input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="输入角色名" />
-      <button onClick={createFighter}>创建</button>
+      <button className="cinnabar" onClick={createFighter}>创建</button>
     </div>
   );
 }
@@ -806,6 +715,11 @@ function FightersView(props: any) {
   const { game, selectedName, setSelectedName, newName, setNewName, replaceMode, setReplaceMode, createFighter, setActive, openItem } = props;
   return (
     <div className="fighters-view">
+      <div className="ink-title"><h2>侠客录</h2><span>{game.fighters.length} / {game.session.maxFighters} 席</span></div>
+      {props.selected && <div className="selected-hero">
+        <FighterPortrait fighter={props.selected}/><div><h3>{props.selected.name}</h3><span>{props.selected.martialArt.name} · {props.selected.neigong.name} · {props.selected.qinggong.name}</span></div>
+        <button onClick={()=>props.editAvatar(props.selected.name)}>自定义头像</button>
+      </div>}
       <div className="toolbar">
         <input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="新角色名" />
         <button onClick={() => createFighter()}>创建</button>
@@ -1080,18 +994,48 @@ function ItemUseDialog({ game, notice, itemId, initialFighterName, close, confir
   );
 }
 
-function LeaderboardView({ entries }: { entries: LeaderboardEntry[] }) {
+function LeaderboardView({ entries,active }: { entries: LeaderboardEntry[]; active?:Fighter|null }) {
+  const [name,setName]=useState('');
+  const [battle,setBattle]=useState<ReplayBattle|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const playback=useWebBattlePlayback(battle);
+  async function challenge(target:string) {
+    if(!active || busy) return;
+    setBusy(true);setError('');
+    try {
+      const result=await api<ReplayBattle>('/api/battles/duel',{method:'POST',
+        body:JSON.stringify({attackerName:active.name,defenderName:target.trim()||null})});
+      setBattle(result);
+      window.scrollTo(0, 0);
+    } catch(e) {setError(e instanceof Error?e.message:'切磋失败');}
+    finally {setBusy(false);}
+  }
+  if(battle) return <div className="web-ring">
+    <button onClick={()=>setBattle(null)}>‹ 返回擂台</button>
+    <BattleView battle={battle} playback={playback} startBattle={()=>void challenge(name)}/>
+  </div>;
   return (
     <div className="leaderboard">
+      <section className="web-challenge">
+        <h2>擂台切磋</h2>
+        <p>{active?'出战 · '+active.name+'　切磋不计排位分':'请先招募一位出战侠客'}</p>
+        <form onSubmit={e=>{e.preventDefault();void challenge(name);}}>
+          <input placeholder="输入好友侠客名，留空挑战影身" aria-label="对手侠客名" value={name} onChange={e=>setName(e.target.value)}/>
+          <button className="cinnabar" disabled={busy||!active}>{busy?'准备中':'切磋'}</button>
+        </form>
+        {error && <p role="alert">{error}</p>}
+      </section>
       <h2>巅峰排行</h2>
+      <p>点选侠客名切磋　·　右侧为积分与胜场 / 场次</p>
       {entries.length ? entries.map((entry, index) => (
         <div className="rank-row" key={entry.fighter_name}>
           <b>{index + 1}</b>
-          <span>{entry.fighter_name}</span>
+          <button disabled={busy||!active} onClick={()=>{setName(entry.fighter_name);void challenge(entry.fighter_name);}}>{entry.fighter_name}</button>
           <i>{entry.elo_rating}</i>
           <em>{entry.wins}/{entry.battles}</em>
         </div>
-      )) : <p>暂无排行，先打一场。</p>}
+      )) : <p>本群暂时没有排位战绩。</p>}
     </div>
   );
 }

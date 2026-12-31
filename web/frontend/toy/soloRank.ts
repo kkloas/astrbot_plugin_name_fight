@@ -1,8 +1,8 @@
 // A standalone Toy can play the same ladder without access to a public arena.
 // These results stay in the game save and never enter the server's standings.
-import { code, decode, duel, battleVersion, newBattleSeed } from './game.ts';
-import { botByTicket, fillOpponents, skyBoard } from './bots.ts';
-import { dateIndex, seasonStart, seasonRating, eloPair, rankedLimit, initialRating, placements,
+import { code, decode, duel, battleVersion, newBattleSeed, rankedOpponent } from './game.ts';
+import { fixedByTicket, fillOpponents, skyBoard } from './bots.ts';
+import { dateIndex, seasonStart, seasonRating, eloPair, inRankRange, rankedLimit, initialRating, placements,
   milestones, prizeFor, promotion, roundElo, battleReward, boards, type RecordLine, type Lobby, type Action } from './ladder.ts';
 import { gain, type Save } from './progress.ts';
 
@@ -26,7 +26,7 @@ export function soloLobby(previous?:SoloRank,d=dateIndex(Date.now())):Lobby {
   const remaining=rankedLimit-played.length;
   const stand=r.guard && decode(r.guard) ? {rating,games,card:r.guard,ticket:'',expires:0,drafted:false,eligible:false}:undefined;
   const sky=stand && games>=placements ? [{...stand,place:1,value:rating,mine:true}] : [];
-  const combined=skyBoard(sky,!!stand && remaining>0,played);
+  const combined=skyBoard(sky);
   const lists=boards.map((_,i)=>i===0?combined.slice(0,30):[]);
   const place=boards.map((_,i)=>i===0?combined.findIndex(row=>row.mine)+1:0);
   const opponents=stand && remaining>0?fillOpponents([],rating,played):[];
@@ -45,17 +45,19 @@ export function playSolo(s:Save,q:Action,now=Date.now(),seed=newBattleSeed):Reco
   else if (q.op==='rank') {
     const previous=r.recent.find(x=>x.request===q.request);
     if (previous) return previous;
-    const bot=botByTicket.get(q.target), hero=owns(q.card);
-    if (!r.guard || !hero || !bot) throw Error('请重新选择守将和对手');
+    const target=fixedByTicket.get(q.target), hero=owns(q.card);
+    if (!r.guard || !hero || !target) throw Error('请重新选择守将和对手');
     if (r.played.length>=rankedLimit) throw Error('今日排位次数已用完');
-    if (r.played.includes(q.target)) throw Error('今日已挑战过这位人机');
+    if (r.played.includes(q.target)) throw Error('今日已挑战过这位对手');
+    if (!target.bot) throw Error('江湖旧友仅可在英雄榜模拟挑战');
+    if (!inRankRange(r.rating,target.rating)) throw Error('对手已超出排位分范围，请刷新对手列表');
     const roll=seed();
-    const {victor}=duel(decode(q.card)!,decode(bot.card)!,battleVersion,roll);
-    const [rating]=eloPair(r,bot,victor), [coins,xp]=battleReward(victor);
+    const {victor}=duel(decode(q.card)!,rankedOpponent(target.card)!,battleVersion,roll);
+    const [rating]=eloPair(r,target,victor), [coins,xp]=battleReward(victor);
     const gifts:string[]=[];
-    const report={id:now,request:q.request,at:now,seed:roll,rules:battleVersion,a:q.card,b:bot.card,
+    const report={id:now,request:q.request,at:now,seed:roll,rules:battleVersion,a:q.card,b:target.card,
       side:'a' as const,victor,ranked:true,delta:roundElo(rating-r.rating),coins,xp,revenge:false,
-      bot:true,promotion:promotion(r,rating),gifts};
+      bot:target.bot,promotion:promotion(r,rating),gifts};
     r.games++;
     r.wins+=+(victor==='a');
     r.rating=rating;

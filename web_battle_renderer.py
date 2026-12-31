@@ -174,8 +174,8 @@ def _browser():
 
 
 def _capture_frames(
-    ws: Any, state: dict[str, int], page: Path, times: list[int], spool: Any
-) -> list[tuple[int, int]]:
+    ws: Any, state: dict[str, int], page: Path, video: bool, spool: Any
+) -> tuple[list[tuple[int, int]], list[int]]:
     _cdp_call(ws, state, "Page.navigate", {"url": page.as_uri()})
     for _ in range(100):
         if _evaluate(
@@ -188,6 +188,10 @@ def _capture_frames(
     else:
         raise RuntimeError("Web battle canvas did not finish loading")
     clip = _evaluate(ws, state, "window.prepareExport()")
+    # The renderer shares its presentation clock with the HUD and sound.
+    times = _frame_times(int(clip.pop("duration")))
+    if video:
+        times = list(range(0, times[-1], 50)) + [times[-1]]
     result = _cdp_call(
         ws,
         state,
@@ -212,7 +216,7 @@ def _capture_frames(
         data = b"NFR1" + struct.pack("<II", *previous.size) + previous.tobytes()
         offsets.append((spool.tell(), len(data)))
         spool.write(data)
-    return offsets
+    return offsets, times
 
 
 def _apply_frame_patch(
@@ -482,11 +486,8 @@ def _render_payloads(payloads: list[dict[str, Any]], data_dir: str, *, sound: bo
                     )
                     page = Path(work_dir) / f"battle-{index}.html"
                     page.write_text(html, encoding="utf-8")
-                    duration = int(payload["events"][-1].get("time", 1900))
-                    times = _frame_times(duration)
-                    if encoder:
-                        times = list(range(0, times[-1], 50)) + [times[-1]]
-                    offsets.extend(_capture_frames(ws, state, page, times, spool))
+                    frames, times = _capture_frames(ws, state, page, bool(encoder), spool)
+                    offsets.extend(frames)
                     durations.extend([b - a for a, b in pairwise(times)] + [500])
                 if encoder:
                     video = output_path.with_suffix(".mp4")

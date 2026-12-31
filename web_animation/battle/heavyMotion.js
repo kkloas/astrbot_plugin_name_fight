@@ -1,15 +1,15 @@
 import { flick } from './dryBrush.js';
+import { sample } from './threeSchools/math.js';
 import { twoBone } from './sampleMotion.js';
 export const names=['举重若轻','大巧不工','铁锁横江','拍击','顺水推舟','泰山压顶','横扫千军','绝技·破天'];
 export const notes=['单手提剑 / 缓进重压 / 无锋撞击','竖剑如盾 / 沉肩踏撞 / 正面压垮','横剑封路 / 定势截击 / 短促横推','侧肩高蓄 / 宽面斜拍 / 单侧飞岩','蓄步前送 / 人剑一体 / 攻城撞击','双手举剑 / 腾跃砸落 / 山崩裂地','拧腰蓄势 / 扇形横斩 / 罡气撕风','高空蓄重 / 黑色陨星 / 破天轰落'];
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const mix=(a,b,u)=>a+(b-a)*u;
-const k=(t,x,h,lean,g,angle,lift=0)=>({t,x,h,lean,g,angle,lift});
+const k=(t,x,h,lean,g,angle,lift=0)=>[t,x,h,lean,...g,angle,lift];
 const idle=t=>k(t,0,72,-8,[33,-87],.38);
 export function heavyMotion(event,time,travel){
  const index=names.indexOf(event.move);if(index<0)return;
- if(time>700&&time<950)time=700+250*Math.pow((time-700)/250,1.65);
  const near=Math.max(0,travel-18),slam=travel+56;
  let keys;
  switch(index){
@@ -22,22 +22,23 @@ export function heavyMotion(event,time,travel){
  case 6:keys=[idle(0),k(570,-22,53,-32,[-6,-97],-2.75),k(760,near*.56,53,-15,[19,-115],-2.1),k(875,near*.89,57,6,[46,-115],-1.05),k(950,near+17,55,30,[73,-102],.08),k(1130,near+17,47,30,[69,-63],.35),k(1440,near*.58,61,7,[32,-84],.45),idle(1740)];break;
  case 7:keys=[idle(0),k(470,-18,40,-18,[-8,-113],-1.95),k(665,near*.26,65,-22,[-6,-139],-1.85,-43),k(790,slam*.65,74,-17,[0,-149],-1.7,-56),k(870,slam*.94,70,23,[37,-143],-.71,-68),k(950,slam+8,44,30,[64,-91],.91),k(1160,slam+8,33,22,[58,-67],.6),k(1370,slam*.77,48,9,[38,-80],.63),idle(1740)];break;
  }
- let a=keys[0],b=a,u=0;for(let j=1;j<keys.length;j++){a=keys[j-1];b=keys[j];u=ease((time-a.t)/(b.t-a.t));if(time<=b.t)break;}
- const v={};for(const key of ['x','h','lean','angle','lift'])v[key]=mix(a[key],b[key],u);
- const hip=[0,-v.h],neck=[v.lean,-v.h-Math.sqrt(52*52-v.lean*v.lean)],shoulders=[[neck[0]-10,neck[1]+6],[neck[0]+10,neck[1]+6]];
- let grip=a.g.map((x,j)=>mix(x,b.g[j],u)),angle=v.angle;
+ // Share the same continuous curve for weight transfer, wrists and edge.
+ const [x,h,lean,gx,gy,pitch,lift]=sample(keys,time);
+ const hip=[0,-h],neck=[lean,-h-Math.sqrt(52*52-lean*lean)],shoulders=[[neck[0]-10,neck[1]+6],[neck[0]+10,neck[1]+6]];
+ const grip=[gx,gy];
+ let angle=pitch;
  // Keep both hands on the short hilt while respecting both arm reach discs.
  for(let j=0;j<16;j++)for(const [root,offset]of [[shoulders[1],0],[shoulders[0],17]]){
  const dx=grip[0]-Math.cos(angle)*offset-root[0],dy=grip[1]-Math.sin(angle)*offset-root[1],d=Math.hypot(dx,dy);
  if(d>77){grip[0]-=dx*(1-77/d);grip[1]-=dy*(1-77/d);}}
- if(Math.sin(angle)>0&&angle<Math.PI/2)angle=Math.min(angle,Math.asin(clamp((-grip[1]-v.lift-5)/110)));
+ if(Math.sin(angle)>0&&angle<Math.PI/2)angle=Math.min(angle,Math.asin(clamp((-grip[1]-lift-5)/110)));
  let rear=[grip[0]-Math.cos(angle)*17,grip[1]-Math.sin(angle)*17];
  if(index===0)rear=[shoulders[0][0]-24,shoulders[0][1]+40];
  const [be,bh]=twoBone(shoulders[0],rear,40,-1),[fe,fh]=twoBone(shoulders[1],grip,40,1);
  const active=ease((time-500)/250)*(1-ease((time-1210)/490)),stride=35+active*(index===4?29:18);
- const airborne=v.lift<-8,feet=airborne?[[-38,-27],[31,-36]]:[[-stride,0],[stride,0]];
+ const tuck=ease(-lift/38),feet=[[mix(-stride,-38,tuck),-27*tuck],[mix(stride,31,tuck),-36*tuck]];
  const [bk,bf]=twoBone(hip,feet[0],48,-1),[fk,ff]=twoBone(hip,feet[1],48,-1);
- return {x:v.x,lift:v.lift,opacity:1,blink:0,pose:{points:[[neck[0],neck[1]-21],neck,hip,be,bh,fe,fh,bk,bf,fk,ff],shoulders,sword:angle,lean:0}};
+ return {x,lift,opacity:1,blink:0,pose:{points:[[neck[0],neck[1]-21],neck,hip,be,bh,fe,fh,bk,bf,fk,ff],shoulders,sword:angle,lean:0}};
 }
 export function heavyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  const index=names.indexOf(event.move);if(index<0||time<260||time>2100)return;
@@ -71,10 +72,12 @@ export function heavyEffects(ctx,event,time,sampleAt,target,dir,impactAge,hit){
  // Broken concentric brush strands follow the blade's swept surface.
  if(index!==1&&index!==2&&time>800&&time<1270){
  const strength=ease((time-800)/65)*(1-ease((time-1030)/240));
+ // All eight strands use the same past hand and point at each instant.
+ const sweep=Array.from({length:27},(_,j)=>sampleAt(Math.max(700,Math.min(time,1030)-225+j*225/26)));
  for(let strand=0;strand<8;strand++){
  const points=[],portion=.53+strand*.066;
  for(let j=0;j<=26;j++){
- const at=Math.max(700,Math.min(time,1030)-225+j*225/26),pose=sampleAt(at);
+ const pose=sweep[j];
  points.push([pose.hand[0]+(pose.tip[0]-pose.hand[0])*portion,
  pose.hand[1]+(pose.tip[1]-pose.hand[1])*portion+Math.sin(j*2.3+strand)*1.1]);
  }
@@ -156,7 +159,7 @@ export function heavyTime(local, contact = 950) {
 export function heavyReplayTime(local, contact = 950) {
  return local <= 950 ? local * Math.max(1, contact) / 950 : contact + local - 950;
 }
-export function heavyHold(move) { return move === '绝技·破天' ? 155 : 125; }
+export function heavyHold(move) { return move === '绝技·破天' ? 105 : 86; }
 export function heavyShake(move, age) {
  if(age<0||age>=390)return [0,0];
  const strength=move==='绝技·破天'?13:move==='泰山压顶'?10:7;

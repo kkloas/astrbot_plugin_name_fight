@@ -125,6 +125,7 @@ export function challenge(s: Save, index: number, tactic = 0, sweep = false, rol
     text = (first ? '首通' : sweep ? '扫荡' : '通关') + ' · ' + describe(reward) + ' · 阅历 +' + xp;
   }
   const daily = !s.trainedToday;
+  s.firstJourney = true;
   s.trainedToday = true;
   if (daily) text += ' · 今日首练 +' + dailyTrainingXP + ' 阅历';
   gain(s, xp + (daily ? dailyTrainingXP : 0));

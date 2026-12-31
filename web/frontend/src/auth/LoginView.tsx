@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 
 type Challenge = { code: string; command: string; expiresAt: number };
+const isolatedPreview = location.origin === 'http://127.0.0.1:8410';
 const CHALLENGE_CACHE_KEY = 'nfight-login-challenge';
 
 function cacheChallenge(challenge: Challenge | null) {
@@ -26,7 +27,7 @@ function readCachedChallenge(): Challenge | null {
   return null;
 }
 
-export function LoginView({ onAuthenticated }: { onAuthenticated: () => Promise<void> }) {
+export function LoginView({ onAuthenticated,world=false }: { world?:boolean; onAuthenticated: () => Promise<void> }) {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -75,6 +76,7 @@ export function LoginView({ onAuthenticated }: { onAuthenticated: () => Promise<
   }
 
   useEffect(() => {
+    if (isolatedPreview) return;
     if (!started.current) {
       started.current = true;
       void createChallenge(true);
@@ -124,16 +126,26 @@ export function LoginView({ onAuthenticated }: { onAuthenticated: () => Promise<
     }
   }
 
+  if (isolatedPreview) return (
+    <main className="login-shell">
+      <section className="login-panel">
+        <h1>QQ 群旧档</h1>
+        <p>本机预览使用独立测试库，未连接群机器人。请用江湖号或游客试玩，线上存档不受影响。</p>
+        {!world && <a href="/">返回新版江湖</a>}
+      </section>
+    </main>
+  );
+
   return (
     <main className="login-shell">
       <section className="login-panel" aria-labelledby="login-title">
-        <div className="login-brand"><span className="seal">名战</span><span>江湖行</span></div>
+        <div className="login-brand"><span className="seal">名</span><span>名战江湖</span></div>
         <h1 id="login-title">用你的 QQ 角色进入江湖</h1>
-        <p>验证 QQ 身份后, 自动加载你在群里的角色、积分和背包。</p>
+        <p>{world?'验证后进入江湖号，群侠客与积分仍保留在 QQ 旧档。':'验证后自动载入群里的侠客、积分与背包。'}</p>
         <ol className="login-steps">
           <li>复制下方指令。</li>
-          <li>发送到 Name Fight Bot 所在的 QQ 群。</li>
-          <li>回到此页面, 验证成功后会自动进入游戏。</li>
+          <li>发送到有名战机器人的 QQ 群。</li>
+          <li>回到这里，验证成功后自动进入江湖。</li>
         </ol>
         {challenge && remaining > 0 ? (
           <div className="login-challenge">
@@ -145,7 +157,8 @@ export function LoginView({ onAuthenticated }: { onAuthenticated: () => Promise<
           <button onClick={() => void createChallenge()} disabled={busy}>{busy ? '正在获取验证码...' : '获取新的验证码'}</button>
         )}
         <p className="login-notice" role="status">{notice}</p>
-        <p className="login-footnote">手机和电脑可以同时登录同一个 QQ, 请在每台设备上分别获取验证码并验证. 网页与 QQ 共用存档, 培养、替换角色和使用道具都会同步。仅发送你自己打开的本网页生成的指令。</p>
+        {!world && <a href="/">返回新版江湖</a>}
+        <p className="login-footnote">手机和电脑请分别验证。{world?'江湖号独立存档，绑定后可用 QQ 登录。':'旧档与 QQ 群共用，培养和道具消耗都会同步。'}只发送自己页面上的指令。</p>
       </section>
     </main>
   );

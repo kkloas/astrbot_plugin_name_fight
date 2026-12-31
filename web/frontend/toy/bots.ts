@@ -1,32 +1,46 @@
-import roster from './rank-bots.json' with {type:'json'};
-import type { Entry, Stand } from './ladder.ts';
+import season from './rank-season.json' with {type:'json'};
+import { oldFriends } from './game.ts';
+import { inRankRange, preferredRange, tier, type Entry, type Stand } from './ladder.ts';
 
-// Virtual identities are outside both SQLite player ids and six-digit friend codes.
-export const bots=roster.rows.map(([card,rating,wins],index)=>({
-  id:-(index+1),ticket:'AI'+String(index+1).padStart(4,'0'),card:String(card),
-  rating:Number(rating),wins:Number(wins),games:roster.rounds,expires:0,
-  bot:true,eligible:true,drafted:false
-}));
-export const botByTicket=new Map(bots.map(b=>[b.ticket,b]));
+// File order keeps the original AI ticket/database ids. Compute placement before
+// rounding ratings so a display tie cannot shuffle players from the same field.
+export const fixedOpponents=season.rows.map(([key,score,wins,draws,games,rank],index)=>{
+  const card=String(key), friend=oldFriends.get(card);
+  const record={wins:Number(wins),draws:Number(draws),games:Number(games)};
+  return {
+    id:friend?-10000-friend.id:-(index+1),
+    ticket:friend?card:'AI'+String(index+1).padStart(4,'0'),card,
+    rating:Number(score),fixedRank:Number(rank),expires:0,bot:!friend,eligible:!friend,drafted:false,
+    ...(friend?{wins:friend.wins,games:friend.games,trial:record}:record)
+  };
+}).sort((a,b)=>a.fixedRank-b.fixedRank);
+export const bots=fixedOpponents.filter(row=>row.bot);
+export const fixedByTicket=new Map(fixedOpponents.map(row=>[row.ticket,row]));
 
-export function fillOpponents(humans:Stand[],score:number,played:string[],batch=0):Stand[] {
-  if (humans.length>=3) {
-    const offset=(batch*3)%humans.length;
-    return [0,1,2].map(i=>humans[(offset+i)%humans.length]);
-  }
-  const remaining=bots.filter(b=>!played.includes(b.ticket))
-    .sort((a,b)=>Math.abs(score-a.rating)-Math.abs(score-b.rating));
-  const count=3-humans.length;
-  const offset=(batch%Math.max(1,Math.floor(remaining.length/count)))*count;
-  return [...humans,...remaining.slice(offset,offset+count)];
+export function nearbyHumans(humans:Stand[],score:number):Stand[] {
+  const ownTier=tier(score).index;
+  const priority=(r:Stand)=>(inRankRange(score,r.rating,preferredRange)?0:2)+Number(tier(r.rating).index!==ownTier);
+  return humans.filter(r=>r.eligible && !r.bot && !oldFriends.has(r.card) && inRankRange(score,r.rating))
+    .sort((a,b)=>priority(a)-priority(b) || Number(!!a.rival)-Number(!!b.rival) ||
+      Math.abs(score-a.rating)-Math.abs(score-b.rating));
 }
 
-// Only the human rows and today's exclusions cross the wire. Both clients use
-// exactly the same sorted bot snapshot. A human wins ties with a bot.
-export function skyBoard(humans:Entry[],canRank:boolean,played:string[]) {
+function rotate(pool:Stand[],count:number,batch:number) {
+  if (pool.length<=count) return pool;
+  return Array.from({length:count},(_,i)=>pool[(batch*count+i)%pool.length]);
+}
+export function fillOpponents(humans:Stand[],score:number,played:string[],batch=0):Stand[] {
+  const people=nearbyHumans(humans,score).filter(r=>!played.includes(r.ticket));
+  if (people.length>=3) return rotate(people,3,batch);
+  const remaining=bots.filter(b=>inRankRange(score,b.rating) && !played.includes(b.ticket))
+    .sort((a,b)=>Math.abs(score-a.rating)-Math.abs(score-b.rating));
+  return [...people,...rotate(remaining,3-people.length,batch)];
+}
+
+// Stable sort puts real players first on ties. No board row is a ranked invitation.
+export function skyBoard(humans:Entry[]) {
   const entries:Entry[]=humans.slice();
-  for (const bot of bots) entries.push({...bot,place:0,mine:false,value:bot.rating,
-    eligible:canRank && !played.includes(bot.ticket)});
+  for (const row of fixedOpponents) entries.push({...row,place:0,mine:false,value:row.rating});
   entries.sort((a,b)=>b.value-a.value);
-  return entries.map((row,i)=>({...row,place:i+1}));
+  return entries.map((row,i)=>({...row,place:i+1,eligible:false}));
 }

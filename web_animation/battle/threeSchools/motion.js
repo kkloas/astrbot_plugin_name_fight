@@ -1,3 +1,5 @@
+import {spearSpan} from './gear.js'
+import {drawClear} from './hands.js'
 import {steps,hands,hit,kind} from './forms.js'
 import {phase,polar,pi,R,mix,sample,add} from './math.js'
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]]
@@ -44,18 +46,30 @@ function rig(row,i,t,grip,projection=1){
    }
    front=add(center,shift);back=sub(center,shift)
    tail=i===0?42:q+z
-   len=i===0?140:320-tail
+   len=i===0?140:spearSpan-tail
    if(i===0)saya={at:world(add(hip,[2,-8])),angle:-.18}
  }else if(i===1){
    slide=Math.min(1,u)
    line=v*R
-   view=w*(1-.16*(1-phase(t,1410,58)+phase(t,2290,130)))
+   view=w*(1-.16*(1-phase(t,drawClear,105)+phase(t,2290,130)))
    len=140;tail=42
    front=limit(local(z,q),roots[1])
    const mouth=sub(front,polar((12+128*slide)*.84,line))
-   const release=phase(t,1410,110)*(1-phase(t,2280,140))
+   const release=phase(t,drawClear,172)*(1-phase(t,2280,140))
    back=lerp(mouth,add(hip,[-34,-14]),release)
    saya={at:world(back),angle:mix(line,-.22,release)}
+   // After the crossing cut, keep the feet and torso on the same rig.
+   // Roll the closed hilt out of depth before exposing the edge, then
+   // take the same 13-unit two-handed grip as the regular guard.
+   if(t>2910){
+     const recover=phase(t,2910,357),roll=phase(t,2910,228)
+     line=mix(line,-.34,recover)
+     front=lerp(front,local(51,38-9*Math.sin(pi*recover)),recover)
+     view=mix(view,1,roll)
+     slide=mix(slide,1,phase(t,3020,235))
+     back=lerp(back,sub(front,polar(13,line)),recover)
+     saya={at:lerp(saya.at,world(add(hip,[2,-8])),recover),angle:mix(saya.angle,-.18,recover)}
+   }
  }else{
    line=w*R;len=104;tail=24
    front=add(roots[1],polar(80*Math.sin(v*R*.5),u*R))
@@ -83,8 +97,14 @@ function rig(row,i,t,grip,projection=1){
  // The weapon points out of plane through the draw. Keep the tip above
  // the hand as it sweeps through the centre of the camera.
  let edgeAngle=line,axis=view*projection
- if(i===1 && t>1410 && t<2420){
-   const arc=-.43*(1-Math.min(1,Math.abs(view))) * phase(t,1410,25)*(1-phase(t,2390,30))
+ if(i===1 && t>drawClear && t<2420){
+   const arc=-.43*(1-Math.min(1,Math.abs(view))) * phase(t,drawClear,42)*(1-phase(t,2390,30))
+   axis=Math.hypot(view,arc)
+   edgeAngle=line+Math.atan2(arc,view)
+ }
+ if(i===1 && t>2910 && t<3138){
+   // The hilt remains visible when the edge points towards the camera.
+   const arc=-.4*Math.sin(pi*phase(t,2910,228))
    axis=Math.hypot(view,arc)
    edgeAngle=line+Math.atan2(arc,view)
  }
@@ -94,14 +114,11 @@ function rig(row,i,t,grip,projection=1){
 }
 export function frame(i,t,miss=false){
  const knd=kind[i]
- // Let the leading foot and blade accelerate together in the final approach.
- // The held contact follows the strike, the defender reacts in real time.
- if(i>=8&&i<=15&&t>=1240&&t<hit){
-   const s=(t-1240)/(hit-1240)
-   t-=59*s*s*(1-s)*4
- }
- if(!miss&&t>hit){
-   const delay=[58,50,49,42,48,31,58,12,86,62,98,79,85,58,71,99,35,41,69,75,54,56,46,71][i]
+ // Katana and jian already accelerate through their authored grip keys.
+ // Let them carry past contact without freezing and catching up on recoil.
+ // Retain the original planted impact for the spear.
+ if(i>=16&&!miss&&t>hit){
+   const delay=[35,41,69,75,54,56,46,71][i-16]
    t=Math.max(hit,t-delay*(1-phase(t,hit+delay,560)))
  }
  const keys=steps[i], row=sample(keys,t)

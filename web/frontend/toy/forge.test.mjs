@@ -1,8 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blocked, compose, deal, glyphs, guest, ID, namedCard, namePools, restoreHand, safeAvatar, shortID, validTiles } from './names.ts';
+import { blocked, compose, deal, glyphs, ID, namedCard, namePools, restoreHand, safeAvatar, shortID, validTiles } from './names.ts';
 import { code, decode, displayName, duel, fighter, fullName, validHero } from './game.ts';
 import { beginNaming, forge, fresh, openPack, parseSave, settleDuel, storeForged } from './progress.ts';
+
+const guest={nickname:'路人甲'};
+
+test('a missing or blank profile leaves the pending pack untouched',()=>{
+  const s=fresh();
+  openPack(s);
+  beginNaming(s,0);
+  const before=structuredClone(s);
+  for (const profile of [undefined,{nickname:'  '}]) {
+    assert.match(forge(s,[ID],profile),/读取 B 站昵称/);
+    assert.deepEqual(s,before);
+  }
+});
 
 test('fifteen single-use tiles and one optional native ID form ordered recipes', () => {
   assert.equal(new Set(glyphs).size,glyphs.length);

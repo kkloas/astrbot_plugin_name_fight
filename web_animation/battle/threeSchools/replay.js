@@ -8,9 +8,8 @@ export function schoolFrame(id,local,contact,landed,home,dir,gap){
  const f=frame(id,t,!landed)
  const bridge=phase(t,125,id===23?900:1190)*(1-phase(t,id===7?3020:2160,id===7?220:1050))
  const origin=home+dir*((gap-(centers[id]-starts[id]))*bridge-starts[id])
- // The draw finishes behind the opponent. Fade out after sheathing
- // and return to the correct side before the next turn starts.
- const alpha=id===7?1-phase(t,2800,232):1
+ // The grip track now returns to the standing guard without hiding either rig.
+ const alpha=1
  return {x:origin+dir*f.x,lift:-f.lift,pose:f.pose,opacity:alpha,
    school:{id,t,f,dir,origin,miss:!landed,landed,alpha}}
 }

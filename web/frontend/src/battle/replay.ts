@@ -64,17 +64,28 @@ export type ReplayBattle = {
 import { stateAt, initiativeAt, statusLabels, victoryLabels } from '../../../../web_animation/battle/replay.js';
 export { stateAt, initiativeAt, statusLabels, victoryLabels };
 
-export function useBattlePlayback(battle: ReplayBattle | null, loop = false) {
+export function useBattlePlayback(battle: ReplayBattle | null, loop = false, prepareAudio?:(battle:ReplayBattle)=>Promise<void>, maxInkWait?:number) {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const clock = useRef(0);
-  const [assetsReady, setAssetsReady] = useState(false);
+  const [prepared, setPrepared] = useState<ReplayBattle | null>(null);
+  const assetsReady = prepared === battle;
   useEffect(() => {
     let active = true;
-    waitForBattleAssets().then(() => { if (active) setAssetsReady(true); });
-    return () => { active = false; };
-  }, []);
+    if (!battle) return;
+    let timeout:number | undefined;
+    const images=waitForBattleAssets(battle);
+    const ink=maxInkWait==null ? images : Promise.race([images,new Promise<void>(resolve=>{
+      timeout=window.setTimeout(resolve,maxInkWait);
+    })]);
+    // The canvas also awaits the original promise and repaints even when paused.
+    void Promise.all([ink,prepareAudio?.(battle)]).then(()=>{
+      window.clearTimeout(timeout);
+      if (active) setPrepared(battle);
+    });
+    return () => { active = false; window.clearTimeout(timeout); };
+  }, [battle,prepareAudio,maxInkWait]);
   const duration = battle?.events[battle.events.length - 1]?.time || 0;
   useEffect(() => {
     clock.current = 0;
@@ -104,7 +115,7 @@ export function useBattlePlayback(battle: ReplayBattle | null, loop = false) {
     if (clock.current >= duration) setPlaying(false);
   };
   const replay = () => { seek(0); setPlaying(true); };
-  return { time, playing, speed, duration, seek, replay, setPlaying, setSpeed };
+  return { time, playing, speed, duration, seek, replay, setPlaying, setSpeed, assetsReady };
 }
 
 export type Playback = ReturnType<typeof useBattlePlayback>;

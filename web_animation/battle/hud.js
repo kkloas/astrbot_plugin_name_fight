@@ -14,7 +14,7 @@ export function battleHudAt(battle, time) {
         const ready = gauge[side] >= 100;
         const label = state.ended ? '已结束' : victory ? '收势' : state.hp[side] <= 0 ? '退场' : acting ? (skipped ? '行动受阻' : '出招中') : ready ? '待出招' : '蓄势';
         sides[side] = {
-            speed: Math.round(state.speeds[side]) || '--',
+            speed: Math.round(state.speeds[side] * 100) / 100 || '--',
             percent: Math.min(100, Math.max(0, gauge[side])),
             action: state.hasGauge ? `${label} ${Math.floor(gauge[side])}/100` : label,
         };

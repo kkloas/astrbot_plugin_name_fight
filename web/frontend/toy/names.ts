@@ -30,7 +30,6 @@ export const namePools = [
 
 export const ID = '@';
 export type Profile = { nickname: string; avatar?: string };
-export const guest: Profile = { nickname: '路人甲' };
 export type Imprint = {
   final_name: string; hasUserId: boolean; appearanceSeed: string;
   raw: Stats; nickname?: string; avatar?: string;

@@ -1,0 +1,1 @@
+{"extends":"../toy/tsconfig.json","include":["*.tsx","*.ts","../toy/mersenne.d.ts"]}

@@ -202,6 +202,7 @@ class WebAccountHttpTests(unittest.TestCase):
             if getattr(route, "path", "").startswith("/api/")
             and not route.path.startswith("/api/auth/")
             and route.path not in {"/api/health", "/api/{path:path}"}
+            and getattr(route, "app", None) is not getattr(self.api, "world_api", False)
         ]
         def requires_session(dependency):
             return dependency.call == self.api.require_session or any(
@@ -214,6 +215,24 @@ class WebAccountHttpTests(unittest.TestCase):
                 for route in game_routes
             )
         )
+
+    def test_world_gateway_isolates_sessions_and_origins(self):
+        if not hasattr(self.api, "world_api"):
+            self.skipTest("build:world and HTTPS required")
+        client = self.client()
+        with patch.object(self.api, "world_request", return_value=self.api.Response("{}", status_code=200)) as send:
+            url = "/api/v1/qq"
+            self.assertEqual(client.post(url, json={}, headers={"Origin": "https://invalid.example"}).status_code, 403)
+            self.assertEqual(client.post(url, json={"key": "x" * 16384}).status_code, 413)
+            self.assertEqual(client.post("/api/v1/unknown", json={}).status_code, 404)
+            send.assert_not_called()
+            self.assertEqual(client.post(url, json={}, headers={"X-World-Identity": "unverified"}).status_code, 200)
+            self.assertNotIn("X-World-Identity", send.call_args.args[1])
+            self.login(client)
+            self.assertEqual(client.post(url, json={}).status_code, 200)
+            headers = send.call_args.args[1]
+            self.assertIn("10000001", headers["X-World-Identity"])
+            self.assertNotIn("Cookie", headers)
 
     def test_http_entry_redirects_before_authentication(self):
         client = self.client()
@@ -277,6 +296,45 @@ class WebAccountHttpTests(unittest.TestCase):
         self.assertEqual(desktop.post("/api/auth/logout").status_code, 200)
         self.assertEqual(desktop.get("/api/session/bootstrap").status_code, 401)
         self.assertEqual(mobile.get("/api/session/bootstrap").status_code, 200)
+
+    def test_custom_avatar_upload_and_reset_are_owner_only(self):
+        owner, other = self.client(), self.client()
+        self.repo.create_fighter_for_user("10000001", "Alice")
+        self.login(owner)
+        self.login(other, "10000002")
+        url = "/api/fighters/Alice/avatar"
+        image = BytesIO()
+        Image.new("RGB", (640, 480), "blue").save(image, format="JPEG")
+        raw = image.getvalue()
+        headers = {"Content-Type": "image/jpeg"}
+        self.assertEqual(self.client().put(url, content=raw, headers=headers).status_code, 401)
+        self.assertEqual(other.put(url, content=raw, headers=headers).status_code, 404)
+        self.assertEqual(owner.put(url, content=raw).status_code, 415)
+        self.assertEqual(owner.put(url, content=b"x" * (5 * 1024 * 1024 + 1), headers=headers).status_code, 413)
+        saved = owner.put(url, content=raw, headers=headers)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertIn("?v=", saved.json()["fighter"]["avatarPath"])
+        stored = self.repo.get_user_fighter_by_name("10000001", "Alice")
+        target = Path(stored["avatar_path"])
+        self.assertEqual(target.name, "web-" + sha256(b"Alice").hexdigest()[:24] + ".img")
+        self.repo.create_fighter_for_user("10000002", "alice")
+        second_url = "/api/fighters/alice/avatar"
+        self.assertEqual(other.put(second_url, content=raw, headers=headers).status_code, 200)
+        second = Path(self.repo.get_user_fighter_by_name("10000002", "alice")["avatar_path"])
+        self.assertNotEqual(target, second)
+        self.assertEqual(other.delete(second_url).status_code, 200)
+        self.assertFalse(second.exists())
+        with Image.open(target) as avatar:
+            self.assertEqual(avatar.size, (512, 512))
+            self.assertEqual(avatar.format, "PNG")
+        self.assertEqual(owner.put(url, content=b"<svg/>", headers=headers).status_code, 400)
+        self.assertEqual(other.get(url).status_code, 404)
+        self.assertEqual(other.delete(url).status_code, 404)
+        self.assertEqual(owner.get(url).content, target.read_bytes())
+        self.assertIsNone(owner.delete(url).json()["fighter"]["avatarPath"])
+        self.assertFalse(target.exists())
+        self.assertIsNone(self.repo.get_user_fighter_by_name("10000001", "Alice")["avatar_path"])
+        self.assertEqual(owner.get(url).status_code, 404)
 
     def test_owned_bot_avatar_relocation_and_refresh(self):
         owner, other = self.client(), self.client()

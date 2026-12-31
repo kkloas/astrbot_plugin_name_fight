@@ -53,6 +53,12 @@ dialog:has(.exhibition) h2,.battle h2{
 .duelVitals,.initiative{display:flex;align-items:center;justify-content:space-between;gap:5px;font-variant-numeric:tabular-nums}
 [data-side=b] :is(.duelVitals,.initiative){flex-direction:row-reverse}
 .duelVitals small,.noInitiative{color:#465251;font-size:12px}
+.duelVitals{white-space:nowrap}
+@media(max-width:370px){
+  .duelists.showPair .duelVitals{gap:2px}
+  .duelists.showPair .duelVitals b{font-size:12px}
+  .duelists.showPair .duelVitals :is(small,b span){font-size:10px}
+}
 .initiative{color:#79531f;font:12px/1.45 KaiTi,serif;font-variant-numeric:tabular-nums}
 .initiative span{white-space:nowrap}
 .actionTrack{height:5px;flex:1;background:#dad9d3;box-shadow:inset 0 0 0 1px #56421922;position:relative}
@@ -63,11 +69,13 @@ dialog:has(.exhibition) h2,.battle h2{
 .initiative:is([data-phase="退场"],[data-phase="受阻"]){filter:grayscale(1)}
 .arenaInk{position:relative;isolation:isolate;overflow:hidden;background:#f7f7f7;border-block:1px solid #51615f59}
 .arenaShot{position:relative}
+.battleFps{position:absolute;top:4px;right:5px;pointer-events:none;padding:1px 4px;color:#204843;background:#fafafadb;border-radius:3px;font:600 11px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .mistBank,.mistBank:before,.mistBank:after{position:absolute;inset:0;content:"";pointer-events:none}
 .mistBank:before{background:var(--river) center 77%/100% 145% no-repeat;filter:grayscale(1);opacity:.61}
 .mistBank:after{background:linear-gradient(#fafafad9,transparent 28% 67%,#ededed50 76%,#f9f9f9aa 85%,#f7f7f7bf),radial-gradient(ellipse at center,#ffffff97,transparent 76%)}
 .arenaInk .ink-duel-canvas{position:relative;margin:0;display:block;width:100%;aspect-ratio:600 / 430;border:0;border-radius:0}
 .callout{position:absolute;inset:4.5% 0 auto;pointer-events:none;color:var(--ink);display:flex;justify-content:center;font:clamp(20px,5.7vw,27px)/1.2 brush,KaiTi,serif;text-shadow:0 1px 1px #fff,0 0 9px #ffffff}
+.arenaInk[data-fps] .callout{top:max(4.5%,21px)}
 .callout span{display:flex;align-items:center;gap:10px;letter-spacing:.07em;max-width:96%;white-space:nowrap;overflow:hidden}
 .callout[data-side=a]{color:#753227}
 .callout[data-side=b]{color:#0c5358}
@@ -180,3 +188,5 @@ dialog:has(.exhibition) h2,.battle h2{
 @media(prefers-reduced-motion:reduce){
   .results h1,.verdict canvas,.earnedStars span{animation:none}
 }
+.arenaShot .inkLoading{position:absolute;z-index:5;left:50%;top:20%;transform:translateX(-50%);white-space:nowrap;padding:5px 20px;color:#763425;font:17px/1.4 brush,serif;background:linear-gradient(90deg,transparent,#fff9e7e8 16% 84%,transparent);pointer-events:none;animation:inkWait .15s .22s both}
+@keyframes inkWait{from{opacity:0}to{opacity:1}}

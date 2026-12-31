@@ -1,3 +1,4 @@
+import { tipTrail } from './tipTrail.js';
 import { dryStroke } from './dryBrush.js';
 import { unit } from './choreography.js';
 import { swordSequenceFor } from './swordSequences.js';
@@ -24,7 +25,7 @@ export function drawSwordSequenceEffects(ctx, event, local, tipAt, dir, impact) 
         if (age < -125 || age > 230)
             continue;
         const end = Math.min(local, pulse + 35), alpha = unit((age + 125) / 75) * (1 - unit((age - 45) / 185));
-        const tips = Array.from({ length: 44 }, (_, i) => tipAt(end - 125 + i * 125 / 43));
+        const tips = tipTrail(44, i => tipAt(end - 125 + i * 125 / 43));
         dryStroke(ctx, tips, 12 + tier * 4, plum ? '#49647a' : color, alpha * fade, plum ? 'plum' : '');
         const tip = tipAt(Math.min(local, pulse));
         if (name === '无边落木' || name === '回风斩')

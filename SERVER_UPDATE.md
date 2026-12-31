@@ -2,7 +2,11 @@
 
 本指南适用于本仓库的 Web 端和 AstrBot 插件端。服务器整合版本以 `main` 为发布基线，`dev-web` 作为上游开发来源；更新必须先遵循 [UPDATE_POLICY.md](UPDATE_POLICY.md) 并在隔离分支整合验证，不能直接用 `dev-web` 覆盖服务器功能。 服务器路径, 服务名称, 反向代理和 Python 环境以实际部署为准.
 
-## 本次更新内容
+## Web 正式版 · 2026-12-31
+
+新版首页使用江湖号，QQ 旧档位于 `/qq/`。发布需要同时构建两套前端，并启动独立的 Node 账号和擂台服务。请先读 [Web 部署、验证与回退](./web/README.md)。服务器保持原有 HTTP 入口及 QQ 数据库挂载。回退代码时保留两套存档。此次 Web 标签独立于插件商店版本。
+
+## 既有演武与动画更新
 
 - 新增丐帮宗师三件套：《降龙十八掌》（`palm_xianglong`）、《擒龙混元功》（`xianglong_hunyuan_gong`）、《游龙踏步》（`youlong_tabu`），以及早先新增的玄墨剑典、赤霄断魂刀及配套内功和轻功、Web 演武和逐招拆解页面.
 - 重做《白蟒软鞭》（`whip_baimang`）为「青色鞭影 + 白色毒液」水墨特效，并默认隐藏 4 套新改武学绝招的方形文字印章（`SHOW_ULTIMATE_SEALS = false`，代码完整保留）.
@@ -63,13 +67,14 @@ rsync -av --exclude='name_fight_data/' --exclude='.env' --exclude='web/frontend/
 ## 3. 更新 Web 端
 
 - 使用现有后端 Python 环境, 按需安装 `web/backend/requirements.txt` 中的依赖. 仓库提供的后端启动器会优先检查 `web/.python-packages`, 请先确认运行中的服务实际使用哪套环境.
-- 在 Web 仓库中使用 Node.js 20.19.x 或 22.12 及以上版本和 npm 构建前端。发布前执行依赖审计:
+- 在 Web 仓库中使用 Node.js 24.13.1 或兼容的新版本和 npm 构建前端。发布前执行依赖审计:
 
 ```sh
 cd web/frontend
 npm ci
 npm audit
 npm run build
+npm run build:world
 ```
 
 - 按服务器现有方式发布 `web/frontend/dist/`, 并按实际部署方式重启 Web 后端及前端服务. 不要猜测服务名称. 生产环境要继续将 `/api` 请求代理到后端.

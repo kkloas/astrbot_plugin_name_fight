@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { type Card, type Hero, fighter } from './game';
-import { compose, guest, ID, handSize, shortID, validTiles, type Profile } from './names';
-import { currentProfile, needsProfile, requestProfile } from './platform';
+import { compose, ID, handSize, shortID, validTiles, type Profile } from './names';
+import { requestProfile } from './platform';
 import { Portrait, Stars, Stats } from './CardView';
 import { Identity, NextFight, type Destination } from './Panels';
 import { audio } from '../src/audio/player';
@@ -73,27 +73,28 @@ function InkTrace() {
   </svg>;
 }
 
-function Tile({ value, profile }: { value: string; profile: Profile }) {
+function Tile({ value, profile }: { value: string; profile?: Profile }) {
   if (value !== ID) return <b>{value}</b>;
-  return profile.avatar ? <Face glyph={profile.nickname} avatar={profile.avatar}/> : <b>本名</b>;
+  return profile?.avatar ? <Face glyph={profile.nickname} avatar={profile.avatar}/> : <b>本名</b>;
 }
 
-export function Forge({ hand, sound, confirm, origin, chosen, back }: {
+export function Forge({ hand, sound, confirm, origin, chosen, back, webName }: {
+  webName?:string;
   chosen: Card; back: () => void;
   origin?: Point;
-  hand: string[]; sound: boolean; confirm: (parts: string[], profile: Profile) => void;
+  hand: string[]; sound: boolean; confirm: (parts: string[], profile?: Profile) => void;
 }) {
   const f = fighter(chosen);
   const [parts,setParts] = useState<string[]>([]);
-  const [profile, setProfile] = useState(currentProfile);
+  const [profile, setProfile] = useState<Profile>();
   const [waiting, setWaiting] = useState(false);
   const [falling,setFalling] = useState(() => !!origin && !reduced());
-  const [declined, setDeclined] = useState(false);
+  const [issue, setIssue] = useState('');
   const board = useRef<HTMLDivElement>(null);
   const before = useRef(new Map<string,DOMRect>());
   const mounted = useRef(true);
   const hasId = parts.includes(ID);
-  const valid = validTiles(parts, hand);
+  const valid = validTiles(parts, hand) && (!hasId || !!profile);
   const label = !parts.length ? '请先拾字' : !valid ? '再选一字' : '确认取名';
   useLayoutEffect(() => {
     mounted.current = true;
@@ -135,13 +136,14 @@ export function Forge({ hand, sound, confirm, origin, chosen, back }: {
   async function move(c: string) {
     if (waiting) return;
     const remove = parts.includes(c);
-    if (!remove && c === ID && !declined && needsProfile()) {
+    setIssue('');
+    if (!remove && c === ID && !profile) {
       setWaiting(true);
-      const info = await requestProfile();
+      const info = webName ? {nickname:webName} : await requestProfile();
       if (!mounted.current) return;
-      setProfile(info);
-      setDeclined(info === guest);
       setWaiting(false);
+      if ('error' in info) { setIssue(info.error); return; }
+      setProfile(info);
     }
     before.current = new Map(tiles().map(el => [el.dataset.active!,el.getBoundingClientRect()]));
     setParts(remove ? parts.filter(k => k !== c) : [...parts,c]);
@@ -162,8 +164,8 @@ export function Forge({ hand, sound, confirm, origin, chosen, back }: {
           <SlotFrame/><Tile value={c} profile={profile}/></button> :
           <div className="vacant" key={i}><SlotFrame/></div>;
       })}</div>
-      <div className="recipe" aria-live="polite" title={compose(parts,profile.nickname)}>
-        {waiting ? '正在读取本名…' : parts.length ? compose(parts,shortID(profile.nickname)) : '拾字入框，点框退回'}
+      <div className="recipe" aria-live="polite" aria-busy={waiting} title={compose(parts,profile?.nickname ?? '')}>
+        {waiting ? '正在读取昵称…' : parts.length ? compose(parts,shortID(profile?.nickname ?? '')) : '拾字入框，点框退回'}
       </div>
       <div className={'hand' + (falling ? ' falling' : '')}>
         <svg className="birds" viewBox="0 0 140 90" aria-hidden>
@@ -182,9 +184,10 @@ export function Forge({ hand, sound, confirm, origin, chosen, back }: {
         })}
       </div>
     </div>
-    <p className="hint">{declined ? '本次使用路人甲，下一包可重新授权' :
-      !hasId && needsProfile() ? '点「本名」可读取 B 站昵称和头像' :
-      '选两三个字，或点「本名」加入昵称'}</p>
+    {issue ? <div className="profileIssue" role="alert">
+      <span>{issue}</span>
+      <button onClick={()=>move(ID)}>重新获取</button>
+    </div> : <p className="hint">{hasId ? '可再选字搭配，点框退回' : '点「本名」读取昵称，或直接选两三个字'}</p>}
     <button className="primary" disabled={!valid || waiting} onClick={() => confirm(parts,profile)}>{label}</button>
     <small>确认即入侠客录，满员时可选择替换</small>
   </section>;

@@ -4,14 +4,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bots, skyBoard, fillOpponents } from './bots.ts';
+import { bots, fixedOpponents, skyBoard, fillOpponents } from './bots.ts';
+import roster from './rank-bots.json' with {type:'json'};
+import league from './rank-season.json' with {type:'json'};
+import { entrants, seedAt, stride } from './ladder-league.mjs';
 import { soloLobby, playSolo } from './soloRank.ts';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import { createArena, verifiedArena, verifiedHandler } from './arena-service.mjs';
 import { eloPair, extractTicket, titleFor } from './ladder.ts';
 import { fresh, creditArena, identifyRoster, reroll, needsCredit } from './progress.ts';
-import { decode, duel, replayDuel } from './game.ts';
+import { battleVersion, catalogs, decode, duel, fighter, rankedOpponent, replayDuel, oldFriends } from './game.ts';
 
 const a='0748131800113403', b='0157571200302409';
 const newPlayer={rating:1200,games:0};
@@ -91,7 +94,7 @@ test('rank requires an explicit eligible opponent, one Elo update per pair per d
   assert.equal(result.lobby.place[0],0);
   assert.equal(result.lobby.sky.length,0);
   assert.equal(result.lobby.lists[0].length,30);
-  assert.ok(result.lobby.lists[0].every(row=>row.bot));
+  assert.ok(result.lobby.lists[0].every(row=>row.bot || oldFriends.has(row.card)));
   assert.equal(result.lobby.lists[4][0].mine,true);
   assert.equal(result.lobby.lists[4][0].value,1232);
   assert.equal(lobby(s,'A').rating,1184);
@@ -136,8 +139,8 @@ test('ten active ranked matches per day, defense remains open',t=>{
   const s=createArena(':memory:',Date.now,()=>0); t.after(()=>s.close());
   const ticket=recruit(s,'owner',b);
   for (let i=1; i<=10; ++i) {
-    const target=recruit(s,'challenger'+i,a);
-    const result=s.request('owner',{op:'rank',ticket,target,request:'daily-num-'+i});
+    const target=recruit(s,'challenger'+i,i%2?a:b);
+    const result=s.request('owner',{op:'rank',ticket,target,card:i%2?b:a,request:'daily-num-'+i});
     assert.equal(result.lobby.remaining,10-i);
   }
   const other=recruit(s,'more',a);
@@ -148,7 +151,7 @@ test('ten active ranked matches per day, defense remains open',t=>{
   assert.equal(lobby(s,'owner').remaining,0);
   const done=lobby(s,'owner');
   assert.equal(done.sky[0].mine,true);
-  assert.equal(done.place[0],1+bots.filter(row=>row.rating>done.rating).length);
+  assert.equal(done.place[0],1+fixedOpponents.filter(row=>row.rating>done.rating).length);
   assert.ok(lobby(s,'owner').completed.includes('three'));
 });
 
@@ -186,7 +189,10 @@ test('even 41 different challengers cannot force placement, daily limit resets, 
   assert.deepEqual(s.request('unrelated',{op:'history',before:l.recent.at(-1).id}).history,[]);
   now+=86400000;
   const ticket=recruit(s,'away0',b);
-  s.request('away0',{op:'rank',ticket,target,request:'new-day-1'});
+  assert.ok(lobby(s,'away0').rating-floor>100);
+  assert.throws(()=>s.request('away0',{op:'rank',ticket,target,request:'new-day-1'}),/请刷新/);
+  const visitor=recruit(s,'fresh',b);
+  s.request('fresh',{op:'rank',ticket:visitor,target,request:'new-day-2'});
   assert.ok(lobby(s,'guard').rating<floor);
   assert.equal(lobby(s,'guard').summary.rated,1);
 });
@@ -363,7 +369,7 @@ test('separate defense and attack, placement, career rewards, rollover, retained
     result=s.request('hero',{op:'rank',ticket,target,card:b,request:'attack-00'+i});
     assert.equal(result.match.a,b);
     assert.equal(result.lobby.stand.card,a);
-    assert.equal(result.lobby.place[0],i===2?1+bots.filter(u=>u.rating>result.lobby.rating).length:0);
+    assert.equal(result.lobby.place[0],i===2?1+fixedOpponents.filter(u=>u.rating>result.lobby.rating).length:0);
     creditArena(save,result.lobby);
     creditArena(save,result.lobby);
   }
@@ -389,7 +395,7 @@ test('separate defense and attack, placement, career rewards, rollover, retained
   assert.deepEqual(reset.awards,done.awards);
   const nextTicket=recruit(s,'hero',b);
   for (let i=0;i<3;i++) {
-    const target=recruit(s,'other'+i,a);
+    const target=recruit(s,'season-two-'+i,a);
     result=s.request('hero',{op:'rank',ticket:nextTicket,target,request:'season-2-'+i});
   }
   assert.equal(result.lobby.awards.packs,7);
@@ -428,20 +434,129 @@ test('only a verified host, session and matching roster can publish a guard',asy
   assert.equal((await response.json()).lobby.stand.card,a);
 });
 
-test('calibrated bot roster has 1000 distinct playable cards and descending ratings',()=>{
-  assert.equal(bots.length,1000);
-  assert.equal(bots[0].rating,1500);
-  assert.equal(bots.at(-1).rating,1000);
-  assert.equal(new Set(bots.map(row=>row.ticket)).size,1000);
-  assert.equal(new Set(bots.map(row=>row.card)).size,1000);
-  assert.equal(new Set(bots.map(row=>decode(row.card).title.final_name)).size,1000);
-  assert.ok(bots.every((bot,i)=>bot.games===120 && bot.wins<=bot.games && (i===0 || bot.rating<=bots[i-1].rating)));
-  const page=skyBoard([],true,[bots[0].ticket]);
-  assert.equal(page[0].eligible,false);
-  assert.equal(page.at(-1).place,1000);
+test('refresh keeps the 100 point limit, nearby real players and same tier take priority',()=>{
+  const person=(rating,i)=>({ticket:String(100000+i),rating,card:a,games:5,eligible:true});
+  const pool=[1100,1300,1199,1250,1250.01,1099.99,1300.01].map(person);
+  assert.deepEqual(fillOpponents(pool,1200,[]).map(r=>r.rating),[1250,1199,1250.01]);
+  const pair=[pool[0],pool[1]];
+  for (let i=0;i<400;i++) {
+    const group=fillOpponents([...pair,...pool.slice(5)],1200,[],i);
+    assert.deepEqual(group.slice(0,2).map(r=>r.rating),[1100,1300]);
+    assert.ok(group[2].bot && Math.abs(1200-group[2].rating)<=100);
+    assert.equal(new Set(group.map(r=>r.ticket)).size,3);
+  }
+  // A single remaining rival at the upper edge must not be duplicated.
+  const edge=bots[0].rating+100;
+  assert.deepEqual(fillOpponents([],edge,[bots[0].ticket]),[]);
+  assert.deepEqual(fillOpponents([],edge,[],7),[bots[0]]);
+  assert.equal(fillOpponents([],bots[0].rating,[bots[0].ticket]).length,3);
+  const top={...person(bots[0].rating,1),value:bots[0].rating,mine:false};
+  assert.equal(skyBoard([top])[0].ticket,top.ticket);
+});
+
+test('hosted settlement checks current scores again and rejects distant players or bots without side effects',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'toy-range-')), path=join(dir,'range.sqlite3');
+  const arena=createArena(path,Date.now,()=>0), db=new DatabaseSync(path);
+  t.after(()=>{db.close();arena.close();rmSync(dir,{recursive:true,force:true});});
+  const ticket=recruit(arena,'attacker',b), target=recruit(arena,'guard',a);
+  const alter=db.prepare('UPDATE players SET rating=? WHERE ticket=?');
+  const action={op:'rank',ticket,target,card:b,request:'range-test'};
+  alter.run(1200.01,ticket);
+  for (const direction of [-1,1]) {
+    alter.run(1200.01+100*direction,target);
+    assert.equal(lobby(arena,'attacker').opponents[0].ticket,target);
+    alter.run(Number((1200.01+100.01*direction).toFixed(2)),target);
+    const attacker=lobby(arena,'attacker'), guard=lobby(arena,'guard');
+    assert.equal(attacker.nearby.length,0);
+    assert.ok(attacker.opponents.every(r=>r.bot));
+    assert.throws(()=>arena.request('attacker',action),/请刷新/);
+    assert.throws(()=>arena.request('attacker',{...action,target:bots[0].ticket}),/超出/);
+    assert.deepEqual(lobby(arena,'attacker'),attacker);
+    assert.deepEqual(lobby(arena,'guard'),guard);
+  }
+  alter.run(1300.01,target);
+  assert.equal(arena.request('attacker',action).lobby.remaining,9);
+});
+
+test('solo settlement enforces both edges to a cent, without spending a game on rejection',()=>{
+  const hero=bots[0];
+  for(const direction of [-1,1]) {
+    const save=fresh();
+    save.heroes=[{...decode(a),wins:0,fights:0}];
+    playSolo(save,{op:'publish',card:a});
+    const q={op:'rank',target:hero.ticket,card:a,request:'solo-edge'};
+    save.soloRank.rating=Number((hero.rating+100.01*direction).toFixed(2));
+    const before=structuredClone(save);
+    assert.throws(()=>playSolo(save,q),/超出/);
+    assert.deepEqual(save,before);
+    save.soloRank.rating=Number((hero.rating+100*direction).toFixed(2));
+    assert.equal(playSolo(save,q).b,hero.card);
+    assert.equal(save.soloRank.played.length,1);
+  }
+});
+
+test('one calibrated field preserves every original ticket and covers the full skill pool',()=>{
+  assert.equal(bots.length,1600);
+  assert.equal(league.version,battleVersion);
+  assert.equal(league.base,1628*1627);
+  assert.equal(league.played,3366580);
+  assert.deepEqual(entrants(),league.rows.map(row=>row[0]));
+  assert.equal(new Set(bots.map(row=>row.ticket)).size,1600);
+  assert.equal(new Set(bots.map(row=>row.card)).size,1600);
+  assert.equal(new Set(bots.map(row=>decode(row.card).title.final_name)).size,1600);
+  assert.ok(bots.every(bot=>Number(bot.ticket.slice(2))===-bot.id));
+  assert.deepEqual(bots.filter(b=>b.id>=-1000).sort((a,b)=>b.id-a.id).map(b=>b.card),roster.rows.map(r=>r[0]));
+  const extra=bots.filter(b=>b.id< -1000).map(b=>decode(b.card));
+  for(const rating of [5,6]){
+    const group=extra.filter(c=>c.rating===rating);
+    assert.equal(group.length,300);
+    assert.equal(group.every(c=>!!c.ascended===(rating===6)),true);
+    for(const k of ['art','inner','step'])assert.equal(new Set(group.map(c=>c[k])).size,catalogs[k].length);
+  }
+  const page=skyBoard([]);
+  assert.equal(page.length,1628);
+  assert.equal(page.filter(row=>row.bot).length,1600);
+  assert.equal(page.at(-1).place,1600+oldFriends.size);
+  assert.ok(page.every((r,i)=>r.fixedRank===i+1 && !r.eligible && (!i||r.rating<=page[i-1].rating)));
+  let total=0,decided=0;
+  for(const [key,rating,wins,draws,games,rank] of league.rows){
+    const row=page[rank-1], record=row.trial??row;
+    assert.deepEqual([row.card,row.rating,record.wins,record.draws,record.games],[key,rating,wins,draws,games]);
+    assert.ok(games>=3254 && wins+draws<=games && draws>=0 && wins>=0);
+    total+=games;decided+=2*wins+draws;
+  }
+  assert.equal(total,2*league.played);
+  assert.equal(decided,total);
+  assert.ok(page.slice(0,10).some(b=>oldFriends.has(b.card)&&b.rating>1500));
+  assert.equal(new Set(page.map(r=>fighter(rankedOpponent(r.card)).martialArt.name)).size,catalogs.art.length);
   const next=fillOpponents([],1200,[],1);
   assert.equal(next.length,3);
   assert.ok(next.every(row=>!fillOpponents([],1200,[]).includes(row)));
+});
+
+test('fresh battles favor the higher group at two rank gaps and opposite sides use new seeds',()=>{
+  const page=skyBoard([]), samples=new Set();
+  const window=i=>page.slice(i-11,i+10).map(b=>rankedOpponent(b.card));
+  let counter=0x60000000;
+  for(const [higher,lower] of [[500,800],[1200,1500]]){
+    let wins=0;
+    for(const a of window(higher))for(const b of window(lower)){
+      const s=seedAt(counter++),t=seedAt(counter++);
+      samples.add(s);samples.add(t);
+      wins+=+(duel(a,b,battleVersion,s).victor==='a');
+      wins+=+(duel(b,a,battleVersion,t).victor==='b');
+    }
+    assert.ok(wins>21*21*2*.6);
+  }
+  assert.equal(samples.size,2*21*21*2);
+  for(let i=1;i<1628;i++)assert.notEqual(seedAt(i*stride),seedAt(i*stride+1));
+  const positions=[1000,1200,1400,1600,1800,2000,2200].map(r=>{
+    const group=fillOpponents([],r,[]);
+    assert.equal(group.length,3);
+    assert.ok(group.every(b=>Math.abs(r-b.rating)<=100));
+    return group.map(b=>b.fixedRank);
+  });
+  for(let i=1;i<positions.length;i++)assert.ok(Math.max(...positions[i])<Math.min(...positions[i-1]));
 });
 
 test('empty server always offers ranked opponents; no simulated friends, rewards, weekly stats or rivalries',t=>{
@@ -473,7 +588,7 @@ test('empty server always offers ranked opponents; no simulated friends, rewards
   assert.throws(()=>s.request('human',{...challenge,request:'bot-match-02'}),/已挑战/);
   assert.throws(()=>s.request('human',accept(bot.ticket)),/六位/);
   assert.throws(()=>s.request('human',{op:'rematch',card:b,battle:first.match.id,request:'bot-match-03'}),/过期/);
-  assert.equal(skyBoard(first.lobby.sky,true,[]).find(r=>r.ticket===bot.ticket).rating,bot.rating);
+  assert.equal(skyBoard(first.lobby.sky).find(r=>r.ticket===bot.ticket).rating,bot.rating);
   now+=60000;
   assert.equal(s.request('human',{...challenge,request:'bot-match-04'}).lobby.remaining,9);
   const second=recruit(s,'second',b);
@@ -493,7 +608,7 @@ test('standalone ranking matches server scoring and payouts, preserves guard, an
   s.active=1;
   playSolo(s,{op:'publish',card:a},now);
   for(let i=0;i<10;i++) {
-    const q={op:'rank',ticket,target:bots[999-i].ticket,card:b,request:'solo-rank-'+i};
+    const q={op:'rank',ticket,target:soloLobby(s.soloRank,s.soloRank.day).opponents[0].ticket,card:b,request:'solo-rank-'+i};
     const online=server.request('user',q);
     creditArena(synced,online.lobby);
     const first=playSolo(s,q,now,()=>0);

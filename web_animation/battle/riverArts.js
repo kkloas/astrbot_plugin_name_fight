@@ -1,3 +1,4 @@
+import { inkAsset } from './inkAssets.js';
 import { twoBone } from './sampleMotion.js';
 import { dryStroke, dryArc, flick } from './dryBrush.js';
 
@@ -7,12 +8,8 @@ const urls = {
  rain: new URL('./assets/ink-rain.webp', import.meta.url),
  stone: new URL('./assets/ink-stone.webp', import.meta.url),
 };
-const ready = typeof Image === 'undefined' ? [] : Object.entries(urls).map(([key,url]) => {
- const image = new Image();
- image.src = url.href;
- return image.decode().then(()=>{assets[key]=image}).catch(()=>{});
-});
-export const waitForRiverAssets = () => Promise.all(ready);
+for (const [key,url] of Object.entries(urls)) assets[key]=inkAsset(key,url);
+export const waitForRiverAssets = () => Promise.all(Object.values(assets).map(img=>img?.decode?.().catch(()=>{})));
 
 // World-space contacts. Beat, pelvis xy, trunk angle clockwise from vertical,
 // rear ankle xy, lead ankle xy, far and near wrists relative to the neck.
@@ -340,7 +337,7 @@ function gourd(ctx,f,t){
  path(ctx,[[-3,2],[-13,5],[-22,3]],'#932e23',1.6);
  oval(ctx,-3,7,1.4,2.6,'#ffe8b4',.4);ctx.restore()
 }
-function paintParasol(ctx,u,t){
+export function paintParasol(ctx,u,t){
  ctx.save();ctx.translate(...u.base);ctx.rotate(u.a);
  const o=u.open;
  // The radius and axial depth are projections of the same bamboo spar.
@@ -408,7 +405,7 @@ function paintParasol(ctx,u,t){
 function poseAngle({points:p}){
  return Math.atan2(p[6][1]-p[5][1],p[6][0]-p[5][0]);
 }
-function hammer(ctx,f,t){
+export function hammer(ctx,f,t){
  const [x,y]=f.fh,[X,Y]=f.tip,dx=X-x,dy=Y-y;
  const length=Math.hypot(dx,dy),sag=Math.max(0,1-length/125)*Math.min(44,Math.abs(y)*.59);
  const n=Math.max(5,Math.round(length/6));
@@ -453,7 +450,7 @@ function clock(i,raw,miss){
  return raw<=950?raw:raw<950+hold?950:raw-hold;
 }
 function paint(ctx,key,x,y,w,h,a,turn=0){
- const img=assets[key];if(!img||a<=0)return;
+ const img=assets[key];if(!img?.naturalWidth||a<=0)return;
  ctx.save();ctx.translate(x,y);ctx.rotate(turn);ctx.globalAlpha=clamp(a);
  ctx.drawImage(img,-w/2,-h/2,w,h);ctx.restore()
 }

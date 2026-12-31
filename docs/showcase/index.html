@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>名战江湖 · 玩法图卷 | Name Fight</title>
+<meta name="description" content="一名一侠，一纸战书。看看名战江湖怎样选侠、摆擂、与朋友切磋。">
+<style>
+@font-face{font-family:brush;src:url(brush.ttf);font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;color:#163737;background:#f9f6ed;font:16px/1.8 'Microsoft YaHei',sans-serif}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:6px}
+header,main,footer{width:min(1140px,90%);margin:auto}
+header,footer,.links,nav,.logo{display:flex;align-items:center;gap:1.5rem}
+header,footer{justify-content:space-between;padding:22px 0;border-bottom:1px solid #88765154}
+.logo{font:14px Georgia;letter-spacing:4px;gap:12px}
+.seal{background:#a82f1d;font:32px brush,serif;color:#fffaeb;padding:4px 5px;outline:1px solid #fff5dc;outline-offset:-4px;border-radius:6px;transform:rotate(-5deg)}
+.cover{background:linear-gradient(110deg,#f8f3e6b0,transparent),linear-gradient(transparent 80%,#f9f6ed),url(river.webp) center 62%/cover}
+.hero{display:grid;grid-template-columns:47% 53%;align-items:center;width:min(1140px,90%);margin:auto;padding:72px 0 94px;min-height:700px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:brush,KaiTi,serif;font-weight:400;line-height:1.2}
+h1{font-size:clamp(70px,8.8vw,116px);margin:16px 0}
+h2{font-size:clamp(36px,4vw,56px);margin:10px 0 24px}
+h3{font-size:32px;margin:14px 0}
+.kicker{color:#952a1b;letter-spacing:4px;font:bold 14px/1.7 Georgia,serif}
+.intro{font:clamp(18px,2vw,25px)/1.6 KaiTi,serif;letter-spacing:2px}
+.links{margin-top:36px}
+.cta{background:#972e21;display:inline-block;color:white;outline:1px solid #f6dda7;outline-offset:-5px;padding:11px 29px;letter-spacing:2px;font-size:18px}
+.cta:hover{background:#722419;text-decoration:none}
+.fan{display:flex;justify-content:center;align-items:center;padding:0 4%}
+.fan img{display:block;width:43%;border:4px solid #fff9ee;box-shadow:0 16px 34px #39281736;border-radius:9px}
+.fan img:first-child{transform:rotate(-10deg) translateY(6%);margin-right:-15%}
+.fan img:nth-child(2){z-index:1}
+.fan img:last-child{transform:rotate(10deg) translateY(6%);margin-left:-15%}
+section{margin:80px auto}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:42px}
+article{border-top:1px solid #af966d;padding-top:18px}
+article p,.caption{color:#465654}
+.gallery{padding:42px 0;border-block:1px solid #af966d}
+.gallery nav{gap:10px;margin-bottom:22px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;background:transparent;color:inherit;padding:5px 16px;border:1px solid #b39e80}
+button[aria-pressed=true]{background:#173735;color:white}
+#screen{display:block;width:100%;aspect-ratio:1.6;box-shadow:0 10px 24px #27150016}
+.caption{margin-top:18px}
+.end{text-align:center}.end .cta{margin:24px}
+footer{border-block:1px solid #88765154;font-size:14px;margin-bottom:30px}
+@media(max-width:840px){
+.hero{display:flex;flex-direction:column;text-align:center;gap:40px;padding:44px 0 54px;min-height:0}
+.fan{width:min(92%,480px)}.links{justify-content:center;margin-top:25px}
+.steps{grid-template-columns:1fr;gap:26px}section{margin:56px auto}
+header,footer,nav{font-size:14px;gap:14px}.logo{font-size:11px;letter-spacing:2px}
+h1{font-size:clamp(58px,16vw,90px)}.kicker{font-size:12px}.intro{letter-spacing:1px}
+button{padding:6px 10px}.links{font-size:14px;gap:14px}.cta{padding:10px 20px}
+}
+</style>
+</head>
+<body>
+<div class="cover">
+<header><a class="logo" href="/"><span class="seal">名</span>NAME FIGHT</a><nav><a href="/qq/">QQ 旧档</a><a href="https://github.com/kkloas/astrbot_plugin_name_fight/tree/main">GitHub ↗</a></nav></header>
+<div class="hero">
+<div><p class="kicker">武 林 图 卷　／　WEB</p><h1>名战江湖</h1>
+<p class="intro">以名入武林，凭一纸战书论高下</p>
+<div class="links"><a class="cta" href="/">进入江湖　→</a><a href="#guide">初入江湖 ↓</a></div></div>
+<div class="fan"><img src="realm-pick.jpg" alt="三选一挑选侠客"><img src="realm-battle.jpg" alt="七伤拳对醉仙八式"><img src="realm-rank.jpg" alt="排位守擂与对手列表"></div>
+</div></div>
+<main>
+<section id="guide"><p class="kicker">卷 一　／　初入江湖</p><h2>从开包到第一场对决</h2>
+<div class="steps">
+<article><span class="kicker">01</span><h3>择一位侠客</h3><p>游客也能开包。翻开三张侠客牌，比较六维与武功，留下心仪的一位。用本名或手选汉字取名，再去侠客录看他的招式。</p></article>
+<article><span class="kicker">02</span><h3>摆下擂台</h3><p>进入「擂台 → 排位」，选定守将。你离线后，其他玩家照样能来挑战。主动打满三场定段，天榜上就有了你的位置。</p></article>
+<article><span class="kicker">03</span><h3>寄一封战书</h3><p>把六位码发给同服好友，约一场不改排位分的切磋。与虎扑、哔哩哔哩 Toy 的朋友过招，用战书长码，打完还能分享 NF3 战报。</p></article>
+</div></section>
+<section class="gallery"><p class="kicker">卷 二　／　实机留影</p><h2>回看这一战</h2>
+<nav aria-label="实机截图"><button aria-pressed="true" data-shot="history">恩怨录</button><button aria-pressed="false" data-shot="draw">开卡包</button><button aria-pressed="false" data-shot="entry">登录页</button></nav>
+<a id="full" href="realm-history.jpg"><img id="screen" src="realm-history.jpg" alt="桌面版擂台恩怨录" loading="lazy"></a>
+<p class="caption" aria-live="polite">错过守擂也无妨。从恩怨录点开回放，看清决定胜负的那一招。</p></section>
+<section class="end"><p class="kicker">卷 三　／　再会有期</p><h2>留住你的江湖</h2>
+<p>游客会话有效期为七天。趁还在登录，去「账号」设置江湖名和密码，或关联已验证的 QQ。</p>
+<p>原有群侠客、积分和世界首领进度保留在 QQ 旧档。各平台存档独立，战书可互发。</p>
+<a class="cta" href="/">开始试玩　→</a><a href="/qq/?view=boss">前往世界首领 ↗</a></section>
+</main>
+<footer><span>名战江湖 · Name Fight</span><a href="https://github.com/kkloas/astrbot_plugin_name_fight">AstrBot 插件与使用说明 ↗</a></footer>
+<script>
+const captions={history:'错过守擂也无妨。从恩怨录点开回放，看清决定胜负的那一招。',draw:'开包后点击任意一张牌，查看武学、内功、轻功和六维。',entry:'新玩家可以先试玩。想继续群里的进度，点「QQ 旧侠客与世界首领」。'}
+const buttons=document.querySelectorAll('button')
+for(const b of buttons)b.onclick=()=>{
+ for(const item of buttons)item.setAttribute('aria-pressed',String(item===b))
+ const shot=b.dataset.shot,img=document.querySelector('#screen')
+ img.src=document.querySelector('#full').href='realm-'+shot+'.jpg'
+ img.alt='桌面版'+b.textContent
+ document.querySelector('.caption').textContent=captions[shot]
+}
+</script></body></html>

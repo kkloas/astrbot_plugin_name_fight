@@ -1,3 +1,4 @@
+import { inkAsset } from './inkAssets.js';
 import { twoBone } from './sampleMotion.js';
 import { ease } from './choreography.js';
 import { drawStripSlicedImage } from './xianglongArts.js';
@@ -5,7 +6,12 @@ import { drawStripSlicedImage } from './xianglongArts.js';
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const v = clamp(x); return v * v * (3 - 2 * v); };
 const mix = (a, b, t) => a + (b - a) * t;
-const snap = (t, start, dur, power = 3.0) => 1 - Math.pow(1 - clamp((t - start) / Math.max(1, dur)), power);
+// Lead into the quick release with a short wrist pickup. Keep the authored
+// endpoint and the spacing between the three separate thrusts.
+const snap = (t, start, dur, power = 3.0) => {
+    const u = clamp((t - start + 35) / (dur + 35));
+    return 1 - Math.pow(1 - smooth(u), power);
+};
 const seed = (n) => {
     const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
     return x - Math.floor(x);
@@ -47,8 +53,7 @@ export const yuxiaoArt = {
 
 const yuxiaoAssets = typeof Image === 'undefined' ? {} : Object.fromEntries(
     ['bihai-wave', 'yuxiao-sonic', 'taohua-petals'].map((name) => {
-        const image = new Image();
-        image.src = new URL(`./assets/ink-${name}.png`, import.meta.url).href;
+        const image = inkAsset(name, new URL(`./assets/ink-${name}.png`, import.meta.url));
         return [name, image];
     }),
 );
@@ -388,14 +393,11 @@ export function yuxiaoMotion(event, time, travel, dodged = false) {
     const [elbow, hand] = twoBone(shoulders[1], frontTarget, 40, 1);
     const [backElbow, backHand] = twoBone(shoulders[0], rearTarget, 40, -1);
 
-    const airborne = lift < -12;
-    const stride = airborne ? 24 : 34 + 19 * smooth((time - 360) / 340) * (1 - recover) + 4 * settle * (1 - follow);
-    const backFoot = airborne ? [-stride - 6, -24] : [-stride, 0];
-    const frontFoot = airborne ? [stride * 0.72, -30] : [stride, 0];
-    if (airborne && move.style === 'flute_petals') {
-        backFoot[0] = -42; backFoot[1] = -16;
-        frontFoot[0] = 32; frontFoot[1] = -26;
-    }
+    const tuck = smooth(-lift / 32);
+    const stride = 34 + 19 * smooth((time - 360) / 340) * (1 - recover) + 4 * settle * (1 - follow);
+    const petals = move.style === 'flute_petals';
+    const backFoot = [mix(-stride, petals ? -42 : -30, tuck), (petals ? -16 : -24) * tuck];
+    const frontFoot = [mix(stride, petals ? 32 : 17.28, tuck), (petals ? -26 : -30) * tuck];
     const [backKnee, backFootPt] = twoBone(hip, backFoot, 48, -1);
     const [knee, footPt] = twoBone(hip, frontFoot, 48, -1);
 

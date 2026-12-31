@@ -1,21 +1,26 @@
 import { fillOpponents, skyBoard } from './bots';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { code, newId, decode, displayName, fighter, type Card, type Hero } from './game';
-import { boards, defenseLimit, extractTicket, rankedLimit, titleFor, tier, tasks, milestones, placements, rivalry, eloPair, type Rival, type Lobby, type RecordLine, type Stand } from './ladder';
+import { code, newId, decode, displayName, fighter, oldFriends, rankedOpponent, type Card, type Hero } from './game';
+import { boards, defenseLimit, preferredRange, rankRange, rankedLimit, titleFor, tier, tasks, milestones, placements, rivalry, eloPair, type Rival, type Lobby, type RecordLine, type Stand } from './ladder';
 import { type ArenaClient, arenaTabs, deltaText, resultText } from './arenaClient';
-import { timed } from './cloud';
+import { WeeklyBoard, type useWeekly } from './WeeklyBoard';
+import { challengeText, readLetter, readReport, reportText } from './letters';
 import { Portrait, power, Stars, Stats } from './CardView';
 import { SkillBook } from './SkillBook';
-import type { ToyRank } from './platform';
 import './arena.css';
+import { HumanRanks,HumanHistory } from './HumanArena';
+import type { Human } from './useHuman';
 
 type Props = {
   invitation:string; clearInvitation:()=>void; offline?:RecordLine[];
   heroes: Hero[]; active: number; select: (i:number)=>void;
+  simulate: (opponent: Card)=>void;
   client: ArenaClient; start: (opponent: Card,practice?:boolean)=>void;
-  play: (match: RecordLine, replay: boolean)=>void; share: ()=>void;
+  play: (match: RecordLine, replay: boolean, received?:boolean)=>void; share: ()=>void;
+  weekly: ReturnType<typeof useWeekly>;
+  human:Human;
 };
-const labels = ['赛季 Elo','本周最长守擂连胜','本周击败的不同玩家','本周来战的不同玩家','历史最高 Elo','守擂侠客战力'];
+const labels = ['赛季排位分','本周最长守擂连胜','本周击败的不同玩家','本周来战的不同玩家','历史最高 Elo','守擂侠客战力'];
 const valueOf = (n:number) => n.toLocaleString('zh-CN',{maximumFractionDigits:2});
 function Name({card,title}: {card:Card;title?:string}) {
   const f = fighter(card);
@@ -26,21 +31,23 @@ function Name({card,title}: {card:Card;title?:string}) {
     {reading && <SkillBook card={card} initial="art" close={()=>setReading(false)}/>}</div>;
 }
 
-export function Newcomer({invitation,recruit,online,reconnect}:{online:boolean;reconnect?:()=>void;invitation:string;recruit:(ticket:string)=>void}) {
+export function Newcomer({invitation,recruit,online,reconnect,watch}:{watch:(body:string)=>void;online:boolean;reconnect?:()=>void;invitation:string;recruit:(ticket:string)=>void}) {
   const [text,setText]=useState(invitation);
-  const ticket=extractTicket(text) ?? '';
+  const ticket=readLetter(text);
   const short=ticket.length===6;
-  const valid=short ? online : !!decode(ticket);
+  const report=!!readReport(ticket);
+  const valid=short ? online : !!decode(ticket) || report;
   return <section className="arena">
     <div className="arenaHead"><h1>接战书</h1><span>初入江湖</span></div>
     <div className="arenaEmpty">
-      <h2>{valid?'战书已收下':'有朋友邀你一战？'}</h2>
-      <p>{online?'粘贴战书或输入挑战码':'请好友分享侠客长码，粘贴整段战书即可'}。招到第一位侠客后，回来确认对手。</p>
-      <input value={text} inputMode="numeric" maxLength={500} aria-label="好友战书" placeholder={online?"六位擂台码或长码":"好友的侠客长码"} onPaste={e=>{const raw=e.clipboardData.getData('text');e.preventDefault();setText(extractTicket(raw)??raw.slice(0,500));}}
+      <h2>{report?'收到好友战报':valid?'战书已收下':'有朋友邀你一战？'}</h2>
+      {report?<p>可以直接观战，回看不计分。</p>:<p>{online?'粘贴战书或输入挑战码':'可以粘贴整段战书或战报'}。招到第一位侠客后，回来确认对手。</p>}
+      <input value={text} inputMode="numeric" maxLength={500} aria-label="好友战书" placeholder={online?"六位擂台码或长码":"好友的战书或战报"} onPaste={e=>{const raw=e.clipboardData.getData('text');e.preventDefault();setText(readLetter(raw)||raw.slice(0,500));}}
         onChange={e=>setText(e.target.value)}/>
       {text && !valid && <p role="alert">{short?'六位码仅限在线擂台，请改用好友的长码':'请核对挑战码'}</p>}
       {reconnect && <button className="link" onClick={reconnect}>重新连接在线擂台</button>}
-      <button className="primary" disabled={!!text && !valid} onClick={()=>recruit(ticket)}>{valid?'收下战书，去招募':'去招募首位侠客'}</button>
+      {report&&<button className="primary" onClick={()=>watch(ticket)}>观看战报</button>}
+      <button className="primary" disabled={!!text && !valid} onClick={()=>recruit(ticket)}>{valid&&!report?'收下战书，去招募':'去招募首位侠客'}</button>
     </div>
   </section>;
 }
@@ -75,21 +82,30 @@ function Letter({client,hero,start,play,share,invitation,clearInvitation}:Pick<P
   const [reply,setReply] = useState('');
   const self = lobby?.stand;
   const current = self?.card===code(hero);
-  const short = digits.length===6;
+  const received=useMemo(()=>readReport(digits),[digits]);
+  const actions=useRef<HTMLDivElement>(null);
+  const short = digits.length===6 && /^\d+$/.test(digits);
   const opponent = short ? (target?.ticket===digits ? decode(target.card) : null) : decode(digits);
 
+  useEffect(()=>{
+    if (received || opponent) actions.current?.scrollIntoView({block:'nearest'});
+  },[digits,!!opponent,!!received]);
   function pasteText(text:string) {
-    const value = extractTicket(text);
-    if (value) setDigits(value);
-    setHint(value ? '' : '请复制完整战书或挑战码');
+    const value = readLetter(text);
+    setDigits(value);
+    setReply('');
+    setHint(value ? '' : '请粘贴完整战书或战报，检查版本与校验码');
   }
   useEffect(()=>{
     const press = (e:KeyboardEvent)=>{
-      if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey) return;
+      if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement) return;
       if (/^\d$/.test(e.key)) setDigits(prev=>(prev+e.key).slice(0,26));
       if (e.key==='Backspace') setDigits(prev=>prev.slice(0,-1));
     };
-    const paste = (e:ClipboardEvent)=>pasteText(e.clipboardData?.getData('text') || '');
+    const paste = (e:ClipboardEvent)=>{
+      if (document.querySelector('dialog[open]')) return;
+      e.preventDefault(); pasteText(e.clipboardData?.getData('text') || '');
+    };
     window.addEventListener('keydown',press);
     window.addEventListener('paste',paste);
     return ()=>{window.removeEventListener('keydown',press);window.removeEventListener('paste',paste);};
@@ -118,7 +134,14 @@ function Letter({client,hero,start,play,share,invitation,clearInvitation}:Pick<P
     if (response?.match) play(response.match,false);
   }
   return <>
-    {!client.online && <p className="offlineHint">粘贴好友长码即可切磋。战报仅自己可见，好友不会收到通知。</p>}
+    {!client.online && !received && !opponent && <div className="post offlinePost">
+      <span>我的战力 <strong>{power(hero)}</strong></span>
+      <button onClick={async()=>{
+        const text=challengeText(hero);
+        try {await navigator.clipboard.writeText(text);setReply('已复制战书，发给好友即可切磋');}
+        catch {setReply(text);}
+      }}>复制我的战书</button>
+    </div>}
     {client.online && lobby && <div className="post">
       {self ? <><span>{current?'我的擂台':displayName(decode(self.card)!)} <strong>{self.ticket}</strong></span>
         <button onClick={copy}>复制战书</button></> : <><span>发六位码，邀好友来战</span>
@@ -126,73 +149,41 @@ function Letter({client,hero,start,play,share,invitation,clearInvitation}:Pick<P
     </div>}
     {reply && <p className="letterCopy" role="status">{reply}</p>}
     {client.online && <Draft client={client}/>}
-    <div className="ticketHeading"><b>接战书</b>
-      <button className="paste" onClick={async ()=>{
-        try { pasteText(await navigator.clipboard.readText()); }
-        catch { setHint('剪贴板不可用，请用数字键'); }
-      }}>粘贴战书</button>
+    <div className="letterSheet boardSheet" ref={actions}>
+      <div className="ticketHeading"><b>接战书</b>
+        <button className="paste" onClick={async ()=>{
+          try { pasteText(await navigator.clipboard.readText()); }
+          catch { setDigits('');setHint('请长按输入框，粘贴完整战书或战报'); }
+        }}>粘贴战书或战报</button>
+      </div>
+      <div className="letterField" data-ready={!!received || !!opponent}>
+        {received && <span>已收到好友战报</span>}
+        <input aria-label="战书或战报" inputMode={received?'text':'numeric'} readOnly={!!received} autoComplete="off" maxLength={500}
+          placeholder={client.online?'六位擂台码、战书或战报':'粘贴整段文字或输入挑战码'} value={digits}
+          onChange={e=>{const raw=e.target.value;setHint('');setDigits(/^\d*$/.test(raw)?raw.slice(0,26):readLetter(raw)||raw);}}/>
+        {digits && <button aria-label="清空" onClick={()=>{setDigits('');setHint('');}}>×</button>}
+      </div>
+      {received ? <>
+        <div className="received"><Name card={decode(received.a)!}/><b>对</b><Name card={decode(received.b)!}/></div>
+        <p>好友战报 · 仅回放，不计战绩和奖励</p>
+        <button className="primary" onClick={()=>play(received,true,true)}>观看战报</button>
+      </> : <>
+        <div className="opponent" role="status">{opponent ? <><Name card={opponent}/>
+          <small>战力 {power(opponent)} · {short?'约战':digits===code(hero)?'练习':'离线切磋'}</small></> :
+          hint || (short ? client.online ? client.error ? '请核对六位码或继续输入长码' : '正在寻访擂主…' : '六位码仅限在线擂台，请粘贴完整战书' :
+            digits?'战书或战报不完整，请核对内容':'识别后可查看对手的六维、武学和战力')}</div>
+        {opponent && <Stats card={opponent}/>}
+        <button className="primary" disabled={!opponent || busy} onClick={accept}>接下战书</button>
+      </>}
     </div>
-    <div className={'digits'+(digits.length<=6?' sixDigits':'')} aria-label="挑战码"
-      style={digits.length>13?{gridTemplateColumns:'repeat('+Math.ceil(digits.length/2)+',1fr)'}:undefined}>
-      {digits.padEnd(digits.length<=6 ? 6 : 12,'·').split('').map((d,i)=><b key={i}>{d}</b>)}
-    </div>
-    <div className="opponent" role="status">{opponent ? <><Name card={opponent}/>
-      <small>{short?'约战 · 不扣分':digits===code(hero)?'自我练习 · 无奖励':'离线切磋'}</small></> :
-      hint || (short ? client.online ? client.error ? '请核对六位码或继续输入长码' : '正在寻访擂主…' : '六位码仅限在线擂台，请换长码或继续输入' :
-        [9,12,13,14,16,19,26].includes(digits.length)?'挑战码有误，请核对数字':client.online && lobby?'输入六位擂台码或长码':'输入长码，离线切磋')}</div>
-    <div className="keypad">{'123456789'.split('').map(d=><button key={d} onClick={()=>setDigits(prev=>(prev+d).slice(0,26))}>{d}</button>)}
-      <button onClick={()=>{setDigits('');setHint('');}}>清空</button>
-      <button onClick={()=>setDigits(prev=>(prev+'0').slice(0,26))}>0</button>
-      <button onClick={()=>setDigits(prev=>prev.slice(0,-1))}>退格</button></div>
-    <button className="primary" disabled={!opponent || busy} onClick={accept}>接下战书</button>
+    {!client.online && <p className="offlineHint">{received?'观看后可用当前侠客再约一战。':'按好友分享时的阵容切磋。打完可复制战报发给好友回看。'}</p>}
     {short && target && <Rivalry r={target.rival}/>}
     {short && target?.drafted && <button className="link" disabled={busy || !lobby?.pick} onClick={async ()=>{
       const response=await send({op:'draft',ticket:digits,request:newId()});
       if (response?.match) play(response.match,false);
     }}>{lobby?.pick?'同包对决':'对手已选将，请先在同包论剑中选将'}</button>}
-    <button className="link" onClick={share}>分享我的战书</button>
+    {client.online && <button className="link" onClick={share}>分享我的战书</button>}
   </>;
-}
-
-function PlatformBoard({hero,start}: {hero:Hero; start:Props['start']}) {
-  const [rows,setRows]=useState<ToyRank[]>([]);
-  const [myRank,setMyRank]=useState<number>();
-  const [status,setStatus]=useState('');
-  const [loading,setLoading]=useState(false);
-  const sdk=window.toy;
-  async function read(submit:boolean) {
-    if (loading || !sdk?.getRankList) return;
-    setLoading(true);
-    try {
-      if (submit) {
-        if (!sdk.submitScore) throw new Error();
-        await timed(sdk.submitScore({board:1,score:power(hero),scoreNote:'NF1-'+code(hero)}),5000);
-      }
-      const list=await timed(sdk.getRankList({board:1,period:'week',limit:20,withScoreNote:true}),5000);
-      const me=sdk.getMyRank ? await timed(sdk.getMyRank({board:1,period:'week'}),3500).catch(()=>undefined) : undefined;
-      setRows(Array.isArray(list)?list:[]);
-      setMyRank(me?.ranked ? me.rank : me?.ranked===false ? 0 : undefined);
-      setStatus(!me?'个人名次暂不可用，仅可练习':me.ranked?'本周第 '+me.rank+' 名':submit?'已提交，榜单以平台记录为准':'本周暂无个人名次');
-    } catch { setStatus('榜单暂不可用，请在 B 站登录后重试'); }
-    finally {setLoading(false);}
-  }
-  useEffect(()=>{void read(false);},[]);
-  if (!sdk?.getRankList) return <p>请在 B 站 Toy 内打开战力周榜。</p>;
-  return <div className="boardSheet">
-    <h2>侠客战力周榜</h2>
-    <p>每周保留最高战力，切磋不计 Elo。自己的快照仅供练习，无奖励。</p>
-    {sdk.submitScore && <button disabled={loading} className="link" onClick={()=>read(true)}>提交本周战力 · {power(hero)}</button>}
-    <p role="status">{loading?'正在揭榜…':status}</p>
-    {rows.map(row=>{
-      const note=typeof row.scoreNote==='string' && /^NF1-\d{9,26}$/.test(row.scoreNote) ? row.scoreNote.slice(4) : '';
-      const card=decode(note);
-      const mine=row.rank===myRank;
-      const practice=myRank===undefined || mine || note===code(hero);
-      return <div className="rankRow platformRow" key={row.rank}><i>{row.rank}</i>
-        <b>{mine?'我 · ':''}{row.nickname || '无名侠客'}</b><strong>{row.score}</strong>
-        {card && power(card)===row.score ? <button onClick={()=>start(card,practice)}>{practice?'练习':'切磋'}</button> : <small>无快照</small>}</div>;
-    })}
-  </div>;
 }
 
 function Season({lobby}:{lobby:Lobby}) {
@@ -219,29 +210,33 @@ function Season({lobby}:{lobby:Lobby}) {
   </>;
 }
 
-function Confirm({row,lobby,busy,cancel,rank,casual}:{row:Stand;lobby:Lobby;busy:boolean;cancel:()=>void;rank:()=>void;casual?:()=>void}) {
+function Confirm({row,lobby,busy,cancel,mode,confirm}:{row:Stand;lobby:Lobby;busy:boolean;cancel:()=>void;mode:'rank'|'simulate';confirm:()=>void}) {
   const ref=useRef<HTMLDivElement>(null);
-  useEffect(()=>{ref.current?.scrollIntoView({block:'nearest'});},[]);
-  const opponent=decode(row.card)!;
+  useEffect(()=>{ref.current?.scrollIntoView({block:'end'});},[]);
+  const opponent=rankedOpponent(row.card)!;
+  const oldFriend=oldFriends.has(row.card);
+  const ranked=mode==='rank';
+  const record=oldFriend?row.trial:row.bot?row:undefined;
+  const origin=<>{oldFriend ? <><br/>江湖旧友 · 往日 {row.games} 战 {row.wins} 胜</>
+    : !row.bot ? ' · 真人 · 擂台 '+row.ticket : null}
+    {record && <><br/>天榜赛 · {record.wins} 胜 {record.draws??0} 平 {record.games-record.wins!-(record.draws??0)} 负</>}</>;
   const delta=(v:'a'|'b')=>valueOf(eloPair(lobby,row,v)[0]-lobby.rating);
   return <div ref={ref} className="rankConfirm">
-    <p>挑战「{displayName(opponent)}」 · {row.bot?'人机 · 模拟 '+row.games+' 场 / '+row.wins+' 胜':'擂台 '+row.ticket} · {fighter(opponent).stars} 星</p>
+    <p>挑战「{displayName(opponent)}」 · {fighter(opponent).stars} 星{origin}</p>
     <Rivalry r={row.rival}/>
     <Stats card={opponent}/>
-    {row.eligible && <p>预计胜 +{delta('a')}　负 {delta('b')} 分<br/>{row.bot?'消耗 1 次排位，正常计分和发奖。':'仅你消耗 1 次机会，守方按当日保护规则计分。'}</p>}
-    {row.bot && !row.eligible && <p>{!lobby.stand?'请先到排位页选择守将并摆擂':!lobby.remaining?'今日排位次数已用完':'今天已挑战过这名人机'}</p>}
-    {casual && <p>约战不计分，不消耗排位次数。</p>}
+    {ranked ? <p>预计胜 +{delta('a')}　负 {delta('b')} 分<br/>{row.bot?'消耗 1 次排位，正常计分和发奖。':'仅你消耗 1 次机会，守方按当日保护规则计分。'}</p>
+      : <p>模拟不限次数，不计分、不记战绩、不发奖励。</p>}
     <div className="actions">
-      {row.eligible && <button disabled={busy} onClick={rank}>确认排位</button>}
-      {casual && <button disabled={busy} onClick={casual}>确认约战</button>}
+      <button disabled={busy} onClick={confirm}>{ranked?'确认排位':'开始模拟'}</button>
       <button onClick={cancel}>取消</button>
     </div>
   </div>;
 }
 
-export default function Arena({invitation,clearInvitation,offline=[],heroes,active,select,client,start,play,share}:Props) {
+export default function Arena({weekly,human,invitation,clearInvitation,offline=[],heroes,active,select,client,start,simulate,play,share}:Props) {
   const {lobby,send,tab,setTab,busy,error,setError} = client;
-  const [board,setBoard] = useState(!client.online && window.toy?.getRankList?-1:0);
+  const [board,setBoard] = useState(0);
   const [ask,setAsk] = useState<'withdraw'>();
   const [target,setTarget] = useState<Stand>();
   const mounted = useRef(true);
@@ -253,10 +248,10 @@ export default function Arena({invitation,clearInvitation,offline=[],heroes,acti
   const [batch,setBatch]=useState(0);
   const [page,setPage]=useState(0);
   const boardRef=useRef<HTMLDivElement>(null);
-  const opponents=useMemo(()=>!lobby?.stand || !lobby.remaining ? [] : !batch?lobby.opponents:
+  const opponents=useMemo(()=>!lobby?.stand || !lobby.remaining ? [] :
     fillOpponents(lobby.nearby??lobby.opponents.filter(row=>!row.bot),lobby.rating,lobby.playedBots,batch),[lobby,batch]);
   const combined=useMemo(()=>lobby && board===0 && tab==='英雄榜' ?
-    skyBoard(lobby.sky??[],!!lobby.stand && lobby.remaining>0,lobby.playedBots??[]):[],[lobby,board,tab]);
+    skyBoard(lobby.sky??[]):[],[lobby,board,tab]);
   const perPage=20, pages=Math.max(1,Math.ceil(combined.length/perPage)), currentPage=Math.min(page,pages-1);
   const visible=board===0 ? combined.slice(currentPage*perPage,(currentPage+1)*perPage) : lobby?.lists[board]??[];
   const jump=(n:number)=>{
@@ -274,6 +269,7 @@ export default function Arena({invitation,clearInvitation,offline=[],heroes,acti
     {!!lobby.place[0] && <button onClick={()=>jump(Math.floor((lobby.place[0]-1)/perPage))}>我的</button>}
   </div>;
   const unavailable=!client.online;
+  const [shared,setShared]=useState('');
   const [older,setOlder]=useState<RecordLine[]>([]);
   const [end,setEnd]=useState(false);
   useEffect(()=>{setOlder([]);setEnd(false);setTarget(undefined);},[lobby?.uid]);
@@ -288,6 +284,7 @@ export default function Arena({invitation,clearInvitation,offline=[],heroes,acti
       setEnd(rows.length<40);
     }
   }
+  const unread=(lobby?.unread||0)+human.unread.length;
   const incoming=lobby?.unread && lobby.recent.find(r=>r.side==='b');
   const legend=!!lobby && lobby.rating>=1600 && lobby.place[0]>0 && lobby.place[0]<=10;
   const through = lobby?.recent[0]?.id;
@@ -299,17 +296,21 @@ export default function Arena({invitation,clearInvitation,offline=[],heroes,acti
     if (next==='排位') setBatch(0);
     if (client.online && next!=='恩怨录') void send({op:'lobby'},true);
   }
-  async function fight(action: {op:'revenge'|'rematch';battle:number}|{op:'rank';target:string}|{op:'challenge';ticket:string}) {
+  async function fight(action: {op:'revenge'|'rematch';battle:number}|{op:'rank';target:string}) {
     const request=newId();
     const response=await send(action.op==='rank' ? {...action,ticket:self!.ticket,card,request} : {...action,card,request});
     if (response?.match && mounted.current) play(response.match,false);
   }
   return <section className="arena">
     <div className="arenaHead"><h1>天下论剑</h1>
-      <span>{lobby ? (!client.online?'本地排位':client.local?'本机擂台':'在线擂台')+' · Elo '+ valueOf(lobby.rating) : window.toy?.getRankList?'B 站 · 战力周榜':'离线切磋'}</span></div>
+      <span>{tab==='战书' && !client.online?'好友切磋 · 离线':tab==='英雄榜' && board===-1?'B 站 · 本周战力':lobby ? (!client.online?'本地排位':client.local?'本机擂台':'在线擂台')+' · Elo '+ valueOf(lobby.rating) : window.toy?.getRankList?'B 站 · 战力周榜':'离线切磋'}</span></div>
     <div className="arenaTabs">{arenaTabs.map(name=><button key={name} aria-pressed={tab===name}
-      onClick={()=>switchTo(name)} disabled={busy}>{name}{name==='恩怨录' && !!lobby?.unread && <sup>{lobby.unread}</sup>}</button>)}</div>
+      onClick={()=>switchTo(name)} disabled={busy}>{name}{name==='恩怨录' && !!unread && <sup>{unread}</sup>}</button>)}</div>
+    <div className="arenaBody" key={tab}>
     {client.reconnect && <button className="link" disabled={busy} onClick={client.reconnect}>在线擂台暂不可用 · 重新连接</button>}
+    {!!human.unread.length&&tab!=='恩怨录'&&<button className="arenaNews" onClick={()=>switchTo('恩怨录')}>
+      <b>真人擂台 · 有人向你挑战</b><span>{human.unread.length} 场待阅 ›</span>
+    </button>}
     {!!incoming && tab!=='恩怨录' && <button className="arenaNews" onClick={()=>switchTo('恩怨录')}>
       <b>「{displayName(decode(incoming.a)!)}」前来{incoming.draft?'论剑':'挑战'} · {resultText(incoming)}</b>
       <span>{lobby?.unread} 场待阅 ›</span>
@@ -321,12 +322,13 @@ export default function Arena({invitation,clearInvitation,offline=[],heroes,acti
       </select></label></div>
     {error && <p role="alert" className="arenaError">{error}</p>}
     {tab==='战书' && <Letter {...{client,hero,start,play,share,invitation,clearInvitation}}/>}
-    {tab==='英雄榜' && !lobby && <PlatformBoard hero={hero} start={start}/>}
+    {tab==='英雄榜' && !lobby && <WeeklyBoard weekly={weekly} simulate={simulate}/>}
     {tab!=='战书' && tab!=='恩怨录' && !lobby && !(tab==='英雄榜' && window.toy?.getRankList) && <div className="arenaEmpty">
       <h2>静候开擂</h2>
       <p>{unavailable?'此版本尚未连接双人擂台，可在战书页使用长码切磋。':'擂台未连接，可稍后重试或使用长码。'}</p>
       {!unavailable && <button className="link" onClick={()=>send({op:'lobby'})}>重新连接</button>}</div>}
     {tab==='排位' && lobby && <>
+      {human.enabled&&<HumanRanks h={human} hero={hero}/>}
       <div className="guardPanel">
         <div className="guardPicker">
           <span>守擂</span>
@@ -360,19 +362,21 @@ export default function Arena({invitation,clearInvitation,offline=[],heroes,acti
       {self ? <div className="rankOpponents">
         <div className="ticketHeading"><b>选择排位对手</b>
           <button disabled={busy} onClick={()=>{setTarget(undefined);setBatch(n=>n+1);void send({op:'lobby'});}}>刷新对手</button></div>
+        <small>分差不超过 {rankRange} 分{client.online?' · 优先匹配 '+preferredRange+' 分内的真人':' · 本地人机'}</small>
         {!lobby.remaining ? <p>今日排位次数已用完</p> :
+          !opponents.length ? <p>暂无相近分数的对手，可稍后刷新或去英雄榜模拟。</p> :
           opponents.map(row=><div key={row.ticket} className="rankCandidate" data-bot={!!row.bot}>
             <div className="rankRow"><Name card={decode(row.card)!}/>
-              <strong><small>Elo</small> {valueOf(row.rating)}<small className="rankId">{row.bot?'人机':'擂台 '+row.ticket}</small></strong>
+              <strong><small>Elo</small> {valueOf(row.rating)}<small className="rankId">{row.bot?'人机':'真人 '+row.ticket}</small></strong>
               <button disabled={busy} onClick={()=>{setTarget(row);setError('');}}>挑战</button>
             </div>
             {target?.ticket===row.ticket && <Confirm row={row} lobby={lobby} busy={busy} cancel={()=>setTarget(undefined)}
-              rank={()=>fight({op:'rank',target:row.ticket})}/>}
+              mode="rank" confirm={()=>fight({op:'rank',target:row.ticket})}/>}
           </div>)}
       </div> : <>
         <button className="primary" disabled={busy} onClick={()=>send({op:'publish',card:guard})}>摆下擂台</button>
-        <p>{client.online?'摆擂七天，公开守将快照。优先推荐真人对手，空位由人机补齐。':'摆擂后可挑战千名人机，本地排位独立记录。'}</p></>}
-      <small>每日主动排位 10 次，同一对手每天仅计分一次。人机分数固定。</small>
+        <p>{client.online?'摆擂七天，公开守将快照。优先推荐真人对手，空位由人机补齐。':'摆擂后可挑战分差 100 以内的人机，本地排位独立记录。'}</p></>}
+      <small>每日主动排位 {rankedLimit} 次，同一对手每天仅计分一次。人机分数固定。</small>
       {self && <button className="link" onClick={()=>setAsk('withdraw')}>撤下擂台</button>}</>}
     </>}
     {tab==='英雄榜' && lobby && <>
@@ -381,25 +385,27 @@ export default function Arena({invitation,clearInvitation,offline=[],heroes,acti
         {window.toy?.getRankList && <button aria-pressed={board===-1}
           onClick={()=>{setBoard(-1);setTarget(undefined);}}>B 站战力周榜</button>}
       </div>
-      {board===-1 ? <PlatformBoard hero={hero} start={start}/> :
+      {board===-1 ? <WeeklyBoard weekly={weekly} simulate={simulate}/> :
       <div className="boardSheet" ref={boardRef}>
         {board===1 && <small>同一对玩家每天只有首次交手计入守擂连胜</small>}
         <p>{labels[board]}　·　{lobby.place[board]?'我排第 '+lobby.place[board]+' 名':'我未上榜'}</p>
+        <small>榜上模拟不计分，上分请到「排位」。</small>
         {board===0 && <>
-          <small>{client.online?'真人与 1000 名人机同榜':'本地千人天榜'} · 每页 {perPage} 位</small>
+          <br/><small>{client.online?'擂台天榜':'本地天榜'} · 共 {combined.length} 位 · 每页 {perPage} 位</small>
           {pager}
         </>}
         {visible.map(row=><div key={row.ticket}><div className={'rankRow'+(!board && row.place<=10 && row.rating>=1600?' legend':'')}>
-          <i>{row.place}</i><Name card={(row.mine && heroes.find(h=>code(h)===row.card)) || decode(row.card)!} title={titleFor(row.rating,row.place)}/>
-          <strong>{valueOf(row.value)}{row.bot && <small className="rankId">人机</small>}</strong>
-          {row.mine ? <small>我</small> : <button disabled={busy} onClick={()=>{setTarget(row);setError('');}}>挑战</button>}
+          <i>{row.place}</i><Name card={(row.mine && heroes.find(h=>code(h)===row.card)) || rankedOpponent(row.card)!} title={titleFor(row.rating,row.place)}/>
+          <strong>{valueOf(row.value)}{!row.mine && <small className="rankId">{row.bot?'人机':oldFriends.has(row.card)?'旧友':'真人'}</small>}</strong>
+          {row.mine ? <small>我</small> : <button disabled={busy} onClick={()=>{setTarget(row);setError('');}}>模拟</button>}
         </div>
         {target?.ticket===row.ticket && <Confirm row={row} lobby={lobby} busy={busy} cancel={()=>setTarget(undefined)}
-          rank={()=>fight({op:'rank',target:row.ticket})} casual={row.bot?undefined:()=>fight({op:'challenge',ticket:row.ticket})}/>}</div>)}
+          mode="simulate" confirm={()=>simulate(rankedOpponent(row.card)!)}/>}</div>)}
         {board===0 && pager}
         {!visible.length && <p>虚位以待，先去摆下擂台吧。</p>}
       </div>}
     </>}
+    {tab==='恩怨录' && human.enabled&&<HumanHistory h={human}/>}
     {tab==='恩怨录' && <div className="boardSheet">
       {summary && lobby && <section className="defenseDigest">
         <header>今日守擂 <span>计分 {summary.rated}/{defenseLimit} 场</span></header>
@@ -411,20 +417,27 @@ export default function Arena({invitation,clearInvitation,offline=[],heroes,acti
         <span>共 {lobby.unread} 条未读，其中 {lobby.archivedUnread} 条在较早战报</span>
         <button disabled={busy} onClick={()=>send({op:'read',through})}>全部已读</button>
       </div>}
-      <div className="ticketHeading"><b>最近交手</b>{client.online && <button disabled={busy} onClick={()=>send({op:'lobby'})}>刷新战报</button>}</div>
-      {!reports.length && <p>{client.online?'暂无交手，摆擂后可在这里查看来战者。':'暂无交手。挑战人机或接下好友长码后，可在这里回放。'}</p>}
+      <div className="ticketHeading"><b>{human.enabled?'本地交手':'最近交手'}</b>{client.online && <button disabled={busy} onClick={()=>send({op:'lobby'})}>刷新战报</button>}</div>
+      {shared && <p className="letterCopy" role="status">{shared}</p>}
+      {!reports.length && <p>{client.online?'暂无交手，摆擂后可在这里查看来战者。':'暂无交手。打过排位或接下好友长码后，可在这里回放。'}</p>}
       {reports.map(r=><div key={r.id} className="duelLog">
         <b data-won={r.victor===r.side}>{resultText(r)}</b><div>
-          <strong>{r.bot?'排位 · 人机 · ':r.draft?'同包 · ':r.practice?'练习 · ':r.offline?'离线 · ':r.side==='b'?'守擂 · ':r.revenge?'复仇 · ':r.ranked?'排位 · ':'约战 · '}{displayName(decode(r.side==='a'?r.b:r.a)!)}</strong>
+          <strong>{r.bot?'排位 · 人机 · ':r.draft?'同包 · ':r.practice?'练习 · ':r.offline?'离线 · ':r.side==='b'?'守擂 · ':r.revenge?'复仇 · ':r.ranked?'排位 · ':'约战 · '}{displayName(rankedOpponent(r.side==='a'?r.b:r.a)!)}</strong>
           <small>{new Date(r.at).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'})}　{deltaText(r)}{r.coins?' · 积分 +'+r.coins:''}</small>
           {r.gifts?.length?<small>{r.gifts.join('、')}</small>:null}
           {r.promotion && <small>段位 · {r.promotion}</small>}<Rivalry r={r.rival}/></div>
+        {r.offline && <button aria-label="分享战报" onClick={async()=>{
+          const text=reportText(r);
+          try {await navigator.clipboard.writeText(text);setShared('已复制战报，好友粘贴后可回看');}
+          catch {setShared(text);}
+        }}>分享</button>}
         <button onClick={()=>play(r,true)}>回放</button>
         {r.offline?<button onClick={()=>start(decode(r.b)!,r.practice)}>再战</button>:
-          !r.draft && !r.bot && Date.now()-r.at<7*86400000 && <button disabled={busy}
+          !r.draft && !r.bot && !oldFriends.has(r.b) && Date.now()-r.at<7*86400000 && <button disabled={busy}
           onClick={()=>fight({op:r.side==='b'?'revenge':'rematch',battle:r.id})}>{r.side==='a'?'再战':r.victor==='a'?'复仇':'回敬'}</button>}</div>)}
       {client.online && past.size>=40 && !end && <button className="link" disabled={busy} onClick={history}>查看更早战报</button>}
       <p>{client.online && lobby?'再战或复仇将用当前出战侠客挑战对方当时的侠客，七天内有效，不计排位分。每日每对玩家限十场约战，仅首场发放对战奖励。':'本地排位保留最近四十场，离线切磋保留最近十场。'}</p>
     </div>}
+    </div>
   </section>;
 }

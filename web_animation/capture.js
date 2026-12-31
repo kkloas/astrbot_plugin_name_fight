@@ -1,9 +1,10 @@
+import { playbackBattle } from './battle/replayTiming.js';
 import { battlePcm } from './battleAudio.js';
 import { draw, waitForBattleAssets } from './battle/InkStage.js';
 import { statusLabels } from './battle/replay.js';
 import { battleHudAt } from './battle/hud.js';
 const params = new URLSearchParams(location.search);
-const battle = window.__BATTLE__;
+const battle = playbackBattle(window.__BATTLE__);
 const canvas = document.querySelector('canvas');
 canvas.width = 900;
 canvas.height = 430;
@@ -54,7 +55,7 @@ window.renderFrame = renderFrame;
 window.exportBattleSound = (ms, effects, cues) => battlePcm(battle.events, ms, effects, cues);
 const initialTime = Number(params.get('time') || 0);
 renderFrame(initialTime);
-waitForBattleAssets().then(() => renderFrame(initialTime));
+waitForBattleAssets(battle).then(() => renderFrame(initialTime));
 document.body.dataset.ready = '1';
 
 // Export the existing stage with a cached browser-rendered background.
@@ -64,7 +65,7 @@ let exportCanvas, exportContext, exportBackground, exportOrigin;
 window.prepareExport = async () => {
     await document.fonts.ready;
     await Promise.all([
-        waitForBattleAssets(),
+        waitForBattleAssets(battle),
         ...[...document.images].map(image => image.decode().catch(() => {})),
     ]);
     const background = new Image();
@@ -89,7 +90,7 @@ window.prepareExport = async () => {
     style.id = 'export-hide';
     style.textContent = `${exportTextIds.map(id => `#${id}`).join(',')}, canvas, .hp-track i, .gauge-track i { visibility: hidden !important; }`;
     document.head.append(style);
-    return { x: rect.x, y: rect.y, width: Math.ceil(rect.width), height: Math.ceil(rect.height), scale: 1 };
+    return { duration: battle.events.at(-1)?.time ?? 1900, x: rect.x, y: rect.y, width: Math.ceil(rect.width), height: Math.ceil(rect.height), scale: 1 };
 };
 window.initializeExport = async (source) => {
     exportBackground = new Image();

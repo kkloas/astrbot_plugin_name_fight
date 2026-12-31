@@ -1,6 +1,7 @@
+import { katana, spear } from './threeSchools/gear.js';
 import { getWulunAsset } from './wulunArts.js';
 
-export function drawWeapon(ctx, weapon, ink, time, spearFlex) {
+export function drawWeapon(ctx, weapon, ink, time, spearFlex, spearLength) {
     ctx.save();
     ctx.strokeStyle = ink;
     ctx.fillStyle = '#e5e6db';
@@ -38,6 +39,12 @@ export function drawWeapon(ctx, weapon, ink, time, spearFlex) {
         line(13, 0, 99, 0, 1, '#737c83');
     } else if (weapon === 'unarmed') {
         line(0, -4, 3, 4, 4);
+    }
+    else if (weapon === 'katana') {
+        katana(ctx);
+    }
+    else if (weapon === 'spear' && spearLength !== undefined) {
+        spear(ctx, spearLength, time, 4 * Math.sin(time / 110) - (spearFlex || 0) * 1.8, spearFlex);
     }
     else if (weapon === 'spear') {
         if (spearFlex === undefined) line(-94, 0, 112, 0, 4, '#5c5747');
@@ -160,7 +167,7 @@ export function drawWeapon(ctx, weapon, ink, time, spearFlex) {
         line(48, -10, 48, 12, 2, '#9f9b84');
     }
     else {
-        line(-17, 0, 3, 0, weapon === 'katana' ? 6 : 5);
+        line(-17, 0, 3, 0, 5);
         line(2, -8, 2, 8, 3);
         ctx.beginPath();
         ctx.moveTo(5, -2.5);
@@ -168,11 +175,6 @@ export function drawWeapon(ctx, weapon, ink, time, spearFlex) {
             ctx.quadraticCurveTo(56, -6, 104, -23);
             ctx.quadraticCurveTo(92, 0, 76, 9);
             ctx.lineTo(5, 5);
-        }
-        else if (weapon === 'katana') {
-            ctx.quadraticCurveTo(62, -1, 111, -14);
-            ctx.lineTo(108, -8);
-            ctx.quadraticCurveTo(56, 6, 5, 3);
         }
         else {
             ctx.lineTo(85, -1.5);

@@ -1,0 +1,142 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {accounts} from './accounts.mjs'
+import {code,decode} from '../toy/game.ts'
+import {readReport} from '../toy/letters.ts'
+import {apply} from './actions.mjs'
+import {fresh} from '../toy/progress.ts'
+function fixture(t,providers){
+ const store=accounts(mkdtempSync(join(tmpdir(),'nf-account-')),providers)
+ t.after(()=>store.close())
+ return store.request
+}
+async function player(req){
+ const {id,cookie}=await req('guest','',{})
+ let rev=0
+ const run=async(...command)=>{
+  const r=await req('command',cookie,{account:id,rev,command})
+  rev=r.rev;return r
+ }
+ const arena=action=>req('arena',cookie,{account:id,action})
+ const state=()=>req('session',cookie,{})
+ await run('open','trio','atk');await run('name',0,false)
+ const result=await run('forge',['@'],false)
+ const hero=result.save.heroes[0]
+ return {id,cookie,run,arena,state,card:code(hero),heroId:hero.heroId}
+}
+test('guest upgrades preserve inventory, sign-in and spending are server decisions',async t=>{
+ const req=fixture(t),a=await player(req)
+ const before=await a.state()
+ assert.equal(before.save.packs,9)
+ await assert.rejects(()=>req('command',a.cookie,{account:a.id,rev:1,command:['sign']}),/存档已更新/)
+ await assert.rejects(()=>a.run('save',{coins:500000}),/不支持/)
+ await assert.rejects(()=>a.run('open','ten'),/检查/)
+ assert.equal((await a.run('sign')).save.coins,50)
+ assert.equal((await a.run('sign')).save.coins,50)
+ assert.equal((await a.run('buyPack')).save.coins,30)
+ const credentials={name:'试剑甲',password:'example-password'}
+ await assert.rejects(()=>req('register',a.cookie,credentials),/登录已变化/)
+ await assert.rejects(()=>req('register','',{...credentials,account:a.id}),/登录已变化/)
+ const linked=await req('register',a.cookie,{...credentials,account:a.id})
+ assert.equal(linked.id,a.id)
+ assert.equal((await a.state()).account,null)
+ await assert.rejects(()=>req('logout',linked.cookie,{account:'other'}),/账号已切换/)
+ await req('logout',linked.cookie,{account:a.id})
+ await assert.rejects(()=>req('login','',{...credentials,password:'wrong-pass'}),/不正确/)
+ const signed=await req('login','',credentials)
+ const restored=await req('session',signed.cookie,{})
+ assert.equal(restored.save.heroes[0].heroId,a.heroId)
+ assert.equal(restored.save.packs,12)
+ assert.equal(restored.save.coins,30)
+})
+test('roster ownership, ranked duplicate protection and reward ledger',async t=>{
+ const req=fixture(t),a=await player(req),b=await player(req)
+ const publish=({arena,card,heroId})=>arena({op:'publish',card,heroId})
+ await assert.rejects(()=>a.arena({op:'publish',card:b.card,heroId:b.heroId}),/请选择自己已获得的侠客/)
+ const {ticket}=(await publish(a)).lobby.stand,target=(await publish(b)).lobby.stand.ticket
+ const q={op:'rank',ticket,target,request:'test-case-0001',card:a.card,heroId:a.heroId}
+ const r=await a.arena(q)
+ assert.equal((await a.arena(q)).match.id,r.match.id)
+ assert.equal((await b.arena({op:'lobby'})).lobby.recent[0].id,r.match.id)
+ const credited=(await a.run('credit')).save
+ assert.ok(credited.coins>0)
+ assert.equal((await a.run('credit',{coins:1e6})).save.coins,credited.coins)
+ assert.equal(credited.heroes[0].fights,1)
+})
+test('long codes and NF3 replays interoperate without contributing to ranked standings',async t=>{
+ const a=await player(fixture(t))
+ const r=await a.run('letter','0748131800113403',false)
+ const record=readReport(r.report.shared)
+ assert.equal(record.b,'0748131800113403')
+ assert.equal(record.victor,r.report.rounds[0].victor)
+ assert.equal((await a.arena({op:'lobby'})).lobby.games,0)
+ await assert.rejects(()=>a.run('letter','1234'),/战书/)
+})
+test('QQ verification binds once, conflicts never replace another save',async t=>{
+ const req=fixture(t),a=await player(req),b=await player(req)
+ const identity=async()=>({userId:'test-qq',displayName:'测试'})
+ await assert.rejects(()=>req('qq',a.cookie,{confirm:a.id},async()=>null),/验证/)
+ await req('qq',a.cookie,{confirm:a.id},identity)
+ await assert.rejects(()=>req('qq',b.cookie,{confirm:b.id},identity),/其他江湖号/)
+ assert.equal((await req('qq','',{},identity)).id,a.id)
+ await assert.rejects(()=>req('exchange','',{provider:'bilibili',proof:'x'}),/尚未开通/)
+})
+test('injected trusted platform proofs and single-use tickets link to the original account',async t=>{
+ const req=fixture(t,{hupu:async proof=>proof==='valid'?'verified-subject':null})
+ const a=await req('register','',{name:'测试乙',password:'only-a-test'})
+ const {key}=await req('pair',a.cookie,{provider:'hupu',account:a.id})
+ await assert.rejects(()=>req('exchange','',{provider:'hupu',key,proof:'invalid'}),/验证失败/)
+ const input={provider:'hupu',key,proof:'valid'}
+ assert.equal((await req('exchange','',input)).id,a.id)
+ await assert.rejects(()=>req('exchange','',input),/绑定码无效/)
+})
+test('server handles training, item choices and team without accepting out-of-range slots',()=>{
+ const s=fresh()
+ s.heroes=[{...decode('0748131800113403'),fights:0,wins:0}]
+ s.bag.martial_token_choice=1
+ apply({},s,['reroll','art',true])
+ const selected=s.choice.options[0]
+ apply({},s,['choose',selected])
+ assert.equal(s.heroes[0].art,selected)
+ assert.throws(()=>apply({},s,['team',-1]))
+ apply({},s,['team',0])
+ const r=apply({},s,['pve',0,0,false])
+ assert.ok(r.report.rounds.length>0)
+ assert.equal(s.energy,90)
+})
+
+
+test('energy pill costs exactly 60 points and restores 30 energy',()=>{
+ const s=fresh()
+ s.coins=59
+ s.energy=40
+ const count=s.bag.energy_pill
+ apply({},s,['buy','energy_pill'])
+ assert.equal(s.coins,59)
+ assert.equal(s.bag.energy_pill,count)
+ s.coins=60
+ apply({},s,['buy','energy_pill'])
+ assert.equal(s.coins,0)
+ assert.equal(s.bag.energy_pill,count+1)
+ apply({},s,['restore'])
+ assert.equal(s.energy,70)
+ assert.equal(s.bag.energy_pill,count)
+})
+
+test('mirror choices are generated by the server and only consumed once',()=>{
+ const s=fresh()
+ s.heroes=[{...decode('0748131800113403'),heroId:'test',fights:0,wins:0}]
+ s.bag.portrait_mirror=2
+ apply({},s,['previewMirror',0])
+ const {options,current}=s.mirrorPreview
+ const other=[1,2,3,4,5].find(id=>id!==current&&!options.includes(id))
+ assert.throws(()=>apply({},s,['mirror',0,other]))
+ assert.equal(s.bag.portrait_mirror,2)
+ apply({},s,['mirror',0,options[0]])
+ assert.equal(s.heroes[0].portraitId,options[0])
+ assert.throws(()=>apply({},s,['mirror',0,options[0]]))
+ assert.equal(s.bag.portrait_mirror,1)
+})

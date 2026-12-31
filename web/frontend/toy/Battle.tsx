@@ -1,39 +1,52 @@
 import { useDuelSound } from '../src/audio/useDuelSound';
 import { audio } from '../src/audio/player';
+import { battleCues } from '../src/audio/battleCues';
 import { Portrait } from './CardView';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { InkStage, poseAt } from '../src/battle/InkStage';
 import { stateAt, initiativeAt, statusLabels, useBattlePlayback, victoryLabels } from '../src/battle/replay';
-import { decode, duel } from './game';
+import { decode, duel, fighter, type Card } from './game';
+import { playbackBattle } from '../../../web_animation/battle/replayTiming.js';
+import { waitForBattleAssets } from '../../../web_animation/battle/InkStage';
+
 import { battleTitle, direction, extraDistance, framing, lifeTrail, recap } from './battleView';
 import { inkFighter } from './inkFighter';
 import { refinePose } from './inkPose';
 import { stance } from './stance';
 import { defense } from './defense';
+import { useBattleFps } from './battleFps';
 import './battle.css';
 
-type Match = ReturnType<typeof duel>;
-type Track = 'duel'|'rank'|'boss';
-export type Report = { music?:Track; rounds: Match[]; text: string; title: string; stars?: number; arenaReply?: string; side?: "a"|"b"; promotion?: string };
+export function prepareCandidate(card:Card) {
+  return waitForBattleAssets({attacker:fighter(card)});
+}
 
-export default function Battle({ report, back, share }: { report: Report; back: () => void; share: () => void }) {
+type Match = ReturnType<typeof duel>;
+const prepareSounds=(battle:Parameters<typeof battleCues>[0])=>audio.prepareBattle(battleCues(battle).map(c=>c.id));
+// Optional ink paintings can finish decoding over the fallback strokes.
+const useToyPlayback=(match:Match)=>useBattlePlayback(match,false,prepareSounds,650);
+type Track = 'duel'|'rank'|'boss';
+export type Report = { human?:{post:import('./jianghu').Post;watch:boolean;fresh:boolean}; simulation?:boolean; music?:Track; rounds: Match[]; text: string; title: string; stars?: number; arenaReply?: string; shared?:string; challenge?:string; side?: "a"|"b"; promotion?: string };
+
+export default function Battle({ report, back, share, challenge, footer }: { footer?:React.ReactNode; challenge:(digits:string)=>void; report: Report; back: () => void; share: () => void }) {
   const [copied,setCopied] = useState('');
   const [speed,setSpeed] = useState(1);
   const [at, setAt] = useState(0);
   const [review,setReview] = useState<number>();
   const [finished, setFinished] = useState(false);
   const pve = report.stars !== undefined;
-  const match = report.rounds[at];
+  const message=report.shared || report.arenaReply;
+  const match = playbackBattle(report.rounds[at]);
   const advance = () => {
     if (at + 1 < report.rounds.length) setAt(at + 1);
     else setFinished(true);
   };
-  const outcome = pve ? (report.stars ? '通关' : '惜败') : match.victor === (report.side ?? 'a') ? '胜' : match.victor ? '负' : '平局';
+  const outcome = report.human?.watch && match.victor ? (match.victor==='a'?'攻胜':'守胜') : pve ? (report.stars ? '通关' : '惜败') : match.victor === (report.side ?? 'a') ? '胜' : match.victor ? '负' : '平局';
   useEffect(()=>{
     if (!finished) return;
-    audio.scene(outcome==='平局' ? undefined : outcome==='通关'||outcome==='胜' ? 'win':'loss');
+    audio.scene(outcome==='平局'||report.human?.watch ? undefined : outcome==='通关'||outcome==='胜' ? 'win':'loss');
   },[finished,outcome]);
-  if (review!==undefined) return <Moment match={report.rounds[review]} music={report.music} close={()=>{ audio.scene(); setReview(undefined); }}/>;
+  if (review!==undefined) return <Moment match={playbackBattle(report.rounds[review])} music={report.music} close={()=>{ audio.scene(); setReview(undefined); }}/>;
   if (finished) return <section className="results" data-outcome={outcome}>
     <small>{report.title}</small>
     <Verdict match={report.rounds[report.rounds.length-1]} outcome={outcome}/>
@@ -49,12 +62,14 @@ export default function Battle({ report, back, share }: { report: Report; back: 
         <i>回看 ›</i>
       </button>;
     })}</div>
-    <button className="primary" onClick={back}>{report.arenaReply ? '返回擂台' : pve ? '返回历练' : '回侠客录培养'}</button>
+    {footer}
+    <button className="primary" onClick={back}>{report.simulation || report.arenaReply || report.challenge ? '返回擂台' : pve ? '返回历练' : '回侠客录培养'}</button>
     <div className="actions"><button onClick={() => { setSpeed(1); setAt(0); setFinished(false); }}>重看比试</button>
-      {report.arenaReply ? <button onClick={async ()=>{
-        try {await navigator.clipboard.writeText(report.arenaReply!); setCopied('已复制，去原评论下回复吧');}
-        catch {setCopied(report.arenaReply!);}
-      }}>复制战报</button> : !pve && <button onClick={share}>分享战书</button>}</div>
+      {report.human ? <button onClick={share}>分享战报</button> : report.challenge ? <button onClick={()=>challenge(report.challenge!)}>{report.side==='b' && match.victor==='a'?'发起复仇':'再约一战'}</button> :
+        message ? <button onClick={async ()=>{
+          try {await navigator.clipboard.writeText(message); setCopied('已复制，发给好友即可');}
+          catch {setCopied(message);}
+        }}>复制战报</button> : !pve && <button onClick={share}>分享战书</button>}</div>
     {copied && <p role="status" className="letterCopy">{copied}</p>}
   </section>;
   return <section className="battle">
@@ -112,13 +127,13 @@ function EndTitle({word,elapsed}: {word:string; elapsed:number}) {
 }
 
 function Round({ finale, match, speed, cycle, advance, pve, skip, music }: { finale?:Report; music?:Track; match: Match; speed: number; cycle: ()=>void; advance: () => void; pve: boolean; skip: () => void }) {
-  const play = useDuelSound(match,useBattlePlayback(match),music);
+  const play = useDuelSound(match,useToyPlayback(match),music);
   useEffect(() => { play.setSpeed(speed); }, [play.setSpeed,speed]);
   const title=useMemo(()=>finale && battleTitle(match,finale.side,finale.stars),[match,finale]);
   const ended=play.time>=play.duration;
   useEffect(() => { if (ended) advance(); }, [ended]);
   return <>
-    <DuelView match={match} time={play.time} title={title}/>
+    <DuelView match={match} time={play.time} title={title} ready={play.assetsReady} playing={play.playing}/>
     <div className="actions">
       <button onClick={cycle}>{speed} 倍速</button>
       {pve && <button onClick={advance}>下一场</button>}
@@ -131,10 +146,10 @@ function Round({ finale, match, speed, cycle, advance, pve, skip, music }: { fin
 export function Exhibition() {
   const [swordBrush,setSwordBrush]=useState(false);
   // This pair naturally lands all eight brush moves in one recorded duel.
-  const match = useMemo(()=>swordBrush
+  const match = playbackBattle(useMemo(()=>swordBrush
     ? duel(decode('2325131800234499')!,decode('6966571200235936')!,2)
-    : duel(decode('208525831837')!,decode('572872332227')!,2),[swordBrush]);
-  const play = useDuelSound(match,useBattlePlayback(match));
+    : duel(decode('208525831837')!,decode('572872332227')!,2),[swordBrush]));
+  const play = useDuelSound(match,useToyPlayback(match));
   const brushHits = useMemo(()=>swordBrush ? match.defender.martialArt.moves.map(move=>
     match.events.find(e=>e.type==='attack' && e.actor==='b' && e.move===move.name &&
       match.events.some(hit=>hit.action===e.action && hit.cause==='strike' && (hit.amount??0)>0))
@@ -148,7 +163,7 @@ export function Exhibition() {
     ['神照护心',match.events.find(e=>e.cause==='fatal_block')],
   ] as const;
   return <div className="exhibition">
-    <DuelView match={match} time={play.time}/>
+    <DuelView match={match} time={play.time} ready={play.assetsReady} playing={play.playing}/>
     <input aria-label="演武进度" type="range" min={0} max={play.duration} step={1}
       value={Math.round(play.time)} onChange={e=>play.seek(e.target.valueAsNumber)}/>
     <div className="showCues">
@@ -169,7 +184,8 @@ export function Exhibition() {
   </div>;
 }
 
-function DuelView({match,time,title}:{match:Match;time:number;title?:ReturnType<typeof battleTitle>}) {
+function DuelView({match,time,title,ready,playing}:{match:Match;time:number;ready:boolean;playing:boolean;title?:ReturnType<typeof battleTitle>}) {
+  const {enabled,painted,label}=useBattleFps(match,ready && playing);
   const state=stateAt(match,time);
   const {hp,turn,logs,states,speeds}=state;
   const tracked=useMemo(()=>match.events.some(e=>e.gauge),[match]);
@@ -199,7 +215,7 @@ function DuelView({match,time,title}:{match:Match;time:number;title?:ReturnType<
           </div>
           <div className="duelVitals">
             <b>{hp[side]}<span> / {f.stats.hp}</span></b>
-            <small>速度 {Math.round(speeds[side])}</small>
+            <small>速度 {Math.round(speeds[side] * 100) / 100}</small>
           </div>
           {tracked ? <div className="initiative" data-phase={phase}>
             <div className="actionTrack" role="progressbar" aria-label={f.name+'行动条'}
@@ -213,21 +229,23 @@ function DuelView({match,time,title}:{match:Match;time:number;title?:ReturnType<
       })}
       <span className="crossing" aria-hidden>战</span>
     </div>
-    <div className="arenaInk">
+    <div className="arenaInk" data-fps={enabled || undefined}>
       <div className="arenaShot" style={cue.drain ? {filter:`grayscale(${cue.drain})`} : undefined}>
         <div className="mistBank"/>
-        <InkStage battle={match} time={time} sceneTheme="classic"
+        {!ready && <span className="inkLoading" role="status">正在铺墨 · 加载本场招式</span>}
+        <InkStage battle={match} time={time} painted={painted} sceneTheme="classic"
           motionMode={turn && (turn.actor==='a'?match.attacker:match.defender).martialArt.id==='short_panguanbi'?'current':'mixed'}
           presentation={{figure:inkFighter,refinePose,stance,defense,extraDistance,
-          frameScene(ctx,frames,width,reduced) {
-            const {scale,offset}=framing(frames,width,reduced?0:cue.zoom,reduced ? .5 : focus/100);
-            ctx.translate(offset,324*(1-scale));ctx.scale(scale,scale);
-          }}}/>
+            frameScene(ctx,frames,width,reduced) {
+              const {scale,offset}=framing(frames,width,reduced?0:cue.zoom,reduced ? .5 : focus/100);
+              ctx.translate(offset,324*(1-scale));ctx.scale(scale,scale);
+            }}}/>
       </div>
       {title && time>=title.at ? <EndTitle word={title.word} elapsed={time-title.at}/> :
         <div className="callout" data-side={cue.side} data-finish={cue.finish}>
           {cue.title&&<span>{cue.title}</span>}
         </div>}
+      {painted && <span className="battleFps" ref={label} aria-hidden="true"/>}
       <div className="statusRail">{(['a','b'] as const).map(side=><span key={side}>
         {states[side].slice(-3).map(s=><i key={s}>{statusLabels[s]||s}</i>)}
       </span>)}</div>
@@ -242,12 +260,12 @@ function DuelView({match,time,title}:{match:Match;time:number;title?:ReturnType<
 
 // Viewing a decisive exchange never calls the original settlement hooks.
 function Moment({match,close,music}:{match:Match;close:()=>void;music?:Track}) {
-  const play=useDuelSound(match,useBattlePlayback(match),music);
+  const play=useDuelSound(match,useToyPlayback(match),music);
   const moment=useMemo(()=>recap(match),[match]);
   useEffect(()=>{ play.seek(moment.at); },[moment]);
   return <section className="battle moment">
     <h2>关键回合</h2>
-    <DuelView match={match} time={play.time}/>
+    <DuelView match={match} time={play.time} ready={play.assetsReady} playing={play.playing}/>
     <div className="actions"><button onClick={()=>{play.seek(moment.at);play.setPlaying(true);}}>再看一次</button>
       <button onClick={close}>返回战报</button></div>
   </section>;

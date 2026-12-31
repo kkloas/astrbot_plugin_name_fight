@@ -14,16 +14,16 @@ export const arenaTabs = ['战书','排位','英雄榜','恩怨录'] as const;
 // A nickname, avatar or preview token is never a production identity.
 declare global { interface Window { nameFightSession?: ()=>Promise<string> } }
 const endpoint=import.meta.env.VITE_ARENA_URL as string|undefined;
-export function useArena(ready: boolean, inArena: boolean, save:Save, commit:Commit) {
+export function useArena(ready: boolean, inArena: boolean, save:Save, commit?:Commit,webId?:string) {
   const [lobby,setLobby] = useState<Lobby>();
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [tab,setTab] = useState<typeof arenaTabs[number]>('战书');
-  const local = import.meta.env.MODE!=='publish' && canResetPreview() && ['4199','5173'].includes(location.port);
-  const remote=!!(allowArenaSession() && endpoint?.startsWith('https://') &&
+  const local = !webId && import.meta.env.MODE!=='publish' && canResetPreview() && ['4199','5173'].includes(location.port);
+  const remote=!!webId || !!(allowArenaSession() && endpoint?.startsWith('https://') &&
     (window.nameFightSession || window.toy?.getIdentityToken));
   const [offline,setOffline]=useState(false);
-  const online=(local || remote) && !offline;
+  const online=!!webId || ((local || remote) && !offline);
   const identity=useRef<{token:string;until:number}>();
   const roster=useRef(save.heroes);
   roster.current=save.heroes;
@@ -39,7 +39,8 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit:Com
     const timer = setTimeout(()=>controller.abort(),5000);
     try {
       let token, url=endpoint;
-      if (import.meta.env.MODE!=='publish' && local) {
+      if(webId) url='/api/v1/arena';
+      else if (import.meta.env.MODE!=='publish' && local) {
         token=localStorage.getItem(localArenaKey);
         if (!token) { token=crypto.randomUUID(); localStorage.setItem(localArenaKey,token); }
         url='http://127.0.0.1:4201/arena';
@@ -52,7 +53,7 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit:Com
         }
         token=identity.current.token;
       }
-      if (!token || !url) throw Error();
+      if ((!webId && !token) || !url) throw Error();
       if ('request' in action) {
         const key=JSON.stringify({...action,request:undefined});
         if (retry.current?.key===key) action={...action,request:retry.current.request};
@@ -63,8 +64,8 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit:Com
       const res = await fetch(url,{
         redirect:'error',
         method:'POST', signal:controller.signal,
-        headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-        body:JSON.stringify({...action,heroId})
+        headers:{'Content-Type':'application/json',...(webId?{}:{Authorization:'Bearer '+token})},
+        body:JSON.stringify(webId?{account:webId,action:{...action,heroId}}:{...action,heroId})
       });
       const data: Reply = await res.json();
       if ('request' in action && res.status<500) retry.current=undefined;
@@ -89,7 +90,7 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit:Com
       if (!quiet) { working.current = false; setBusy(false); }
       if (pending.current===controller) pending.current = undefined;
     }
-  },[remote,local]);
+  },[remote,local,webId]);
   useEffect(()=>{
     if ((!ready && !inArena) || !online) return;
     const refresh = () => {
@@ -113,7 +114,7 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit:Com
     setError('');
     const result:Reply={};
     try {
-      commit(s=>{result.match=playSolo(s,action);});
+      commit?.(s=>{result.match=playSolo(s,action);});
       return result;
     } catch (e) { setError(e instanceof Error?e.message:'排位暂不可用'); }
   };

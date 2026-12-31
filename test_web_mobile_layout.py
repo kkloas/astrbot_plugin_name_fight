@@ -3,7 +3,6 @@
 import os
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
@@ -15,6 +14,7 @@ from database import FighterRepository
 from PIL import Image
 from playwright.sync_api import sync_playwright
 from web_auth import WebAuthRepository, WebIdentity
+from test_web_browser import web_test_command
 from world_boss import phase_payload
 from world_boss_config import WORLD_BOSS_PHASE1
 
@@ -192,22 +192,8 @@ class WebMobileLayoutTests(unittest.TestCase):
                 "NFIGHT_WEB_PORT": str(port),
             }
             with (Path(directory) / "server.log").open("w") as log:
-                command = [sys.executable, "run_web.py"]
-                if os.environ.get("NFIGHT_TEST_DIST_DIR"):
-                    command = [
-                        command[0],
-                        "-c",
-                        """import os
-import uvicorn
-from app import app
-from starlette.staticfiles import StaticFiles
-app.router.routes = [route for route in app.router.routes if route.name != 'frontend']
-app.mount('/', StaticFiles(directory=os.environ['NFIGHT_TEST_DIST_DIR'], html=True), name='frontend')
-uvicorn.run(app, host='127.0.0.1', port=int(os.environ['NFIGHT_WEB_PORT']), log_level='warning', access_log=False)
-""",
-                    ]
                 server = subprocess.Popen(
-                    command,
+                    web_test_command(),
                     cwd=ROOT / "web/backend",
                     env=env,
                     stdout=log,

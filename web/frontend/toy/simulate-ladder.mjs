@@ -1,77 +1,33 @@
-// Rebuild with node toy/simulate-ladder.mjs. The browser only reads the calibrated snapshot.
-import { writeFileSync } from 'node:fs';
+// node toy/simulate-ladder.mjs <audit directory>. Never modifies live saves or the installed board.
 import assert from 'node:assert/strict';
-import { battleVersion, code, decode, draw, duel, rollStars } from './game.ts';
-import { eloPair, initialRating } from './ladder.ts';
-import { blocked, validTiles } from './names.ts';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { join } from 'node:path';
+import { entrants, phase, fit, stride, full, local, final, neighbors, finalists } from './ladder-league.mjs';
+import { battleVersion, fighter, rankedOpponent } from './game.ts';
 
-const size=1000, rounds=120;
-let seed=271828;
-function next() {
-  seed=(Math.imul(1664525,seed)+1013904223)>>>0;
-  return seed;
+const out=process.argv[2];
+assert.ok(out&&!out.startsWith('-'),'Supply an audit directory, then run simulate-elite.mjs to verify the complete field.');
+mkdirSync(out,{recursive:true});
+const keys=entrants(), n=keys.length;
+const buffer=new SharedArrayBuffer(n*n*stride);
+new Uint8Array(buffer).fill(255);
+console.log('参赛',n,'全员循环开始',new Date().toISOString());
+const base=await phase(keys,buffer);
+assert.equal(base.played,n*(n-1));
+const order=new Array(n);
+[...base.table].sort((a,b)=>b.points-a.points||a.i-b.i).forEach((r,i)=>order[r.i]=i);
+console.log('全员循环',base.played,'近邻与强者加赛开始',new Date().toISOString());
+const league=await phase(keys,buffer,order);
+const {ratings,pass,residual}=fit(league);
+const standings=league.table.map((r,i)=>({...r,qualifying:base.table[i],initialRank:order[i]+1,raw:ratings[i]}));
+const report={version:battleVersion,full,local,final,neighbors,finalists,stride,
+  base:base.played,played:league.played,pass,residual,standings};
+writeFileSync(join(out,'season.json'),JSON.stringify(report)+'\n');
+writeFileSync(join(out,'outcomes.bin.gz'),gzipSync(new Uint8Array(buffer),{level:2}));
+console.log('总计',league.played,'拟合迭代',pass,'最大预期得分误差',residual);
+const sorted=standings.sort((a,b)=>b.raw-a.raw);
+for(const place of [1,2,3,4,5,6,7,8,9,10,20,50,100,150,250,400,500,600,800,900,1000,1200,1300,1400,1500,1550,1600,n]){
+  const r=sorted[place-1], f=fighter(rankedOpponent(r.key));
+  console.log(place,f.name,f.stars,f.martialArt.name,r.raw.toFixed(2),r.wins,r.draws,r.losses,r.games);
 }
-const roll=()=>next()/2**32;
-function shuffle(items) {
-  for(let i=items.length-1;i>0;i--) {
-    const j=Math.floor(roll()*(i+1));
-    [items[i],items[j]]=[items[j],items[i]];
-  }
-  return items;
-}
-
-const names=[];
-for (const family of '李顾沈叶苏陆秦徐温钟宋夏柳韩江唐许陈莫林白谢萧周段杜罗方姜楚季齐易尹颜贺黎程傅张王凌') {
-  for (const given of '听雨 明月 落星 玄霜 长风 凝雪 如歌 轻寒 远山 初晴 子墨 清音 逍遥 知秋 流云 孤影 朝阳 逐鹿 寒江 千山 之恒 问剑 星河 飞雪 无尘 暮云 乘风 清河 望舒 云起 秋水 清羽 沐风 雪夜 知微 北辰 霜华 梦竹 天行 逸尘 玄武 一鸣 若水 云天 不凡 天泽'.split(' ')) {
-    const n=family+given;
-    if(validTiles([...n]) && !blocked(n)) names.push(n);
-  }
-}
-shuffle(names);
-assert.ok(names.length>=size);
-const roster=Array.from({length:size},(_,index)=>{
-  const c=draw(rollStars(roll),roll);
-  c.title={final_name:names[index],hasUserId:false};
-  const card=code(c), hero=decode(card);
-  assert.ok(hero);
-  return {hero,card,rating:initialRating,games:0,wins:0,sum:0};
-});
-
-// Circle pairings give everyone 120 different rivals. Randomize the attack side.
-const ring=shuffle([...roster]);
-for(let round=0;round<rounds;round++) {
-  for(let i=0;i<size/2;i++) {
-    const first=ring[i], second=ring[size-i-1];
-    const [a,b]=roll()<.5?[first,second]:[second,first];
-    const {victor}=duel(a.hero,b.hero,battleVersion,next());
-    [a.rating,b.rating]=eloPair(a,b,victor);
-    a.games++;b.games++;
-    a.wins+=+(victor==='a'); b.wins+=+(victor==='b');
-    if(round>=rounds/2) {a.sum+=a.rating;b.sum+=b.rating;}
-  }
-  ring.splice(1,0,ring.pop());
-}
-// Average late-round Elo to reduce streak noise, then rescale monotonically around 1200.
-roster.sort((a,b)=>b.sum-a.sum || b.wins-a.wins);
-const center=initialRating*rounds/2;
-const rows=roster.map(({sum,card,wins,games})=>{
-  assert.equal(games,rounds);
-  const fraction=(sum-center)/((sum>=center?roster[0]:roster.at(-1)).sum-center);
-  const elo=initialRating+fraction*(sum>=center?300:-200);
-  return [card,Math.round(elo*100)/100,wins];
-});
-assert.equal(rows[0][1],1500);
-assert.equal(rows.at(-1)[1],1000);
-let won=0, draws=0;
-for(let i=0;i<1000;i++) {
-  const strong=roster[Math.floor(roll()*100)].hero;
-  const weak=roster[900+Math.floor(roll()*100)].hero;
-  const victor=duel(i%2?weak:strong,i%2?strong:weak,battleVersion,next()).victor;
-  won+=+(victor===(i%2?'b':'a'));
-  draws+=+(victor===null);
-}
-assert.ok(won>600);
-console.log({battles:rounds*size/2,rounds,top100Wins:won,draws,bottom100Wins:1000-won-draws,
-  scores:[0,99,499,899,999].map(i=>rows[i][1])});
-writeFileSync(new URL('./rank-bots.json',import.meta.url),
-  '{"version":'+battleVersion+',"rounds":'+rounds+',"rows":[\n'+rows.map(row=>JSON.stringify(row)).join(',\n')+'\n]}\n');

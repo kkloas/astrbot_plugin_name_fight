@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { battleCues } from '../audio/battleCues';
 import { audio } from '../audio/player';
-import { useWeaponAudio } from '../audio/useDuelSound';
+import { useWebBattlePlayback } from '../audio/useWebBattlePlayback';
 import { createRoot } from 'react-dom/client';
 import { InkStage, type SceneTheme } from './InkStage';
-import { useBattlePlayback, type BattleEvent, type ReplayBattle, type Side } from './replay';
+import { type BattleEvent, type ReplayBattle, type Side } from './replay';
 import { moveProfiles } from './moveProfiles';
 import type { MotionMode } from './motionVariants';
 import { newMotionMoves, isNewArt, newMoveFor } from './newMartialMotion';
@@ -41,6 +40,7 @@ const threeSchools=new Set(['sword_ittoryu','sword_xiaoyaowuxiang','staff_yuejia
 const isDedicatedArt=(id:string)=>isNewArt(id)||isExpandedArt(id)||isMasterArt(id)||riverArts.has(id)||threeSchools.has(id);
 
 function MotionPreview() {
+  useEffect(()=>audio.listen(),[]);
   const [config, setConfig] = useState<Config | null>(null);
   const [accessError, setAccessError] = useState('');
   useEffect(() => { api<Config>('/api/admin/practice/config').then(setConfig).catch(() => setAccessError('仅管理员可使用特效拆解台, 请先登录管理员账号.')); }, []);
@@ -105,14 +105,7 @@ function PreviewStage({config,moves}:{config:Config; moves:typeof renderedMoves}
     events.sort((a,b)=>a.time-b.time);
     return {attacker:side==='a'?sample:opponent,defender:side==='b'?sample:opponent,winner:null,events};
   },[moves,selection,side,missed,selectedInner,selectedLight,innerStage,lightStage,rounds]);
-  const playback=useBattlePlayback(battle,loop);
-  const [sound,setSound]=useState(false);
-  const sounds=useMemo(()=>battleCues(battle),[battle]);
-  const resetSound=useWeaponAudio(sounds,playback,sound);
-  useEffect(()=>{
-    if(!sound)return;
-    return audio.listen();
-  },[sound]);
+  const playback=useWebBattlePlayback(battle,loop);
   const phase=Math.min(rounds,Math.floor(playback.time/2500)+1);
   return <main className="motion-preview">
     <header><h1>动作样板 · 新武学拆解台</h1><a href="/">返回游戏剧场</a></header>
@@ -129,16 +122,13 @@ function PreviewStage({config,moves}:{config:Config; moves:typeof renderedMoves}
       <label><input type="checkbox" checked={missed} onChange={e=>setMissed(e.target.checked)} /> 闪避</label>
       <label><input type="checkbox" checked={loop} onChange={e=>setLoop(e.target.checked)} /> 循环播放</label>
       <button onClick={()=>playback.setPlaying(!playback.playing)}>{playback.playing?'暂停':'播放'}</button>
-      <button onClick={()=>{resetSound(0);playback.replay();}}>重播</button>
-      {sounds.some(c=>c.arsenal)&&<label><input type="checkbox" checked={sound} onChange={e=>{
-        if(e.target.checked)audio.unlock();
-        setSound(e.target.checked);
-      }}/> 兵器音效</label>}
+      <button onClick={playback.replay}>重播</button>
+      <label><input type="checkbox" checked={playback.soundOn} onChange={playback.toggleSound} /> 战斗音效</label>
       <label>倍速 <select aria-label="倍速" value={playback.speed} onChange={e=>playback.setSpeed(Number(e.target.value))}><option value={.25}>0.25x</option><option value={.5}>0.5x</option><option value={1}>1x</option><option value={2}>2x</option></select></label>
     </div>
     <p aria-live="polite">{rounds > 1 ? `当前阶段: ${phase} / ${rounds}` : '当前阶段: 单次预览'}{selectedInner ? ` | 内功: ${selectedInner.name}${innerStage === 'full' && previewCount(selectedInner,'neigong',innerStage) > 1 ? ` 第 ${Math.min(phase, previewCount(selectedInner,'neigong',innerStage))} 层` : ''}` : ''}{selectedLight ? ` | 轻功: ${selectedLight.name}${lightStage === 'full' && previewCount(selectedLight,'qinggong',lightStage) > 1 ? ` 第 ${Math.min(phase, previewCount(selectedLight,'qinggong',lightStage))} 层` : ''}` : ''}</p>
     <div className="preview-stages">{[false,true].map(effects=><section key={String(effects)}><h2>{effects?'Web 增强特效':'纯骨骼动作 (Bot 素底对照)'}</h2><InkStage battle={battle} time={playback.time} effects={effects} motionMode={isDedicatedArt(moves[selection].id)?'current':motionMode} webEnhanced={effects} sceneTheme={sceneTheme} /></section>)}</div>
-    <div className="preview-timeline"><input type="range" aria-label="动作进度" min={0} max={playback.duration} step={1} value={playback.time} onChange={e=>{const t=Number(e.target.value);resetSound(t);playback.seek(t);}} /><output>{Math.round(playback.time)} ms</output></div>
+    <div className="preview-timeline"><input type="range" aria-label="动作进度" min={0} max={playback.duration} step={1} value={playback.time} onChange={e=>{playback.seek(Number(e.target.value));}} /><output>{Math.round(playback.time)} ms</output></div>
   </main>;
 }
 

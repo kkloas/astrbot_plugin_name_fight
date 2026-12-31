@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { checkSupport, isToyPreview, launchVideo, sdkIssue, visitVideo } from './platform';
+import { claimSupport, supportPacks, supportTasks, type SupportTask } from './progress';
 import { CompareSkill, SkillStrip } from './SkillBook';
 import { catalogs, fighter, displayName, fullName, type Edition, type Hero } from './game';
 import { canOpen, tokenLevel, breakthrough, breakthroughLevel, firstBoss, buy, buyPack, packPrice, chooseSkill, day, feed, itemKeys, items, mirrorOffer, need, reroll, restore, sign, slots, useMirror, type Commit, type Item, type Save } from './progress';
@@ -139,15 +141,77 @@ export function Training({ save, commit, shop, mirror }: Props & { shop: () => v
   </section>;
 }
 
+const tasks=Object.keys(supportTasks) as SupportTask[];
+function SupportGifts({save, commit}:Props) {
+  const [video,setVideo]=useState<Awaited<ReturnType<typeof launchVideo>>>();
+  const [status,setStatus]=useState('');
+  const [refresh,setRefresh]=useState(0);
+  const [busy,setBusy]=useState<SupportTask>();
+  const [message,setMessage]=useState('');
+  // A check-in or another save update may finish before the SDK replies.
+  const latest=useRef<Commit>();
+  useLayoutEffect(()=>{
+    latest.current=commit;
+    return ()=>{latest.current=undefined;};
+  },[commit]);
+  useEffect(()=>{
+    let active=true;
+    setStatus('');
+    launchVideo().then(v=>{
+      if (!active) return;
+      setVideo(v);
+      setStatus(v?.title || '《名战江湖》视频待发布');
+    },error=>{
+      if (active) setStatus(sdkIssue(error));
+    });
+    return ()=>{active=false;};
+  },[refresh]);
+
+  async function claim(task:SupportTask) {
+    if (busy || save.supportClaimed?.[task]) return;
+    setBusy(task);
+    setMessage('');
+    try {
+      if (await checkSupport(task,video?.bvid)) latest.current?.(s=>claimSupport(s,task));
+      else setMessage('暂未查到「'+supportTasks[task]+'」，已完成可稍后重试');
+    } catch (error) { setMessage(supportTasks[task]+' · '+sdkIssue(error)); }
+    finally { setBusy(undefined); }
+  }
+  const count=tasks.filter(t=>save.supportClaimed?.[t]).length;
+  return <>
+    <div className="items supportGifts">
+      <div className="pair promo">
+        <div><small>活动视频</small><div aria-live="polite">{status || '正在查找活动视频…'}</div></div>
+        {video ? <button onClick={()=>visitVideo(video.bvid).catch(e=>setMessage('打开视频失败 · '+sdkIssue(e)))}>去看视频</button> :
+          <button disabled={!status} onClick={()=>setRefresh(n=>n+1)}>刷新视频</button>}
+      </div>
+      {tasks.map(task=>{
+        const claimed=save.supportClaimed?.[task], unavailable=task!=='follow' && !video;
+        return <div key={task} className="pair">
+          <i className="item packIcon" aria-hidden/>
+          <div><b>{supportTasks[task]}</b><small>侠客包 ×{supportPacks}</small></div>
+          <button disabled={!!busy || claimed || unavailable} aria-label={supportTasks[task]+(claimed?'已领取':'核验领取')}
+            onClick={()=>claim(task)}>{claimed?'已领取':busy===task?'核验中…':unavailable?'待开放':'核验领取'}</button>
+        </div>;
+      })}
+      <div className="giftHelp" role="status">{message || (count===tasks.length ? '三份好礼已收下，去开包吧。' : '在 B 站完成互动后，回到这里核验。每项限领一次，投一枚币即可。')}</div>
+      {isToyPreview() && <small>预览可能缺少作者信息，奖励仅存本机</small>}
+    </div>
+    <small>已领取 {count} / 3 项　·　现有侠客包 ×{save.packs}</small>
+  </>;
+}
+
 export function Shop({ save, commit, summon, train, mirror, open }: Props & { mirror: () => void; open: (kind?: Edition) => void; summon: () => void; train: () => void }) {
-  const [bag, setBag] = useState(false);
+  const [tab,setTab]=useState('积分商店');
+  const bag=tab==='我的背包';
   const signed = save.signed === day();
   return <section className="shop">
     <div className="pair checkin"><span><b>每日签到</b><small>50 积分 · 侠客包 ×2</small></span>
       <button disabled={signed} onClick={() => commit(sign)}>{signed ? '今日已领' : '领取补给'}</button></div>
-    <div className="switch"><button aria-pressed={!bag} onClick={() => setBag(false)}>积分商店</button>
-      <button aria-pressed={bag} onClick={() => setBag(true)}>我的背包</button></div>
-    <div className="items">
+    <div className="switch">{['积分商店','我的背包','互动有礼'].map(label=>
+      <button key={label} aria-pressed={tab===label} onClick={()=>setTab(label)}>{label}</button>)}</div>
+    {tab==='互动有礼' ? <SupportGifts save={save} commit={commit}/> : <>
+    <div className="items" key={tab}>
       <div className="pair">
         <i className="item packIcon" aria-hidden/>
         <div><b>侠客包</b> <small>×{save.packs}</small>
@@ -174,6 +238,7 @@ export function Shop({ save, commit, summon, train, mirror, open }: Props & { mi
       </div>;
     })}</div>
     <small>{bag && save.heroes.length ? '当前培养 · ' + displayName(save.heroes[save.active]) : '切磋与历练都能获得积分'}</small>
+    </>}
   </section>;
 }
 

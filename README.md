@@ -2,19 +2,40 @@
 
 <img src="./logo.png" alt="Name Fight Logo" width="760" />
 
-# Name Fight · 名字武林
+# 名战江湖 · Name Fight
 
-**Name Fight 三端合集 · Bilibili Toy 掌上名战江湖 × Web 水墨演武 × AstrBot 群聊对战**
+**开包选侠客，取名定武功。摆下擂台，等朋友来接战书。**
 
 [![AstrBot Plugin](https://img.shields.io/badge/AstrBot-Plugin-7c3aed?style=flat-square)](https://github.com/AstrBotDevs/AstrBot)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![Web Stack](https://img.shields.io/badge/Web-FastAPI%20%2B%20React-0f766e?style=flat-square)](./web)
-[![Martial Arts](https://img.shields.io/badge/武学体系-21武学%20·%2015内功%20·%2012轻功-991b1b?style=flat-square)](#武学图鉴一览)
+[![Web Stack](https://img.shields.io/badge/Web-Node.js%20%2B%20FastAPI%20%2B%20React-0f766e?style=flat-square)](./web)
+[![Martial Arts](https://img.shields.io/badge/武学体系-27武学%20·%2018内功%20·%2015轻功-991b1b?style=flat-square)](#武学图鉴一览)
 [![License](https://img.shields.io/badge/License-MIT-4b5563?style=flat-square)](./LICENSE)
+
+### [进入名战江湖](https://nfight.trpg.fun/)　·　[玩法图卷](https://nfight.trpg.fun/showcase/)　·　[QQ 群旧档](https://nfight.trpg.fun/qq/)
+
+<a href="https://nfight.trpg.fun/showcase/"><img width="29%" src="./docs/showcase/realm-pick.jpg" alt="开包后比较三位侠客" /> <img width="29%" src="./docs/showcase/realm-battle.jpg" alt="真人排位对决" /> <img width="29%" src="./docs/showcase/realm-rank.jpg" alt="挑选守将与挑战擂主" /></a>
 
 [🎬 动画演示](#水墨战斗动画演示) · [✨ 核心特色](#核心特色) · [🚀 一分钟上手](#新手一分钟上手) · [📖 养成与玩法教程](#完整玩法与养成教程) · [🌐 Web 端与观战](#web-端pve-历练与观战) · [📜 完整指令表](#完整指令速查表) · [🛠️ 安装与部署](#安装与部署)
 
 </div>
+
+## 名战江湖网页版
+
+**[打开浏览器就能玩](https://nfight.trpg.fun/)**。手机与电脑都能进入。可以先用游客开包，记得在七天会话到期、退出或清理浏览器数据前，到「账号」设置江湖名与密码，或绑定已验证的 QQ。
+
+1. **选侠取名**　开卡包，三选一，取名后去侠客录查看六维、武学、内功和轻功。
+2. **真人排位**　进入「擂台 → 排位 → 摆下擂台」，选择守将。离线时也能应战，主动打满三场定段。优先匹配真人，人数不足时由标注为人机的对手补位。服务端负责结算，恩怨录可回放。
+3. **好友约战**　同服 Web 玩家用六位码切磋。Web、虎扑和哔哩哔哩 Toy 可互发战书长码与 NF3 战报。长码使用分享时的侠客阵容，战报只供回看。各端的账号、积分与排行榜仍独立。
+
+| 想做什么 | 去哪里 |
+| --- | --- |
+| 继续江湖号的开包、历练和排位 | [新版首页](https://nfight.trpg.fun/) · [实机图卷](https://nfight.trpg.fun/showcase/) |
+| 找回原来的群侠客、背包和钱包 | [QQ 旧档](https://nfight.trpg.fun/qq/) · [世界首领](https://nfight.trpg.fun/qq/?view=boss) |
+| 搭建服务或接入账号 | [Web 运行和数据说明](./web/README.md) · [部署与回退](./SERVER_UPDATE.md) |
+
+绑定 QQ 只关联登录身份。江湖号的侠客、积分和道具与 QQ 旧档分别保存。行气丹现为 **60 积分**，恢复 30 点历练体力，上限 100。
+
 
 
 ## 三家演武与有声回放
@@ -30,10 +51,10 @@ AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优
 | 版本 | 使用场景 | 入口 |
 | --- | --- | --- |
 | Bilibili Toy | 手机竖屏开包、铸名、历练、战书与本机擂台 | [运行、打包与平台接入状态](./web/frontend/toy/README.md) · [源码](./web/frontend/toy/) |
-| Web | 账号、在线对战、历练、世界 Boss、观战 | [前端](./web/frontend/src/) · [服务端](./web/backend/) · [部署](#安装与部署) |
+| Web | 江湖号、异步 PVP、历练、QQ 旧档与观战 | [江湖号](./web/frontend/realm/) · [排位与账号](./web/frontend/server/) · [QQ 旧档](./web/frontend/src/) · [网关](./web/backend/) · [部署](#安装与部署) |
 | Bot | AstrBot 群聊指令、战斗结算与 GIF 回放 | [插件入口](./main.py) · [指令表](#完整指令速查表) · [渲染器](./web_battle_renderer.py) |
 
-三端共用[战斗动画](./SHARED_ANIMATION.md)和[水墨特效 V3 规范](./web_animation/battle/INK_VFX_REFERENCE.md)。Web 与 Bot 由 Python 结算。Toy 有独立存档与 TypeScript 战斗实现，通过对照测试验证规则。下文的群聊指令和 Web 登录说明不适用于 Toy。
+三端共用[战斗动画](./SHARED_ANIMATION.md)和[水墨特效 V3 规范](./web_animation/battle/INK_VFX_REFERENCE.md)。江湖号与 Toy 复用 TypeScript 战斗规则，Web 排位由 Node.js 服务端结算。QQ 旧档和 Bot 共用 Python 后端规则与群存档。
 
 ### 分支用途
 
@@ -90,11 +111,11 @@ AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优
   <tr>
     <td align="center" width="50%">
       <img src="./docs/showcase/preview-web-ui.jpg" alt="Web 端实时水墨对战回放界面" width="100%" /><br />
-      <sub><b>Web 端演武回放</b>（支持倍速、暂停、进度拖拽与逐回合战报）</sub>
+      <sub><b>QQ 旧档演武回放</b>（支持倍速、暂停、进度拖拽与逐回合战报）</sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/showcase/preview-web-overview.jpg" alt="Web 端江湖总览与角色面板" width="100%" /><br />
-      <sub><b>Web 端江湖总览</b>（角色仓库、六维雷达评语、养成与世界 BOSS 状态）</sub>
+      <img src="./docs/showcase/preview-web-overview.jpg" alt="QQ 旧档江湖总览与角色面板" width="100%" /><br />
+      <sub><b>QQ 旧档江湖总览</b>（角色仓库、六维雷达评语、养成与世界 BOSS 状态）</sub>
     </td>
   </tr>
 </table>
@@ -160,7 +181,7 @@ AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优
 | :--- | :---: | :--- | :--- |
 | **小星尘丹** | 45 积分 | 升星经验 | +50 星尘经验，`/喂养 角色名 小星尘丹 [数量]` |
 | **中星尘丹** | 90 积分 | 升星经验 | +120 星尘经验，`/喂养 角色名 中星尘丹 [数量]` |
-| **行气丹** | 80 积分 | 历练体力 | 恢复 30 点 Web PVE 历练体力（上限 100） |
+| **行气丹** | 60 积分 | 历练体力 | 恢复 30 点 Web PVE 历练体力（上限 100） |
 | **洗髓符** | 220 积分 | 初级洗练 | 全武学池随机更换武功，`/随机换武学 角色名`（或 `/洗髓符 角色名`） |
 | **换宗令** | 420 积分 | 中级洗练 | 指定更换类别（随机结果）：`/换宗令 内功\|轻功\|武功 角色名` 或 `/换内功` · `/换轻功` · `/换武功` |
 | **天机残卷** | 500 积分 | 顶级自选 | 生成 3 个候选后用 `/选择武学 1\|2\|3`（`/pick`）确认：<br>• 武功：`/天机残卷 角色名` 或 `/自选换武学 角色名`（`/reroll3`）<br>• 内功：`/高级洗内功 角色名`（`/rerollneigong3`）<br>• 轻功：`/高级洗轻功 角色名`（`/rerollqinggong3`） |
@@ -211,9 +232,9 @@ AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优
 
 ## Web 端、PVE 历练与观战
 
-除了 QQ 群聊指令，项目还提供配套的 **FastAPI + React 水墨风格 Web 端**，与群聊共享同一份 SQLite 账户、角色与道具数据：
+以下功能属于 [QQ 旧档](https://nfight.trpg.fun/qq/)，与对应群机器人共用一份 SQLite 账户、角色与道具数据。
 
-- **QQ 群一键登录**：打开 Web 端后，将网页提示的 `/nfweb 验证码` 发送到已安装插件的 QQ 群即可完成身份验证登录。
+- **QQ 群一键登录**：打开 QQ 旧档后，将网页提示的 `/nfweb 验证码` 发送到已安装插件的 QQ 群即可完成身份验证登录。
 - **五大功能模块**：
   1. **总览与人物管理**：查看六维详情、创建/切换/替换角色、使用道具补星突破与三档洗练、领取每日签到。
   2. **1v1 演武试炼**：与试炼影身交锋，实时播放水墨动画，支持 **1x/2x 倍速、暂停、进度条拖拽** 与逐回合文字战报。
@@ -285,11 +306,9 @@ pip install -r requirements.txt
 
 ### 2. 启动 Web 端（可选）
 
-- **Windows 本地一键开发启动**：直接运行 [`web/dev.bat`](./web/dev.bat)，分别启动后端（`http://127.0.0.1:8000`）与前端（`http://127.0.0.1:5173`）。
-- **生产 / 服务器构建与部署**：
-  1. 后端安装 [`web/backend/requirements.txt`](./web/backend/requirements.txt) 并运行 `python web/backend/run_web.py`；
-  2. 前端进入 `web/frontend/` 执行 `npm ci && npm run build` 生成 `dist/`，并通过反向代理将 `/api` 转发至后端；
-  3. 如需启用管理员演武与招式预览面板（`/motion-preview.html`），请在环境中配置 `NFIGHT_WEB_ADMIN_IDS`（逗号分隔的管理员 QQ 号）。
+使用 Node.js 24.13.1 或兼容的新版本。安装 [后端依赖](./web/backend/requirements.txt) 后，在 `web/frontend` 依次执行 `npm ci`、`npm run build`、`npm run build:world` 和 `npm run start:world`，打开 <http://127.0.0.1:8410/>。本地库与正式库隔离。
+
+生产环境请按 [Web 部署说明](./web/README.md) 配置 HTTPS、私有套接字、持久化存档和 QQ 服务。旧的 `web/dev.bat` 只用于 QQ 前端开发。
 
 ### 3. 进阶开发与运维文档
 

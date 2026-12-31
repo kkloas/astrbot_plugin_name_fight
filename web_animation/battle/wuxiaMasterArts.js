@@ -1,3 +1,4 @@
+import { inkAsset } from './inkAssets.js';
 import { inkFighter } from './curvedFigure.js';
 import { twoBone } from './sampleMotion.js';
 import { ease } from './choreography.js';
@@ -165,7 +166,7 @@ export function masterMotion(event, time, travel, dodged = false, articulated = 
     let lift = -move.lift * Math.sin(Math.PI * clamp((time - 420) / 640));
     let opacity = 1;
     let blink = 0;
-    let facing = 1;
+    const facing = 1;
     let roll = 0;
 
     let arm = -1.6 * prep + (1.7 + move.angle) * ease(strike);
@@ -187,9 +188,8 @@ export function masterMotion(event, time, travel, dodged = false, articulated = 
             reach = 48 + 28 * ease(strike);
             height = 78 - 15 * crouch + 6 * ease(strike);
             lean = 12 * crouch + 13 * ease(strike);
-            const guide = articulated ? smooth(wipe / 0.5) : Number(wipe > 0.05);
-            rearAngle = mix(-2.55, mix(-1.2, 0.35, wipe), guide);
-            rearReach = mix(54, 44, guide);
+            rearAngle = mix(-2.55, 0.35, wipe);
+            rearReach = mix(54, 44, wipe);
             break;
         }
         case 'crescent': {
@@ -242,22 +242,15 @@ export function masterMotion(event, time, travel, dodged = false, articulated = 
             const circlePhase = clamp((time - 220) / 460);
             const thrustPhase = smooth((time - 680) / 270);
             progress = (0.35 * smooth((time - 240) / 360) + 0.65 * thrustPhase) * (1 - recover);
-            if (time < 690) {
-                const ang = circlePhase * Math.PI * 2 - Math.PI * 0.5;
-                arm = -0.25 + Math.sin(ang) * 0.55;
-                sword = -0.15 + Math.sin(ang) * 0.72;
-                reach = 52 + Math.cos(ang) * 10;
-                lean = 6;
-                rearAngle = ang + Math.PI;
-                rearReach = 40;
-            } else {
-                arm = mix(-0.3, -0.03, thrustPhase);
-                sword = mix(-0.2, -0.02, thrustPhase);
-                reach = mix(48, 78, thrustPhase);
-                lean = mix(6, 29, thrustPhase);
-                rearAngle = -2.75;
-                rearReach = 58;
-            }
+            // Continue the circle into the thrust. The free hand closes its
+            // arc in the same unwrapped turn, without changing sides at 690.
+            const ang = circlePhase * Math.PI * 2 - Math.PI * 0.5;
+            arm = mix(-0.25 + Math.sin(ang) * 0.55, -0.03, thrustPhase);
+            sword = mix(-0.15 + Math.sin(ang) * 0.72, -0.02, thrustPhase);
+            reach = mix(52 + Math.cos(ang) * 10, 78, thrustPhase);
+            lean = mix(6, 29, thrustPhase);
+            rearAngle = mix(ang + Math.PI, 4 * Math.PI - 2.75, thrustPhase);
+            rearReach = mix(40, 58, thrustPhase);
             break;
         }
         case 'wanjian': {
@@ -288,8 +281,10 @@ export function masterMotion(event, time, travel, dodged = false, articulated = 
             progress = flash * dashDist * (1 - recover * 0.92);
             height = mix(78, 64, charge * (1 - flash)) + 8 * flash;
             lean = mix(0, -14, charge * (1 - flash)) + 31 * flash;
-            arm = mix(0.1, -2.45, charge * (1 - flash)) + 2.52 * flash;
-            sword = mix(-0.4, -2.85, charge * (1 - flash)) + 2.92 * flash;
+            // Rotate out of the charged guard once. Adding the draw angle
+            // twice took the edge below the floor on its way back.
+            arm = mix(mix(0.1, -2.45, charge), 0.07, flash);
+            sword = mix(mix(-0.4, -2.85, charge), 0.07, flash);
             reach = mix(44, 78, flash);
             rearAngle = articulated ? mix(0.65, Math.PI * 2 - 2.7, flash) : flash > 0.4 ? -2.7 : 0.65;
             rearReach = 52;
@@ -327,19 +322,24 @@ export function masterMotion(event, time, travel, dodged = false, articulated = 
             break;
         }
         case 'spin': {
-            const spinT = clamp((time - 520) / 430);
-            if (spinT > 0.18 && spinT < 0.66) facing = -1;
-            roll = Math.sin(spinT * Math.PI) * 0.14;
-            arm = -2.4 + spinT * 2.85;
-            sword = -2.75 + spinT * 3.15;
-            reach = 58 + 18 * Math.sin(spinT * Math.PI);
-            lean = 22 * launch;
+            // Pivot on the forward foot instead of reflecting all joints twice.
+            // Fold the arm on the wind-up; open the grip through the front arc.
+            const coil = smooth((time - 80) / 405);
+            const spinT = smooth((time - 465) / 485);
+            const unwind = Math.sin(Math.PI * spinT);
+            const carry = Math.sin(Math.PI * follow);
+            roll = -.08 * coil * (1 - spinT) + .14 * unwind;
+            arm = .45 - 2.85 * coil + 2.85 * spinT + .21 * carry;
+            sword = -.42 - 2.33 * coil + 3.15 * smooth((time - 510) / 440) + .27 * carry;
+            reach = 52 + 6 * coil + 15 * unwind + 6 * carry;
+            lean = -9 * coil * (1 - spinT) + 22 * launch;
+            rearAngle = 2.8 + .5 * spinT;
             break;
         }
         case 'double': {
-            const first = smooth((time - 540) / 200);
+            const first = smooth((time - 452) / 187);
             const second = smooth((time - 760) / 190);
-            arm = -2.1 + first * 2.5 - smooth((time - 700) / 80) * 1.9 + second * 2.05;
+            arm = -2.1 + first * 2.5 - smooth((time - 632) / 142) * 1.64 + second * 1.79;
             sword = arm + 0.18;
             reach = 52 + 24 * Math.max(first * (1 - second), second);
             lean = 25 * launch;
@@ -426,15 +426,15 @@ export function masterMotion(event, time, travel, dodged = false, articulated = 
     const [elbow, hand] = twoBone(shoulders[1], frontTarget, 40, 1);
     const [backElbow, backHand] = twoBone(shoulders[0], rearTarget, 40, -1);
 
-    const airborne = lift < -12;
-    const stride = airborne ? 26 : 36 + 22 * Math.sin(launch * Math.PI) * (1 - recover);
-    let backFootPos = airborne ? [-stride - 8, -26] : [-stride, 0];
-    let frontFootPos = airborne ? [stride * 0.75, -34] : [stride + 6 * ease(strike) * (1 - recover), 0];
-    if (!airborne && move.style === 'rise') {
+    const tuck = smooth(-lift / 36);
+    const stride = 36 + 22 * Math.sin(launch * Math.PI) * (1 - recover);
+    let backFootPos = [mix(-stride, -34, tuck), -26 * tuck];
+    let frontFootPos = [mix(stride + 6 * ease(strike) * (1 - recover), 19.5, tuck), -34 * tuck];
+    if (move.style === 'rise') {
         const stance = smooth((time - 180) / 260) * (1 - recover);
         backFootPos = [mix(backFootPos[0], -49, stance), 0];
         frontFootPos = [mix(frontFootPos[0], 53, stance), 0];
-    } else if (!airborne && move.style === 'crescent') {
+    } else if (move.style === 'crescent') {
         const step = smooth((time - 350) / 260);
         const stepLift = Math.sin(Math.PI * step) * (1 - recover);
         backFootPos = [mix(backFootPos[0], -20, step * (1 - recover)), -18 * stepLift];
@@ -444,8 +444,8 @@ export function masterMotion(event, time, travel, dodged = false, articulated = 
     const [knee, foot] = twoBone(hip, frontFootPos, 48, -1);
 
     const bladeLen = art.weapon === 'blade' ? 106 : 99;
-    if (!airborne && sword > 0 && sword < Math.PI / 2) {
-        sword = Math.min(sword, Math.asin(clamp((-hand[1] - 6) / bladeLen)));
+    if (sword > 0 && sword < Math.PI / 2) {
+        sword = Math.min(sword, Math.asin(clamp((-hand[1] - lift - 6) / bladeLen)));
     }
 
     const stopOffset = move.ranged ? 0 : art.weapon === 'blade' ? 14 : 8;
@@ -531,8 +531,7 @@ const SHOW_ULTIMATE_SEALS = false;
 const INK_RGB = '28,34,38';
 const inkAssets = typeof Image === 'undefined' ? {} : Object.fromEntries(
     ['crescent', 'fissure'].map((name) => {
-        const image = new Image();
-        image.src = new URL(`./assets/ink-${name}.png`, import.meta.url).href;
+        const image = inkAsset(name, new URL(`./assets/ink-${name}.png`, import.meta.url));
         return [name, image];
     }),
 );

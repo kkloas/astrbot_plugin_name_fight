@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BattleView } from '../battle/BattleView';
-import { useBattlePlayback, type ReplayBattle } from '../battle/replay';
+import { useWebBattlePlayback } from '../audio/useWebBattlePlayback';
+import { type ReplayBattle } from '../battle/replay';
 
 type Entry = { id: string; name: string };
 type Config = { martialArts: Entry[]; neigong: Entry[]; qinggong: Entry[] };
@@ -13,7 +14,7 @@ export function ShowcaseView({ request }: { request: <T>(path: string, init?: Re
   const [fighters, setFighters] = useState<(Fighter | null)[]>([null, null]);
   const [battle, setBattle] = useState<ReplayBattle | null>(null);
   const [error, setError] = useState('');
-  const playback = useBattlePlayback(battle);
+  const playback = useWebBattlePlayback(battle);
   async function random(index: number) {
     try {
       const fighter = await request<Fighter>('/api/admin/practice/random', { method: 'POST' });

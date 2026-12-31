@@ -1,4 +1,6 @@
-import {polar,add,pi} from './math.js'
+import {polar,add,pi,phase} from './math.js'
+// Local distances from the front wrist. The hand slides on a rigid shaft.
+export const spearSpan=320, spearReady=156
 const iron='#172125',silver='#e6eee9',gold='#ae793e'
 function line(c,color,width,...path){
  c.beginPath();for(const p of path)c.lineTo(...p)
@@ -19,19 +21,18 @@ export function sheath(c,f){
  line(c,'#99402c',1.4,[-17,0],[-19,14],[-28,22])
  c.restore()
 }
-function katana(c,f,i){
+export function katana(c,show=1,curve=1){
  // The edge stays on the scabbard's centreline until it clears the mouth.
- const show=i===1?f.slide:1
  const end=12+128*show
  c.save()
  c.beginPath();c.rect(-3,-25,end+3,60);c.clip()
- c.beginPath();c.moveTo(10,-4);c.quadraticCurveTo(91,-4,140,-16)
- c.quadraticCurveTo(136,-10,125,-6);c.quadraticCurveTo(70,6,10,4);c.closePath()
+ c.beginPath();c.moveTo(10,-4);c.quadraticCurveTo(91,-4,140,-16*curve)
+ c.quadraticCurveTo(136,3-13*curve,125,4-10*curve);c.quadraticCurveTo(70,6,10,4);c.closePath()
  c.fillStyle='#263442';c.fill()
  c.strokeStyle=iron;c.lineWidth=1.4;c.stroke()
- c.beginPath();c.moveTo(11,2.7);c.quadraticCurveTo(81,3.2,126,-8)
- c.lineTo(138,-14);c.strokeStyle=silver;c.lineWidth=2.2;c.stroke()
- c.beginPath();c.moveTo(11,-2);c.quadraticCurveTo(84,-2,126,-11)
+ c.beginPath();c.moveTo(11,2.7);c.quadraticCurveTo(81,3.2,126,2-10*curve)
+ c.lineTo(138,2-16*curve);c.strokeStyle=silver;c.lineWidth=2.2;c.stroke()
+ c.beginPath();c.moveTo(11,-2);c.quadraticCurveTo(84,-2,126,-2-9*curve)
  c.strokeStyle='#86919b';c.lineWidth=1.1;c.stroke()
  c.fillStyle=gold;c.fillRect(10,-4,4,8)
  c.restore()
@@ -54,11 +55,17 @@ function jian(c,t,d){
    c.strokeStyle=j===1?'#8aaea1':'#24635d';c.lineWidth=1.2;c.stroke()
  }
 }
-function spear(c,f,t,d){
- const l=f.len,b=-f.tail
- line(c,'#2c211c',6,[b,0],[l-32,0])
- line(c,'#7c4429',2.9,[b,0],[l-31,0])
- line(c,'#c29357',.9,[b,-1.6],[l-31,-1.6])
+export function spear(c,l,t,d,flex=0){
+ const b=l-spearSpan
+ function shaft(color,width,y,end){
+  if(!flex)return line(c,color,width,[b,y],[end,y])
+  c.beginPath();c.moveTo(b,y);c.lineTo(0,y)
+  c.bezierCurveTo(end*.28,y,end*.65,y+flex*1.9,end,y)
+  c.lineCap='round';c.strokeStyle=color;c.lineWidth=width;c.stroke()
+ }
+ shaft('#2c211c',6,0,l-32)
+ shaft('#7c4429',2.9,0,l-31)
+ shaft('#c29357',.9,-1.6,l-31)
  line(c,iron,6.7,[b,0],[b+13,0])
  line(c,gold,2,[b+12,-3],[b+12,3])
  shape(c,iron,[l-36,-2.6],[l-23,-6.3],[l,0],[l-23,6.3],[l-36,2.6])
@@ -76,12 +83,13 @@ export function gear(c,i,t,f,past){
  const d=Math.tanh((past.line-f.line)*2.8)*33
  c.save();c.translate(...f.hand);c.rotate(f.edgeAngle);c.scale(f.axis,1)
  if(i<2){
-   // Keep the blade width while rolling through the draw.
-   if(i===1 && f.view<0 && f.axis>0)c.scale(1,-1)
-   katana(c,f,i)
+   // Project the curvature through the roll. Flipping the whole blade at
+   // view == 0 used to displace the curved point by 32 units in one frame.
+   const curve=i===1 && f.axis>0 ? 2*phase(f.view,-.62,1.24)-1 : 1
+   katana(c,i===1?f.slide:1,curve)
  }
  else if(i<4)jian(c,t,d)
- else spear(c,f,t,d)
+ else spear(c,f.len,t,d)
  c.restore()
  if(i===2||i===3){
    c.save();c.translate(...f.second);c.rotate(f.point)

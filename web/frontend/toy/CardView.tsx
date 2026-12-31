@@ -29,7 +29,14 @@ export function portraitSrc(id: number) {
 }
 
 export function Portrait({ card }: { card: Card }) {
-  return <img className="portrait" src={portraitSrc(fighter(card).portrait)} alt="" draggable={false} />;
+  const src=portraitSrc(fighter(card).portrait);
+  return <img key={src} className="portrait" src={src} alt="" draggable={false} decoding="async"
+    onLoad={event=>{
+      const image=event.currentTarget;
+      const show=()=>image.classList.add('painted');
+      if(image.decode) void image.decode().then(show,show);
+      else show();
+    }}/>;
 }
 
 const color = (key: keyof Values, n: number) => rules.STAT_QUALITY_THRESHOLDS[key].filter(v => n >= v).length;

@@ -15,7 +15,9 @@ export function InkStage({
   webEnhanced = true,
   sceneTheme = 'sunset',
   presentation,
+  painted,
 }: {
+  painted?: (time:number)=>void;
   battle: ReplayBattle;
   time: number;
   effects?: boolean;
@@ -25,14 +27,17 @@ export function InkStage({
   presentation?: Pick<StageOptions,'figure'|'frameScene'|'refinePose'|'stance'|'extraDistance'|'defense'>;
 }) {
   const canvas=useRef<HTMLCanvasElement>(null);
-  const latest=useRef({battle,time,effects,motionMode,webEnhanced,sceneTheme,presentation});
-  latest.current={battle,time,effects,motionMode,webEnhanced,sceneTheme,presentation};
+  const measured=useRef(0);
+  const reduced=useRef<MediaQueryList | null>(null);
+  const latest=useRef({battle,time,effects,motionMode,webEnhanced,sceneTheme,presentation,painted});
+  latest.current={battle,time,effects,motionMode,webEnhanced,sceneTheme,presentation,painted};
   const paint=() => {
     const element=canvas.current;
     if(!element) return;
-    const width=element.getBoundingClientRect().width;
+    const width=measured.current || (measured.current=element.getBoundingClientRect().width);
     const logicalWidth=width<600?600:1000;
-    element.style.aspectRatio=`${logicalWidth} / 430`;
+    const ratioStyle=`${logicalWidth} / 430`;
+    if(element.style.aspectRatio!==ratioStyle) element.style.aspectRatio=ratioStyle;
     const ratio=Math.min(Math.max(window.devicePixelRatio||1,latest.current.presentation?1.75:1),2);
     const w=Math.max(1,Math.round(width*ratio));
     const h=Math.round(w*430/logicalWidth);
@@ -45,21 +50,25 @@ export function InkStage({
         latest.current.battle,
         latest.current.time,
         logicalWidth,
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        (reduced.current ??= window.matchMedia('(prefers-reduced-motion: reduce)')).matches,
         latest.current.effects,
         latest.current.motionMode,
         { webEnhanced: latest.current.webEnhanced, sceneTheme: latest.current.sceneTheme, ...latest.current.presentation },
       );
+      latest.current.painted?.(latest.current.time);
     }
   };
   useEffect(paint,[battle,time,effects,motionMode,webEnhanced,sceneTheme,presentation]);
   useEffect(()=>{
-    const observer=new ResizeObserver(paint);
+    const observer=new ResizeObserver(([entry])=>{
+      measured.current=entry.contentRect.width;
+      paint();
+    });
     if(canvas.current) observer.observe(canvas.current);
     let active=true;
-    void waitForBattleAssets().then(()=>{ if (active) paint(); });
+    void waitForBattleAssets(battle).then(()=>{ if (active) paint(); });
     return ()=>{active=false;observer.disconnect();};
-  },[]);
+  },[battle]);
   const turn=stateAt(battle,time).turn;
   const attack=turn && battle.events.find(e=>e.type==='attack' && e.action===turn.action);
   return <canvas ref={canvas} className="ink-duel-canvas" role="img" aria-label="水墨武学交手动画"

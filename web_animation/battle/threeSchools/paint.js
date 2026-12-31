@@ -1,18 +1,14 @@
+import {tipTrail} from '../tipTrail.js'
 import {inkFighter} from '../curvedFigure.js'
 import {dryStroke,dryArc,flick} from '../dryBrush.js'
 import {add,pi,phase,clamp,mix,polar} from './math.js'
 import {frame as samplePose,impact} from './motion.js'
 import {gear,sheath} from './gear.js'
 import {hit,kind} from './forms.js'
+import { inkAsset } from '../inkAssets.js'
 const frame=(i,t,miss)=>samplePose([0,7,8,15,18,23][i],t,miss)
-function asset(url){
- if(typeof Image==='undefined')return
- const im=new Image()
- im.src=url.href
- return im
-}
-const kun=asset(new URL('../assets/ink-xiaoyao-kun.png',import.meta.url))
-const peng=asset(new URL('../assets/ink-xiaoyao-peng.png',import.meta.url))
+const kun=inkAsset('xiaoyao-kun',new URL('../assets/ink-xiaoyao-kun.png',import.meta.url))
+const peng=inkAsset('xiaoyao-peng',new URL('../assets/ink-xiaoyao-peng.png',import.meta.url))
 export const waitForSchoolAssets=()=>Promise.all([kun,peng].map(im=>im?.decode?.().catch(()=>{})))
 const band=(t,s,m,e)=>phase(t,s,m-s)*(1-phase(t,m,e-m))
 function silhouette(c,i,t,f,last,side){
@@ -51,7 +47,7 @@ function edge(c,i,t,f,miss){
  }
  const a=band(t,1260,1493,1720)
  if(!a)return
- const flow=Array.from({length:17},(_,j)=>frame(i,Math.min(1570,t)-(16-j)*9,miss).tip)
+ const flow=tipTrail(17,j=>frame(i,Math.min(1570,t)-(16-j)*9,miss).tip)
  dryStroke(c,flow,22,'#273a49',a*.81)
  dryStroke(c,flow.map(([x,y])=>[x+1,y-2]),5,'#ffffff',a)
 }
@@ -90,7 +86,7 @@ function tao(c,i,t,f,miss){
  }
  const pulse=i===2?band(t,632,1240,1870):band(t,1140,1494,1760)
  if(pulse>0){
-   const stroke=Array.from({length:27},(_,k)=>frame(i,t-(26-k)*(i===2?12:8),miss).tip)
+   const stroke=tipTrail(27,k=>frame(i,t-(26-k)*(i===2?12:8),miss).tip)
    dryStroke(c,stroke,23,ink,pulse*.72,'tide')
    dryStroke(c,stroke.map(([x,y])=>[x+4,y]),5,'#faffee',pulse)
  }
@@ -118,7 +114,10 @@ function spear(c,i,t,f,miss){
  }
 }
 function variations(c,id,t,f,miss,side){
- const trace=(time,length,n=22)=>Array.from({length:n},(_,j)=>samplePose(id,time-length*(1-j/(n-1)),miss).tip)
+ const trace=(time,length,n=22)=>{
+   const tip=j=>samplePose(id,time-length*(1-j/(n-1)),miss).tip
+   return id<16?tipTrail(n,tip):Array.from({length:n},(_,j)=>tip(j))
+ }
  const a=band(t,1180,1488,1760),b=band(t,626,1185,1592)
  const [x,y]=impact(id)
  const up=phase(t,1020,474)
@@ -276,9 +275,10 @@ export function drawSchoolLayer(c,shot,front,effects,low){
    gear(c,kind[id],t,f,samplePose(id,t-85,miss))
    if(effects && landed && !low){
      contact(c,id,t)
-     if(id===7&&t>=2810&&t<=3122){
-       const a=Math.sin(pi*phase(t,2810,312)),pos=520
-       dryStroke(c,[[pos-78,-67],[pos-24,-86],[pos+32,-106],[pos+74,-122]],7,'#2e424e',a*.82)
+     if(id===7&&t>=2810&&t<=3020){
+       // A small glint at the scabbard mouth, not a second cut in empty space.
+       const a=Math.sin(pi*phase(t,2810,210)),[x,y]=f.saya.at
+       dryStroke(c,[[x-12,y+5],[x,y],[x+12,y-5]],3,'#e6d8b3',a*.82)
      }
    }
  }else{

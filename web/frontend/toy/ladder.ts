@@ -4,6 +4,11 @@ import rules from './rules.json' with { type: 'json' };
 export type Rating = { rating: number; games: number };
 export const initialRating = rules.ELO_INITIAL_RATING;
 export const rankedLimit = 10;
+export const rankRange = 100;
+export const preferredRange = 50;
+export function inRankRange(score:number,other:number,range=rankRange) {
+  return Math.abs(Math.round(score*100)-Math.round(other*100))<=range*100;
+}
 export const defenseLimit = 5;
 export function defendedRating(before:number, after:number, used:number) {
   if (used>=defenseLimit) return before;
@@ -11,10 +16,11 @@ export function defendedRating(before:number, after:number, used:number) {
 }
 export const placements = 3;
 export const tierNames=['江湖新人','初窥门径','登堂入室','融会贯通','炉火纯青','一代宗师','武林泰斗'];
+export const expectedScore=(score:number,other:number)=>1/(1+10**((other-score)/400));
 export function eloPair(a: Rating, b: Rating, victor: 'a'|'b'|null) {
   const next = (x: Rating, y: Rating, actual: number) => {
     const k = x.games < placements ? 64 : 40;
-    const expected = 1 / (1 + 10 ** ((y.rating - x.rating) / 400));
+    const expected = expectedScore(x.rating,y.rating);
     return Number((x.rating + k * (actual - expected)).toFixed(2));
   };
   const score = victor === null ? .5 : Number(victor === 'a');
@@ -60,7 +66,9 @@ export const battleReward=(winner:'a'|'b'|null)=>winner==='a'?[20,15]:winner==='
 export const boards = ['天榜','守擂','豪杰','人气','巅峰','战力'] as const;
 export type Awards = {packs:number; focus:number; special:number; fate:number};
 export type Rival = { games:number; wins:number; losses:number };
-export type Stand = Rating & { bot?:boolean; wins?:number; ticket: string; card: string; expires: number; eligible:boolean; drafted:boolean; rival?:Rival };
+export type Stand = Rating & { bot?:boolean; wins?:number; draws?:number; ticket: string; card: string; expires: number; eligible:boolean; drafted:boolean; rival?:Rival;
+  trial?:{wins:number;draws:number;games:number};
+};
 export type Entry = Stand & { value: number; place: number; mine: boolean };
 export type RecordLine = {
   id: number; rules: number; seed?:number; at: number; a: string; b: string; side: 'a'|'b'; victor: 'a'|'b'|null;

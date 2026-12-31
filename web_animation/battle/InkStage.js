@@ -1,11 +1,18 @@
+import { spearReady } from './threeSchools/gear.js';
+import { impactShot, applyShot, vignette } from './impactShot.js';
+import { pursuitFor } from './pursuit.js';
 import { dryStroke } from './dryBrush.js';
-import { visualBattle, drawBossPresence, drawBossBackdrop } from './bossVisuals.js';
+export { setBossDragonUrl } from './bossVisuals.js';
+import { bossFigure, bossGuard } from './bossFigure.js';
+import { visualBattle, drawBossPresence, drawBossBackdrop, waitForBossAssets } from './bossVisuals.js';
 import {drawArtTrigger,drawArtFootwork,drawArtAura,waitForInnerLightAssets} from './innerLightEffects.js';
 import { qishangTime, qishangReplayTime, qishangEffects, qishangBody } from './qishangMotion.js';
 import { serpentTime, serpentReplayTime, serpentMotion, inkWhipPath, waitForSerpentAssets } from './serpentMotion.js';
 import { phoenixTime, phoenixReplayTime } from './phoenixMotion.js';
 import { stateAt, statusLabels } from './replay.js';
 import { techniqueFor, legacyTechniqueFor, weaponFor } from './martialVisuals.js';
+import { recoveryGear, paintRecovery, followEdge } from './recovery.js';
+import { sourceRecording } from './replayTiming.js';
 import { drawWeapon } from './inkWeapons.js';
 import { drawTechnique, drawImpact, drawPreparation, drawSampleAccent } from './inkStrikes.js';
 import { contactTime, impactFor, plantedFoot } from './choreography.js';
@@ -20,7 +27,7 @@ import { waitForInkSprites } from './inkSprites.js';
 import { constrainRig } from './rig.js';
 import { swordSequenceFor } from './swordSequences.js';
 import { drawSwordSequenceEffects } from './swordEffects.js';
-import { motionVariantFor } from './motionVariants.js';
+import { motionVariantFor, usesBladeMotion } from './motionVariants.js';
 import { isNewMove, newMoveFor } from './newMartialMotion.js';
 import { inkFighter } from './curvedFigure.js';
 import { drawNewMartialEffects } from './newMartialEffects.js';
@@ -39,8 +46,13 @@ import { drawSchoolLayer, waitForSchoolAssets } from './threeSchools/paint.js';
 import { arsenalIndex } from './arsenalScores.js';
 import { arsenalFrame, fitArsenal, drawArsenalLayer, waitForArsenalAssets } from './arsenalArts.js';
 import { fitRiver, riverFrame, drawRiverLayer, drawRiverRest, waitForRiverAssets } from './riverArts.js';
-export async function waitForBattleAssets() {
-    await Promise.all([waitForMasterAssets(), waitForXianglongAssets(), waitForJiuyinAssets(), waitForYuxiaoAssets(), waitForWulunAssets(), waitForRiverAssets(), waitForArsenalAssets(), waitForSchoolAssets(), waitForInnerLightAssets(), waitForSerpentAssets(), waitForInkSprites()]);
+import { selectiveInk, prepareInk } from './inkAssets.js';
+export async function waitForBattleAssets(battle) {
+    if (selectiveInk) {
+        await prepareInk(battle);
+        return;
+    }
+    await Promise.all([waitForBossAssets(battle), waitForMasterAssets(), waitForXianglongAssets(), waitForJiuyinAssets(), waitForYuxiaoAssets(), waitForWulunAssets(), waitForRiverAssets(), waitForArsenalAssets(), waitForSchoolAssets(), waitForInnerLightAssets(), waitForSerpentAssets(), waitForInkSprites()]);
 }
 // Head, neck, waist, rear elbow/hand, sword elbow/hand, rear knee/foot, front knee/foot.
 const poses = {
@@ -82,6 +94,10 @@ const poses = {
 };
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const v = clamp(x); return v * v * (3 - 2 * v); };
+// These blade tracks carry through contact instead of stacking a hold
+// and a catch-up on the authored follow-through. Pin the tip to the recorded hit.
+const cutTime = (local, contact) => local - (contact - 950) *
+    smooth((local - 250) / Math.max(1, contact - 250)) * (1 - smooth((local - contact - 80) / 500));
 function blend(a, b, t) {
     const f = clamp(t);
     const shoulders = a.shoulders || b.shoulders ? [0, 1].map(i => {
@@ -225,7 +241,8 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     const motion = motionPoses(technique, weapon, actor.martialArt.type);
     // Author the resting targets before blending, so attacks and reactions
     // can use the same entry/exit pose without moving the strike keyframes.
-    if (stance) motion.idle = stance(motion.idle, { side, time, weapon: state.weaponsReady[side] ? weapon : 'unarmed',
+    if (bossFigure(actor.bossKey) && state.weaponsReady[side]) motion.idle = bossGuard(actor.bossKey, time, reducedMotion);
+    else if (stance) motion.idle = stance(motion.idle, { side, time, weapon: state.weaponsReady[side] ? weapon : 'unarmed',
         victory: hp > 0 ? victory : undefined, reducedMotion });
     let pose = stance ? motion.idle : blend(motion.idle, motion.gather, .05 + Math.sin(time / 530) * .025);
     const outcome = events.find(e => e.type === 'dodge' || (e.type === 'damage' && e.cause === 'strike'));
@@ -246,7 +263,10 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     const thrown = score >= 0 && score < 16 && hp > 0 && !victory;
     if (!striking && !thrown && turn && attack && local >= 0 && local < (['fist_qishang', 'whip_baimang'].includes(attack.martialArtId) ? contact + 730 : attack.martialArtId === 'staff_bainiaochaofeng' && attack.move === '绝技·百鸟朝凤' ? contact + 760 : 1740)) {
         if (turn.actor === side) {
-            const t = actionTime;
+            // The heavy sword has a single weighted stop and its own clock.
+            // The independent school rigs use schoolFrame below.
+            const t = variant === 'current' && usesBladeMotion(attack) && attack.martialArtId !== 'sword_xuantie'
+                ? cutTime(local, contact) : actionTime;
             const stepProgress = clamp((t - 380) / 460);
             const p = actor.qinggong?.id === 'lightning_flash' ? smooth(stepProgress ** 1.5) :
                 actor.qinggong?.id === 'shadow_drift' || actor.qinggong?.id === 'taxue_wuhen' || actor.qinggong?.id === 'luoxuan_jiuying' || actor.qinggong?.id === 'qimen_bagua_bu' || actor.qinggong?.id === 'jialuoluo_shenfa' ? smooth(stepProgress) : stepProgress;
@@ -399,7 +419,8 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     }
     const skip = turn ? battle.events.find(e => e.type === 'turn_skip' && e.action === turn.action && e.actor === side && e.time <= time) : undefined;
     const skipAge = skip ? time - skip.time : -1;
-    if (skip && skipAge >= 0 && skipAge < 1520 && hp > 0) {
+    if (skip && skipAge >= 0 && skipAge < 1520 && hp > 0 &&
+        sourceRecording(battle) === battle) {
         pose = blend(motion.idle, skip.reason === 'disarmed' ? poses.pickup : poses.hit, Math.sin(Math.PI * clamp(skipAge / 1520)) * .85);
     }
     const death = hp <= 0 ? battle.events.filter(e => e.target === side && e.hpAfter === 0 && e.time <= time).pop() : undefined;
@@ -456,7 +477,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
         lift = 0;
         if (kind === 'clutch' && won && age > 950)
             pose = blend(finish, poses.victoryRest, .06 + .04 * Math.sin(age / 190));
-        const length = { sword: 99, katana: 112, blade: 107, spear: 140, flute: 86, brush: 45, chakram: 36 }[weapon];
+        const length = { sword: 99, katana: 140, blade: 107, spear: actor.martialArt.id === 'staff_yuejiaqiang' ? spearReady : 140, flute: 86, brush: 45, chakram: 36 }[weapon];
         if (length && pose.sword > 0 && pose.sword < Math.PI / 2) {
             pose = { ...pose, sword: Math.min(pose.sword, Math.asin(clamp((-pose.points[6][1] - 5) / length))) };
         }
@@ -502,11 +523,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     if (attack?.actor === side && hp > 0 && !victory && !guard?.weight && state.weaponsReady[side]) {
         if (striking) {
             const f = schoolFrame(form, local, contact, impact.hit, home, dir, width * .53 + extraDistance);
-            if (form === 7 && f.school.t >= 3032) {
-                opacity = smooth((f.school.t - 3032) / 248);
-            } else {
-                return { ...f, blink: 0, weapon, technique, armed: true, sheathed: false, variant };
-            }
+            return { ...f, blink: 0, weapon, technique, armed: true, sheathed: false, variant };
         }
         const frame = thrown
             ? arsenalFrame(score, local, contact, impact.hit, home, dir, width * .53 + extraDistance)
@@ -530,22 +547,31 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
             });
         }
     }
+    if (actor.martialArt.id === 'staff_yuejiaqiang') pose = { ...pose, spearLength: spearReady };
     return { x, pose, lift, opacity, blink, weapon: state.weaponsReady[side] ? weapon : 'unarmed', technique, armed: state.weaponsReady[side], sheathed, variant };
 }
 const swanOpening = event => event.type === 'passive_trigger' &&
     event.sourceSkill?.id === 'swan_shadow' && event.effect === 'battle_start_first_strike';
 
 export function draw(ctx, battle, time, width, reducedMotion, effects, mode, options = {}) {
-    const fighter = options.figure || inkFighter;
     battle = visualBattle(battle);
     ctx.clearRect(0, 0, width, 430);
-    drawBossBackdrop(ctx, battle, width);
     const webEnhanced = Boolean(options?.webEnhanced);
     const sceneTheme = options?.sceneTheme || (webEnhanced ? 'sunset' : 'classic');
     const showStains = options?.battleStains ?? (webEnhanced && sceneTheme !== 'classic');
     const state = stateAt(battle, time);
     const extraDistance = options.extraDistance ?? 0;
-    const frameAt = (side, at, turn) => poseAt(battle, side, at, width, turn, mode, webEnhanced, options.refinePose, options.stance, reducedMotion, extraDistance, options.defense);
+    const original = (side, at, turn) => poseAt(battle, side, at, width, turn, mode, webEnhanced, options.refinePose, options.stance, reducedMotion, extraDistance, options.defense);
+    // Toy, Web and capture.js use the enhanced presentation. The bare rig
+    // view must stay in poseAt coordinates for motion authoring and comparison.
+    const pursuit = webEnhanced && !reducedMotion && mode !== 'legacy' && pursuitFor(battle, width, mode, options, original);
+    const sample = pursuit?.frameAt || original;
+    const frameCache = new Map();
+    const frameAt = (side, at, turn) => {
+        const id = side + ':' + at + ':' + turn?.action;
+        if (!frameCache.has(id)) frameCache.set(id, sample(side, at, turn));
+        return frameCache.get(id);
+    };
     const frames = { a: frameAt('a', time, state.turn), b: frameAt('b', time, state.turn) };
     const turn = state.turn;
     const attack = turn && battle.events.find(e => e.action === turn.action && e.type === 'attack');
@@ -563,6 +589,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     if (attack?.martialArtId === 'wheel_wulun' && force.hit) force.hold = Math.max(force.hold, masterMoveFor(attack)?.ultimate ? 88 : 54);
     if (attack?.martialArtId === 'whip_baimang' && force.hit) force.hold = Math.max(force.hold, attack.move === '绝技·白蟒索命' ? 82 : 48);
     const impactAge = outcome ? time - outcome.time : -1;
+    const shot = effects && pursuit && impactShot(attack, outcome, victim.stats.hp, time, battle.events);
     const school = attack && frames[attack.actor]?.school;
     const edgeProfile = !school && effects && mode !== 'legacy' && outcome && hasWeaponBrush(attack) ? profileFor(attack) : undefined;
     const turnLocal = turn ? time - turn.time : -1;
@@ -572,27 +599,35 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     ctx.save();
     if (webEnhanced && effects) {
         drawWebSceneBackdrop(ctx, width, time, sceneTheme, windImpulse);
-        if (showStains) drawWebBattleStains(ctx, battle, time, frameAt);
+        if (showStains && !pursuit) drawWebBattleStains(ctx, battle, time, frameAt);
     }
-    if (effects && force.cinematic && impactAge > -160 && impactAge < 480) {
+    if (effects) drawBossBackdrop(ctx, battle, width);
+    if (effects && !shot?.replace && force.cinematic && impactAge > -160 && impactAge < 480) {
         const focus = impactAge < 0 ? smooth((impactAge + 160) / 160) : 1 - smooth((impactAge - 80) / 400);
         ctx.fillStyle = `rgba(32,39,35,${focus * .17})`;
         ctx.fillRect(0, 0, width, 430);
     }
-    // Fit the entire action layer, including weapons, particles and hit labels.
-    options.frameScene?.(ctx, frames, width, reducedMotion);
+    // A single tracking shot replaces the per-client framing on full replays.
+    // The original framing remains available for reduced motion and previews.
+    if (pursuit) {
+        if (shot) applyShot(ctx, width, shot);
+        const { cx, z, floor } = pursuit.camera(time);
+        ctx.translate(width / 2 - cx * z, floor - 324 * z);
+        ctx.scale(z, z);
+    } else options.frameScene?.(ctx, frames, width, reducedMotion);
     const river = attack && frames[attack.actor]?.river;
     const arsenal = attack && frames[attack.actor]?.arsenal;
     if (school) fitSchool(ctx, school, width, reducedMotion);
     if (river) fitRiver(ctx, river, width, reducedMotion);
-    if (arsenal) fitArsenal(ctx, arsenal, width, reducedMotion);
-    if (effects && !reducedMotion && attack?.martialArtId === 'sword_xuantie' && force.hit)
+    if (arsenal) fitArsenal(ctx, arsenal, width, reducedMotion, pursuit ? frames[attack.actor].x : undefined);
+    if (effects && !shot?.replace && !reducedMotion && attack?.martialArtId === 'sword_xuantie' && force.hit)
         ctx.translate(...heavyShake(attack.move, impactAge));
-    if (effects && !reducedMotion && attack?.martialArtId !== 'sword_xuantie' && force.heavy && impactAge >= 0 && impactAge < 220) {
+    if (effects && !shot?.replace && !reducedMotion && attack?.martialArtId !== 'sword_xuantie' && force.heavy && impactAge >= 0 && impactAge < 220) {
         const shake = (1 - impactAge / 220) * force.force * (masterMoveFor(attack)?.ultimate ? 7.5 : 5);
         ctx.translate(Math.sin(impactAge * .09) * shake, Math.cos(impactAge * .13) * shake * .4);
     }
     ctx.lineCap = 'round';
+    if (effects && pursuit) pursuit.ground(ctx, time);
     stroke(ctx, [[width * .065, 329], [width * .4, 329], [width * .72, 330], [width * .94, 329]], 1, 'rgba(44,49,40,.25)');
     stroke(ctx, [[width * .159, 333], [width * .396, 333]], .6, 'rgba(44,49,40,.15)');
     // The lotus roots at the feet behind the silhouette. The pulse follows
@@ -612,9 +647,14 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         drawJudgeInk(ctx, attack, brush, turnLocal, (outcome?.time ?? turn.time+950)-turn.time,
             t => frameAt(attack.actor,turn.time+t,turn), dir, force.hit, reducedMotion);
     }
+    if (effects && battle.boss) {
+        for (const side of ['a', 'b']) drawBossPresence(ctx, battle, side, frames[side], time, state, attack, outcome, frameAt, reducedMotion);
+    }
     for (const side of ['a', 'b']) {
         const frame = frames[side];
         const actor = side === 'a' ? battle.attacker : battle.defender;
+        const figure = bossFigure(actor.bossKey);
+        const fighter = figure || options.figure || inkFighter;
         const { x, pose, weapon, lift } = frame;
         const dir = side === 'a' ? 1 : -1;
         ctx.fillStyle = `rgba(30,35,29,${.13 * frame.opacity})`;
@@ -693,15 +733,16 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             if (opening) drawArtTrigger(ctx, opening, frame, dir, frames[side === 'a' ? 'b' : 'a'], time - opening.time, reducedMotion);
         }
         const wheelThrown = attack?.martialArtId === 'wheel_wulun' && attack?.actor === side && local >= 340 && local <= 1280;
-        const heldWeapon = wheelThrown || frame.school ? 'unarmed' : weapon;
+        const heldWeapon = frame.groundGear || wheelThrown || frame.school ? 'unarmed' : weapon;
         // Flex the painted shaft between the hands and socket, never the rig.
         const spear = edgeProfile && attack.actor === side && attack.martialArtId === 'staff_yuejiaqiang';
         const flex = spear && !reducedMotion ? 4.5 * Math.sin(impactAge * .037) *
             smooth((impactAge + 240) / 190) * (1 - smooth(impactAge / 280)) : 0;
-        fighter(ctx, x, side, spear ? { ...pose, spearFlex: flex } : pose, time, heldWeapon, frame.opacity, lift, frame.sheathed, actor.martialArt.id, sashSamples);
+        fighter(ctx, x, side, spear ? { ...pose, spearFlex: flex } : pose, figure && reducedMotion ? 0 : time, heldWeapon, frame.opacity, lift, frame.sheathed, actor.martialArt.id, sashSamples);
         if (frame.school) drawSchoolLayer(ctx, frame.school, true, effects, reducedMotion);
         else if (frame.arsenal) drawArsenalLayer(ctx, frame.arsenal, true, effects, reducedMotion);
         else if (frame.river) drawRiverLayer(ctx, frame.river, false, effects, reducedMotion);
+        else if (frame.groundGear) paintRecovery(ctx, frame, dir, time);
         else drawRiverRest(ctx, actor.martialArt.id, frame, dir, time);
         if (effects && state.hp[side] > 0 && (state.markStacks?.[side] || 0) > 0) {
             const marks = Math.min(3, state.markStacks[side]);
@@ -712,8 +753,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
                 drawDharmaWheel(ctx, mx, my, 12, time * 0.026 + mk, 0.94, 0.88, 0, marks >= 2 ? 'vermilion' : 'gold', webEnhanced);
             }
         }
-        drawBossPresence(ctx, battle, side, frame, time, state, effects, reducedMotion);
-        if (!frame.armed && weaponFor(actor) !== 'unarmed') {
+        if (!frame.groundGear && !frame.armed && weaponFor(actor) !== 'unarmed') {
             const disarm = battle.events.filter(e => e.type === 'status_apply' && e.status === 'disarmed' && e.target === side && e.time <= time).pop();
             const age = time - (disarm?.time || 0);
             const f = clamp(age / 430);
@@ -721,7 +761,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             ctx.translate(x - dir * (30 + f * 14), 230 + 94 * f - 40 * Math.sin(f * Math.PI));
             ctx.scale(dir, 1);
             ctx.rotate(f * 3.2);
-            drawWeapon(ctx, weaponFor(actor), '#52574c', time);
+            drawWeapon(ctx, weaponFor(actor), '#52574c', time, undefined, actor.martialArt.id === 'staff_yuejiaqiang' ? spearReady : undefined);
             ctx.restore();
         }
     }
@@ -736,21 +776,22 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         const targetSide = side === 'a' ? 'b' : 'a';
         // A missed attack passes through the original position instead of tracking
         // the dodging fighter and looking like a successful hit.
-        const targetX = outcome?.type === 'dodge' ? homeX(targetSide, width, extraDistance) : frames[targetSide].x;
+        const targetX = outcome?.type === 'dodge' ? homeX(targetSide, width, extraDistance) + (pursuit ? pursuit.missOffset(time, turn) : 0) : frames[targetSide].x;
         const age = contactTime(time - attack.time, (outcome?.time || attack.time + 400) - attack.time, force.hold);
         const emission = outcome && time > outcome.time ? frameAt(side, outcome.time, turn) : frame;
         const sample = variant === 'current' ? sampleMove(attack) : undefined;
         const profile = variant === 'current' ? profileFor(attack) : undefined, weapon = weaponFor(actor);
         const ranged = weapon === 'needles' || weapon === 'zither';
         const foot = attack.weaponType === 'leg';
-        const tipReach = ({ sword: 99, katana: 112, blade: 107, spear: 140, flute: 86, brush: 45, chakram: 28, unarmed: 0, needles: 0, zither: 0, heavy_sword: 110, tokens: 43, whip: 184 })[weapon] || 0;
+        const tipReach = ({ sword: 99, katana: 140, blade: 107, spear: actor.martialArt.id === 'staff_yuejiaqiang' ? spearReady : 140, flute: 86, brush: 45, chakram: 28, unarmed: 0, needles: 0, zither: 0, heavy_sword: 110, tokens: 43, whip: 184 })[weapon] || 0;
         const tipAt = (source) => {
             const joint = source.pose.points[foot ? 10 : 6];
             return [source.x + dir * (joint[0] + Math.cos(source.pose.sword) * tipReach), 324 + source.lift + joint[1] + Math.sin(source.pose.sword) * tipReach];
         };
         if (variant === 'current' && turn && swordSequenceFor(attack)) {
-            const local = contactTime(time - turn.time, (outcome?.time || turn.time + 950) - turn.time, force.hold);
-            drawSwordSequenceEffects(ctx, attack, local, t => tipAt(frameAt(side, turn.time + t, turn)), dir, force);
+            const dt = (outcome?.time || turn.time + 950) - turn.time;
+            const local = cutTime(time - turn.time, dt);
+            drawSwordSequenceEffects(ctx, attack, local, t => tipAt(frameAt(side, time + t - local, turn)), dir, force);
         }
         if (attack.martialArtId === 'zither_duanzhi' && turn) {
             const index = qinNames.indexOf(attack.move);
@@ -845,13 +886,17 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             if (ranged)
                 drawTechnique(ctx, techniqueFor(attack, actor), weapon, tip, contactTarget, dir, age, force.force);
         }
+        else if (!profile && frame.followEdge && outcome) {
+            followEdge(ctx, at => frameAt(side, at, turn), time, outcome, side);
+        }
         else if (!profile) {
             drawTechnique(ctx, technique, weaponFor(actor), [emission.x + dir * 60, 236 + emission.lift], [targetX, y], dir, age, force.force);
         }
-        if (!edgeProfile && attack.martialArtId !== 'zither_duanzhi' && !isNewMove(attack) && !expandedMoveFor(attack) && !masterMoveFor(attack) && (!profile || sample === 'kick' || sample === 'spear'))
+        if (!pursuit && !edgeProfile && attack.martialArtId !== 'zither_duanzhi' && !isNewMove(attack) && !expandedMoveFor(attack) && !masterMoveFor(attack) && (!profile || sample === 'kick' || sample === 'spear'))
             drawImpact(ctx, targetX, y, dir, impactAge, force, attack.action || 0);
     }
     if (beat) drawHeartGuard(ctx, frames[saved.target], saved.target === 'a' ? 1 : -1, beat, reducedMotion);
+    if (effects && pursuit) pursuit.paint(ctx, time);
     for (const event of battle.events) {
         const age = time - event.time;
         if (age < 0 || age > (event.sourceSkill?.id === 'biyun_xinfa' ? 2600 : 1400))
@@ -871,8 +916,9 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         const otherSide = event.fromSide || (event.actor !== side ? event.actor : side === 'a' ? 'b' : 'a');
         const otherX = otherSide ? frameAt(otherSide, event.time, eventTurn).x : x;
         // Reflection originates at the defender, while the HP event targets the attacker.
-        if (effects && event !== saved && !swanOpening(event)) {
-            const reflected = ['thorns', 'part_counter'].includes(event.cause);
+        const reflected = ['thorns', 'part_counter'].includes(event.cause);
+        const covered = pursuit && force.hit && event.action === attack?.action && (reflected || event.type === 'guard');
+        if (effects && !covered && event !== saved && !swanOpening(event)) {
             const owner = reflected ? otherSide : side;
             const visualEvent = event.effect === 'action_spd_stack' ? {...event, stacks: Math.min(5, battle.events.filter(e => e.time <= event.time && (e.target || e.actor) === owner && e.type === 'passive_trigger' && e.effect === 'action_spd_stack').length)} : event;
             drawArtTrigger(ctx, visualEvent, frames[owner], owner === 'a' ? 1 : -1, frames[reflected ? side : otherSide] || frames[owner], age);
@@ -884,7 +930,8 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             continue;
         if (!['damage', 'heal', 'dodge', 'status_apply', 'turn_skip', 'passive_trigger', 'guard'].includes(event.type))
             continue;
-        if (event.type === 'turn_skip' && event.reason === 'fallen')
+        if (event.type === 'turn_skip' && (event.reason === 'fallen' ||
+            (turn && turn.action !== event.action && sourceRecording(battle) !== battle && age > 410)))
             continue;
         const phase = age / 850;
         ctx.save();
@@ -902,7 +949,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
                 ctx.restore();
             }
         }
-        if (effects && event.type === 'damage' && event.cause !== 'strike' && age < 360) {
+        if (effects && !covered && event.type === 'damage' && event.cause !== 'strike' && age < 360) {
             ctx.fillStyle = event.cause === 'mark_detonate' ? '#d97706' : event.crit ? '#863b2d' : '#353c32';
             for (let i = 0; i < 9; i++) {
                 const angle = i * 2.399 + (event.action || 0);
@@ -919,7 +966,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
                 event.status === 'stacking_offense' ? `龙象般若 ${event.stacks || 1}层` :
                 event.duration === 0 ? (statusLabels[event.status] || '蓄势') + '释放' :
                 ['wine','momentum'].includes(event.status) ? `${statusLabels[event.status]} ${event.stacks}层` :
-                event.type === 'turn_skip' ? (event.reason === 'disarmed' ? (weaponFor(side === 'a' ? battle.attacker : battle.defender) === 'unarmed' ? '重整架势' : '拾回兵刃') : '气机受阻') :
+                event.type === 'turn_skip' ? (event.reason === 'disarmed' ? (recoveryGear(side === 'a' ? battle.attacker : battle.defender) === 'unarmed' ? '重整架势' : '拾回兵刃') : '气机受阻') :
                     event.status === 'stacking_defense' ? `紫霞护体 ${event.stacks || 1}层` :
                     event.status === 'wheel_mark' ? `梵轮印 ${event.stacks || 1}层` : statusLabels[event.status || ''] || '运功';
         const bottomTypes = ['status_apply', 'turn_skip', 'passive_trigger', 'guard'];
@@ -929,25 +976,44 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             : e.type === event.type && e.target === event.target)).length;
         const labelY = bottomLabel ? 340 + Math.min(lane, 3) * 25 : 145 - (event.type === 'heal' ? 25 : 0) - (event.cause === 'mark_detonate' ? 38 : Math.min(lane, 1) * 26);
         const major = event === outcome && force.heavy;
-        ctx.font = `${major ? 'bold 34' : event.crit ? 'bold 29' : '24'}px "STKaiti", "KaiTi", serif`;
+        const fontSize = pursuit && reflected ? 19 : major ? 34 : event.crit ? 29 : 24;
+        const transform = pursuit && ctx.canvas?.width ? ctx.getTransform() : null;
+        const ratio = transform ? ctx.canvas.width / width : 1;
+        const scale = transform ? transform.a / ratio : 1;
+        const size = pursuit ? fontSize * Math.max(.92, Math.min(1.22, scale)) / scale : fontSize;
+        ctx.font = `${major || event.crit ? 'bold ' : ''}${size}px "STKaiti", "KaiTi", serif`;
         ctx.textAlign = 'center';
         ctx.fillStyle = event.type === 'heal' ? '#405b45' : event.type === 'damage' ? '#892f27' : '#353b32';
         ctx.strokeStyle = 'rgba(250,249,237,.88)';
         ctx.lineWidth = 3;
         let labelX = x;
-        if (extraDistance) {
+        if (extraDistance || transform) {
             // The camera follows the attacker, but long status labels must
             // remain readable even when their owner dodges to the margin.
-            const { a, e } = ctx.getTransform();
+            const { a, e } = transform || ctx.getTransform();
             const pad = ctx.measureText(text).width / 2 + 6;
-            labelX = Math.max(pad - e / a, Math.min(x, (ctx.canvas.width - e) / a - pad));
+            if (pursuit && reflected && outcome?.target && outcome.action === event.action) {
+                const main = frameAt(outcome.target, outcome.time, eventTurn).x;
+                const gap = pad + (outcome.crit ? 83 : 53);
+                labelX = side === 'a' ? Math.min(x, main - gap) : Math.max(x, main + gap);
+            }
+            labelX = Math.max(pad - e / a, Math.min(labelX, (ctx.canvas.width - e) / a - pad));
         }
-        ctx.strokeText(text, labelX, labelY - phase * 22);
-        ctx.fillText(text, labelX, labelY - phase * 22);
+        let baseline = labelY - phase * 22;
+        if (transform?.d) {
+            // Keep the HTML move title clear as the lens closes in. Work in
+            // paper units here, independent of the canvas backing resolution.
+            const minY = (width <= 600 ? 74 : 59) + size * scale;
+            baseline = Math.max((minY * ratio - transform.f) / transform.d,
+                Math.min(baseline, (407 * ratio - transform.f) / transform.d));
+        }
+        ctx.strokeText(text, labelX, baseline);
+        ctx.fillText(text, labelX, baseline);
         ctx.restore();
     }
     if (webEnhanced && effects && !reducedMotion) {
         drawWebSceneForeground(ctx, width, time, sceneTheme, windImpulse);
     }
     ctx.restore();
+    if (shot?.veil) vignette(ctx, width, shot);
 }

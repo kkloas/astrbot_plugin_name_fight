@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BattleView } from '../battle/BattleView';
-import { stateAt, useBattlePlayback, type BattleEvent, type ReplayBattle, type ReplayFighter } from '../battle/replay';
+import { useWebBattlePlayback } from '../audio/useWebBattlePlayback';
+import { stateAt, type BattleEvent, type ReplayBattle, type ReplayFighter } from '../battle/replay';
 import './pve.css';
 
 type Fighter = Omit<ReplayFighter, 'stats'> & {
@@ -396,7 +397,7 @@ function TeamBattleReplay({ result, startIndex, onSwitch, onAbandon, onBack, onN
   const [syncedDuel, setSyncedDuel] = useState<Duel | null>(null);
   const duel = result.duels[duelIndex] || null;
   const nextDuel = result.duels[duelIndex + 1] || null;
-  const playback = useBattlePlayback(duel);
+  const playback = useWebBattlePlayback(duel);
   const replayState = duel ? stateAt(duel, playback.time) : null;
 
   useEffect(() => {

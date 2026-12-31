@@ -17,11 +17,11 @@ export function useWeaponAudio(sounds:StrikeSound[], play:Playback, enabled=true
     while(cursor.current<cues.length && cues[cursor.current].time<time) cursor.current++;
   }
   useEffect(()=>{
-    reset(play.time);
+    reset(play.assetsReady ? play.time : 0);
     return ()=>{ if(cues.length) audio.clear(); };
-  },[cues,enabled,play.playing,play.speed]);
+  },[cues,enabled,play.playing,play.speed,play.assetsReady]);
   useEffect(()=>{
-    if(!enabled || !play.playing || !cues.length) return;
+    if(!enabled || !play.playing || !play.assetsReady || !cues.length) return;
     if(play.time<last.current) reset(play.time);
     last.current=play.time;
     const through=play.time+65*play.speed;
@@ -30,14 +30,14 @@ export function useWeaponAudio(sounds:StrikeSound[], play:Playback, enabled=true
       const delay=(c.time-play.time)/play.speed;
       if(delay>=-80) void audio.play(c.id,c.volume,c.rate,c.accent,Math.max(0,delay),c.fade,c.trim);
     }
-  },[cues,enabled,play.time,play.speed,play.playing]);
+  },[cues,enabled,play.time,play.speed,play.playing,play.assetsReady]);
   return reset;
 }
 
 // Follow the replay clock, never a second wall-clock timer. A seek moves the
 // cursor explicitly so even short scrubs cannot trigger skipped impacts.
-export function useDuelSound(match:ReplayBattle, play:Playback, track:Music='duel') {
-  const cues = useMemo(()=>battleCues(match),[match]);
+export function useDuelSound(match:ReplayBattle | null, play:Playback, track:Music | null='duel', enabled=true) {
+  const cues = useMemo(()=>match ? battleCues(match) : [],[match]);
   const cursor = useRef(0);
   const lastTime = useRef(0);
   function reset(time:number) {
@@ -47,24 +47,26 @@ export function useDuelSound(match:ReplayBattle, play:Playback, track:Music='due
     while (cursor.current<cues.length && cues[cursor.current].time<time) cursor.current++;
   }
   useEffect(()=>{
-    audio.scene(track);
+    if (track) audio.scene(track);
     reset(0);
     return ()=>{ audio.clear(); audio.pause(false); };
   },[track,cues]);
-  useEffect(()=>audio.pause(!play.playing),[play.playing,match]);
+  useEffect(()=>audio.pause(Boolean(match) && !play.playing),[play.playing,match]);
+  // Clear the previous weapon queue before scheduling the new opening gong.
+  const resetWeapon=useWeaponAudio(cues,play,enabled);
   useEffect(()=>{
     // Switching the exhibition resets its playback clock on the next render.
     if (play.time < lastTime.current) reset(play.time);
     lastTime.current = play.time;
-    if (!play.playing) return;
+    // The opening gong is at t=0. Keep it queued while the first frame loads.
+    if (!play.playing || !play.assetsReady) return;
     while (cursor.current<cues.length && cues[cursor.current].time<=play.time) {
       const c = cues[cursor.current++];
-      if (c.arsenal || play.time-c.time > 350) continue;
+      if (!enabled || c.arsenal || play.time-c.time > 350) continue;
       if (play.speed>=4 && c.volume<.4 && !c.accent) continue;
       void audio.play(c.id,c.volume,c.id==='critical' ? 1 : c.rate*Math.min(1.14,1+.05*(play.speed-1)),c.accent);
     }
-  },[cues,play.time,play.playing,play.speed]);
-  const resetWeapon=useWeaponAudio(cues,play);
+  },[cues,enabled,play.time,play.playing,play.speed,play.assetsReady]);
   return {...play,
     seek(time:number) { reset(time); resetWeapon(time); play.seek(time); },
     replay() { reset(0); resetWeapon(0); play.replay(); },

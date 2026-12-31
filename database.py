@@ -93,7 +93,7 @@ ITEM_CATALOG = {
     },
     "energy_pill": {
         "name": "行气丹",
-        "price": 80,
+        "price": 60,
         "energy_restore": 30,
         "category": "energy",
         "description": "使用后恢复 30 点历练体力, 最高恢复至 100",

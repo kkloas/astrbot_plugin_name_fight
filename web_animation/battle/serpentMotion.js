@@ -1,10 +1,9 @@
+import { inkAsset } from './inkAssets.js';
 import { twoBone } from './sampleMotion.js';
 import { drawStripSlicedImage } from './xianglongArts.js';
 
-const pythonHead = typeof Image === 'undefined' ? null : new Image();
-if (pythonHead) pythonHead.src = new URL('./assets/ink-python-wash.png', import.meta.url).href;
-const whipSweep = typeof Image === 'undefined' ? null : new Image();
-if (whipSweep) whipSweep.src = new URL('./assets/ink-whip-sweep.png', import.meta.url).href;
+const pythonHead = inkAsset('python-wash', new URL('./assets/ink-python-wash.png', import.meta.url));
+const whipSweep = inkAsset('whip-sweep', new URL('./assets/ink-whip-sweep.png', import.meta.url));
 
 export function waitForSerpentAssets() {
     const imgs = [pythonHead, whipSweep].filter(Boolean);

@@ -1,3 +1,4 @@
+import { inkAsset } from './inkAssets.js';
 import { twoBone } from './sampleMotion.js';
 import { ease } from './choreography.js';
 import { drawStripSlicedImage } from './xianglongArts.js';
@@ -47,8 +48,7 @@ export const jiuyinArt = {
 
 const jiuyinAssets = typeof Image === 'undefined' ? {} : Object.fromEntries(
     ['jiuyin-claw', 'jiuyin-sky-claw', 'claw-rend', 'jiuyin-vortex', 'jiuyin-neigong'].map((name) => {
-        const image = new Image();
-        image.src = new URL(`./assets/ink-${name}.png`, import.meta.url).href;
+        const image = inkAsset(name, new URL(`./assets/ink-${name}.png`, import.meta.url));
         return [name, image];
     }),
 );

@@ -1,3 +1,4 @@
+import { spearReady } from './threeSchools/gear.js';
 import { dryStroke, flick } from './dryBrush.js';
 import { ease } from './choreography.js';
 
@@ -17,7 +18,7 @@ function edge(frame, dir) {
     const rotate = ([x,y],a) => [x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
     const [hx,hy] = p.points[2], [x,y] = p.points[6];
     const hand = rotate(add([hx,hy],rotate([x-hx,y-hy],roll)),p.lean);
-    const tip = rotate(weapon==='spear' ? [140,0] : weapon==='katana' ? [111,-14] : [99,0],p.sword+roll+p.lean);
+    const tip = rotate(weapon==='spear' ? [p.spearLength??spearReady,0] : weapon==='katana' ? [140,-16] : [99,0],p.sword+roll+p.lean);
     const root = [frame.x+facing*hand[0],324+frame.lift+hand[1]];
     return {root,tip:add(root,[facing*tip[0],tip[1]])};
 }

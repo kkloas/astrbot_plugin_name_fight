@@ -105,7 +105,7 @@ export const defense:Defense=(idle,{age:t,outcome,weapon,footwork,force,heavy,he
     // Keep both ends of long weapons clear of the floor, and the rear grip
     // within reach as the leading wrist drops.
     const pole=weapon==='spear';
-    const reach=pole?140:weapon==='whip'?184:112;
+    const reach=pole?140:weapon==='whip'?184:weapon==='katana'?140:112;
     const space=-p[6][1]-lift-(weapon==='heavy_sword'?14:weapon==='whip'?19:6);
     sword=Math.min(sword,Math.asin(unit(space/reach)));
     if(pole) sword=Math.max(sword,-Math.asin(unit(space/94)),-Math.asin(unit((y+66-p[6][1])/gap)));

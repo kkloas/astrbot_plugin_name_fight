@@ -1,6 +1,57 @@
-# QQ account access
+# 名战江湖 Web
 
-Open https://nfight.trpg.fun and send the displayed `/nfweb CODE` command to a QQ
+[正式入口](https://nfight.trpg.fun/) · [玩法图卷](https://nfight.trpg.fun/showcase/) · [QQ 旧档](https://nfight.trpg.fun/qq/) · [世界首领](https://nfight.trpg.fun/qq/?view=boss)
+
+## 本地试玩
+
+使用 Node.js 24.13.1 或兼容的新版本、Python 3.10 以上版本。仓库根目录执行下列命令。
+
+```sh
+python -m pip install -r web/backend/requirements.txt
+cd web/frontend
+npm ci
+npm audit
+npm run build
+npm run build:world
+npm run start:world
+```
+
+打开 <http://127.0.0.1:8410/>，普通窗口和隐私窗口各注册一个江湖号。开包取名后进入「擂台 → 排位」，双方摆擂，选择对方并确认排位。守方重新进入恩怨录可回放。用六位码约战不会改动排位分。
+
+本地 Node 入口只监听回环地址。旧版 FastAPI 监听 8411，本机演示库保存在仓库下的 `local-data/`，不向群机器人请求验证。不要将这个目录上传到服务器。
+
+## 账号和存档
+
+| 入口 | 数据与验证 |
+| --- | --- |
+| `/` 和 `/api/v1/` | 江湖号、游客、擂台。服务端持有侠客、修订号、奖励与排位结算 |
+| `/qq/` 和旧版 `/api/` | QQ 经群机器人验证，沿用原群侠客、道具、积分、历练和首领记录 |
+| `/r/{key}` | 保留旧的只读观战地址 |
+| `/showcase/` | 展示截图、玩法和入口，源码位于 `docs/showcase/` |
+
+江湖号会话有效期七天。游客在会话失效前可以设置密码或绑定 QQ。已登录的江湖号需要明确确认才会绑定 QQ。关联只提供登录途径，不折算旧档资产。异步排位由 Web 服务结算，长码分享阵容，NF3 分享战报。六位码只在同一擂台服务内有效。
+
+新版接口只接收同源 JSON POST，最大 16 KiB。使用 `session` 读取账号与存档，`guest`、`register`、`login`、`qq` 建立会话，`logout` 注销。`command` 需要 account、rev 和 command 数组，冲突返回 409 后重新加载。`arena` 需要 account 与 action，服务端核对侠客归属。公开账号 ID 不能用来登录。
+
+`pair` 与 `exchange` 为哔哩哔哩和虎扑预留，默认关闭。只有服务端验证器确认平台凭据后才能关联，不能信任客户端 UID 或昵称。绑定码五分钟内单次使用，未启用真实平台账号互登或存档迁移。
+
+## Linux 正式部署
+
+先备份代码、配置、头像及 SQLite 数据库。使用 SQLite 在线备份接口并检查完整性。生产环境构建上述两个前端，保留仓库目录结构、`configs/` 和 Node 运行依赖。部署完整的 `dist/`、`dist-web/`、`docs/showcase/`。QQ 旧档和机器人共用原始数据库及锁目录。
+
+1. Node 和 FastAPI 使用同一 HTTPS 来源 `NFIGHT_PUBLIC_ORIGIN`，例如 `https://nfight.trpg.fun`。只通过可信反向代理访问 FastAPI，由代理设置 HTTPS 协议和真实访客地址，并覆盖外部传入的 `CF-Connecting-IP`。
+2. 在独立服务中配置 `NFIGHT_WORLD_DIR` 为持久化目录，`NFIGHT_WORLD_SOCKET` 为私有 Unix 套接字绝对路径。在 `web/frontend` 运行 `npm run serve:world`，只启一个进程，设置开机启动与故障重启。目录只对服务账号开放。
+3. FastAPI 的 `NFIGHT_DB_PATH` 指向原 QQ 数据库。把同一套接字映射到该数据库所在目录的 `realm.sock`，保证两服务有访问权限。使用原有的 `NFIGHT_WEB_PORT`，运行 `python web/backend/run_web.py`。HTTPS 环境存在新版构建时启用双入口。外部无需开放 Node 端口。
+4. 验证 `GET /api/health` 和同源 `POST /api/v1/session`（请求体 `{}`）。未登录时前者返回 ok，后者返回空账号。检查首页、QQ 旧档、展示页、首领和管理员访问控制。不要记录 Cookie、验证码或请求体。
+5. 新库 `accounts.sqlite` 和 `arena.sqlite` 必须一起保留。备份时暂停新版写入再对两库做一致性备份。回退时恢复原后端和入口文件，重启 Web，保留新旧数据库及哈希资源。只有明确需要回退数据时才恢复旧库。
+
+### 隔离验证
+
+在 `web/frontend` 运行 `node --test server/world.test.mjs toy/*.test.mjs` 和 `node server/qq-check.mjs`。安装 Chrome，并让 `PLAYWRIGHT_MODULE` 指向 Playwright 后，可运行 `node server/browser.mjs`。截图写入 `qa/`。在 Linux 完成双构建并安装 httpx 后，从仓库根目录运行 `python web/backend/check_world.py` 验证私有套接字、绑定和会话轮换。测试使用临时库。
+
+## QQ account access
+
+Open https://nfight.trpg.fun/qq/ and send the displayed `/nfweb CODE` command to a QQ
 group containing the Name Fight Bot. Return to the original browser to finish
 login. Codes expire after five minutes and cannot sign in another browser.
 HTTP visits to the public hostname redirect to HTTPS before login. Phones and
@@ -9,8 +60,8 @@ own code. Logging out of one browser leaves the others signed in.
 Reloading the login page first recovers verification from the browser cookie.
 Pending codes stay available until expiry instead of being replaced on reload.
 
-The Web game uses the same QQ account, fighters, items, points, and PvE progress.
-Character replacement and item use on the Web also affect the QQ save. PvE does
+The legacy QQ game uses the same QQ account, fighters, items, points, and PvE progress.
+Character replacement and item use in the legacy view also affect the QQ save. PvE does
 not change PvP ratings. Login proves group membership at verification time and
 lasts seven days; logging out immediately revokes that browser session.
 Existing Bot avatars are read from the shared avatars directory, including
@@ -18,45 +69,12 @@ Bot-generated files whose database paths refer to an older installation.
 Refresh the save to load updated avatars. Web character cards use the same
 resolved avatar. Avatar access checks character ownership.
 
-## Production
-
-The user service `name-fight-web.service` runs the built frontend and FastAPI on
-`127.0.0.1:8001`. The existing `trpg` Cloudflare Tunnel routes `nfight.trpg.fun`
-to that listener. The required environment settings are:
-
-```text
-NFIGHT_DB_PATH=/home/trpg/AstrBot/data/name_fight_data/fighters.db
-NFIGHT_PUBLIC_ORIGIN=https://nfight.trpg.fun
-NFIGHT_WEB_PORT=8001
-```
-
-For local development, set `NFIGHT_PUBLIC_ORIGIN=http://127.0.0.1:8001` to use
-development cookies. Production always uses Secure, HttpOnly, SameSite=Strict
-cookies. The Bot confirms login by trusted QQ group event fields, not message
-text containing an account number. Both processes must have access to the same
-database and `.account-locks` directory.
-
 The Web practice tools are restricted to QQ IDs listed in the server environment
 variable `NFIGHT_WEB_ADMIN_IDS`, separated by commas. An empty value grants no
 administrators. Configure this only in the server environment, not in Git. The
 practice endpoints enforce the whitelist and do not update player saves. Route
 `/motion-preview.html` through the Web backend if a separate frontend server
 normally serves static files, so its access check is applied as well.
-
-The frontend build requires Node.js 20.19.x or 22.12 and later.
-
-```bash
-cd web/frontend
-npm ci
-npm run build
-systemctl --user restart name-fight-web.service
-systemctl --user status name-fight-web.service
-journalctl --user -u name-fight-web.service -n 50
-```
-
-`GET /api/health` reports service/database availability. Authentication and game
-responses disable caching. Do not log cookies, verification codes, or request
-bodies containing credentials.
 
 ## Validation and rollback
 
@@ -80,10 +98,3 @@ background across frames at a device scale factor of three.
 Set `NFIGHT_TEST_DIST_DIR` to a staged frontend build to validate it before
 publishing assets. Device-specific QQ browser flashes still need a real-device
 check after deployment.
-
-Before updating, back up the plugin, SQLite database using SQLite's backup API,
-avatars, and tunnel config. For rollback, stop the Web service, restore the
-previous plugin and tunnel configuration, and restart AstrBot and the tunnel.
-Keep the current player database when rolling back code because these updates
-add tables without deleting existing player data. Restore the saved database
-only when rolling back data intentionally, since that discards later progress.

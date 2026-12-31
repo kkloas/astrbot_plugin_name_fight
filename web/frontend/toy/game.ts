@@ -6,6 +6,7 @@ import type { BattleEvent, ReplayBattle, Side } from '../src/battle/replay';
 import rules from './rules.json' with { type: 'json' };
 
 import { fight } from './combat.ts';
+import { loadOldFriends, recordedStats } from './oldFriends.ts';
 export { fight };
 
 export const catalogs = { art: arts, inner, step: steps };
@@ -86,9 +87,21 @@ export function packRatings(kind: Edition, roll = Math.random) {
 }
 
 // Each numbered portrait is shared by all star tiers, including legacy cards.
-export const portraitCount = 49;
+export const portraitCount = 76;
+const originalPortraitCount = 49;
 export const isPortraitId = (id: unknown): id is number =>
   typeof id === 'number' && Number.isInteger(id) && id >= 1 && id <= portraitCount;
+
+// Preserve the first seeded roll used by the original 49-portrait roster.
+export function pinOriginalPortrait(card: Card) {
+  if (!isPortraitId(card.portraitId)) {
+    card.portraitId = 1 + Math.floor(random(card.seed + 1)() * originalPortraitCount);
+  }
+}
+
+export const oldFriends = loadOldFriends(catalogs, originalPortraitCount);
+// Only the defending side of a ranked match accepts an archive reference.
+export const rankedOpponent = (key: string) => oldFriends.get(key)?.card ?? decode(key);
 
 // Old saves without explicit skill IDs must keep their original rolls.
 const originalSize = { art: 20, inner: 14, step: 11 };
@@ -142,6 +155,8 @@ export function fighter(c: Card, omit?: Skill) {
   const martialArt = c.art === undefined ? a : arts[c.art];
   const neigong = c.inner === undefined ? n : inner[c.inner];
   const qinggong = c.step === undefined ? q : steps[c.step];
+  const recorded = recordedStats(c);
+  if (recorded) return { name: displayName(c), portrait, stars, martialArt, neigong, qinggong, stats: {...recorded} };
   const m = omit==='art' ? { atk:1, spd:1, crt:1, eva:1 } : martialArt.stat_modifiers;
   const hpFactor = omit==='inner' ? 1 : neigong.hp_multiplier;
   const defFactor = omit==='inner' ? 1 : neigong.def_multiplier;
@@ -347,8 +362,8 @@ export function duel(left: Card, right: Card, version = battleVersion, seed?: nu
   return fight(attacker,defender,roll,l<r,l===r,false);
 }
 
-export function replayDuel(r: {a:string; b:string; rules:number; seed?:number|null; offline?:boolean; localHero?:Card}) {
-  const a=decode(r.a), b=decode(r.b);
+export function replayDuel(r: {a:string; b:string; rules:number; seed?:number|null; offline?:boolean; ranked?:boolean; localHero?:Card}) {
+  const a=decode(r.a), b=r.ranked ? rankedOpponent(r.b) : decode(r.b);
   if (!a || !b || (r.rules===3 && (!Number.isInteger(r.seed) || r.seed!<0 || r.seed!>=2**32))) {
     throw Error('战报数据不完整');
   }

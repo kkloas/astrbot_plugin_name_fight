@@ -13,11 +13,12 @@ ART = ROOT / "web_animation"
 
 def characters():
     files = [p for pattern in ("*.ts", "*.tsx", "*.css") for p in TOY.glob(pattern)]
-    files.extend((ART / "battle").glob("*.js"))
+    files.append(TOY / "rules.json")
+    files.extend((ART / "battle").rglob("*.js"))
     files.extend(ROOT / "configs" / f"{name}.json"
                  for name in ("martial_arts", "neigong", "qinggong", "pve_chapters"))
     # Keep legacy display text, including characters no longer in the current UI.
-    chars = set("资佳遇稀驻贰赴赐珍闯说")
+    chars = set("资佳遇稀驻贰赴赐珍闯说产")
     for path in files:
         chars.update(re.findall(r"[\u3400-\u9fff]", path.read_text(encoding="utf-8")))
     return set(map(ord, chars))

@@ -1,5 +1,11 @@
 # Changelog
 
+## web-2026.12.31
+
+- 新增江湖号、游客试玩、QQ 身份关联和异步真人排位。QQ 旧档、世界首领和只读观战链接继续可用。
+- 支持同服六位码、跨端战书长码与 NF3 战报回放。行气丹调为 60 积分。
+- 新增 [玩法图卷](https://nfight.trpg.fun/showcase/) 与 [Web 运行说明](./web/README.md)。Web 服务使用 Node.js 24.13.1 和 FastAPI，插件商店版本保持不变。
+
 ## 1.2.1 - 2026-04-02
 
 ### Changed

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { cap, code, decode, duel, fighter, pack, points, validHero } from './game.ts';
+import { cap, code, decode, duel, fighter, isPortraitId, pack, points, portraitCount, validHero } from './game.ts';
 
 const base = { seed: 0, alias: 0, hp: 0, atk: 0, spd: 0 };
 
@@ -29,7 +29,9 @@ test('ink portraits match the selected assets and stay with each hero across sta
     assert.equal(fighter({ ...card, rating: 6, ascended: true }).portrait, id);
     ids.add(id);
   }
-  assert.deepEqual([...ids].sort((a, b) => a - b), Array.from({ length: 49 }, (_, i) => i + 1));
+  assert.equal(portraitCount, 76);
+  assert.deepEqual([...ids].sort((a, b) => a - b), Array.from({ length: portraitCount }, (_, i) => i + 1));
+  assert.ok(isPortraitId(50) && isPortraitId(76) && !isPortraitId(77));
   const files = [...ids].map(id => 'ink-' + String(id).padStart(2, '0') + '.webp');
   assert.deepEqual(files.sort(), readdirSync(new URL('./portraits/', import.meta.url)).filter(f => f.endsWith('.webp')).sort());
 });

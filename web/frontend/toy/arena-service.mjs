@@ -4,11 +4,12 @@ import { createServer } from 'node:http';
 import { createHash, randomInt } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { battleVersion, decode, duel, draw, code, power } from './game.ts';
-import { bots, botByTicket, fillOpponents, skyBoard } from './bots.ts';
-import { defenseLimit, defendedRating, eloPair, initialRating, rankedLimit, boards, milestones, placements, dateIndex, seasonStart, seasonRating, prizeFor, promotion, battleReward } from './ladder.ts';
+import { battleVersion, decode, duel, draw, code, power, rankedOpponent } from './game.ts';
+import { fixedOpponents, fixedByTicket, fillOpponents, nearbyHumans, skyBoard } from './bots.ts';
+import { defenseLimit, defendedRating, eloPair, initialRating, inRankRange, rankRange, rankedLimit, boards, milestones, placements, dateIndex, seasonStart, seasonRating, prizeFor, promotion, battleReward } from './ladder.ts';
 
 const day = 86400000;
+const fixedById=new Map(fixedOpponents.map(row=>[row.id,row]));
 const cents = n => Number(n.toFixed(2));
 class RuleError extends Error {}
 function check(condition,message) {
@@ -24,7 +25,7 @@ function standOf(p) {
 }
 function view(row,id) {
   const a = row.attacker === id;
-  return {id:row.id,rules:row.rules,bot:row.defender<0,protectedDefense:!!row.protectedDefense,seed:row.seed,draft:!!row.draft,promotion:JSON.parse(row.promotion??'[]')[a?0:1],at:row.at,a:row.a,b:row.b,side:a?'a':'b',victor:row.victor,
+  return {id:row.id,rules:row.rules,bot:fixedById.get(row.defender)?.bot??false,protectedDefense:!!row.protectedDefense,seed:row.seed,draft:!!row.draft,promotion:JSON.parse(row.promotion??'[]')[a?0:1],at:row.at,a:row.a,b:row.b,side:a?'a':'b',victor:row.victor,
     ranked:!!row.ranked,delta:a?row.da:row.db,coins:a?row.coins:row.bonus,
     xp:a?row.xp:row.bonus,revenge:!!row.revenge};
 }
@@ -112,10 +113,11 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
   // The same pair can only exchange Elo once per day, in either direction.
   function candidates(p,now,d) {
     if (p.expires<=now || !remaining(p.id,d)) return [];
-    return all(`SELECT id,card,ticket,expires,rating,games FROM players WHERE id!=? AND expires>? AND id NOT IN
+    return all(`SELECT id,card,ticket,expires,rating,games FROM players WHERE id!=? AND expires>?
+       AND rating BETWEEN ? AND ? AND id NOT IN
       (SELECT CASE WHEN attacker=? THEN defender ELSE attacker END FROM battles
        WHERE day=? AND ranked=1 AND (attacker=? OR defender=?))
-      ORDER BY abs(rating-?),id`,p.id,now,p.id,d,p.id,p.id,p.rating);
+      ORDER BY id`,p.id,now,cents(p.rating-rankRange),cents(p.rating+rankRange),p.id,d,p.id,p.id);
   }
   function reports(id,before,peers=rivalries(id)) {
     const recent=all('SELECT * FROM battles WHERE (attacker=? OR defender=?) AND id<? ORDER BY id DESC LIMIT 40',id,id,before);
@@ -151,18 +153,15 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
       return {u,values:[u.rating,data.longest,data.won.size,data.visitors.size,u.peak,power(unpack(u.card))]};
     });
     const place=[], options=candidates(p,now,d), peers=rivalries(id);
-    const eligible=new Set(options.map(u=>u.id));
     const drafted=new Set(all('SELECT uid FROM picks WHERE day=?',d).map(u=>u.uid));
-    const stand=u=>({...standOf(u),eligible:eligible.has(u.id),drafted:drafted.has(u.id),rival:peers.get(u.id)});
+    const stand=u=>({...standOf(u),eligible:false,drafted:drafted.has(u.id),rival:peers.get(u.id)});
     const playedBots=all('SELECT defender FROM battles WHERE day=? AND attacker=? AND ranked=1 AND defender<0',d,id)
-      .map(r=>bots[-r.defender-1]?.ticket).filter(Boolean);
+      .map(r=>fixedById.get(r.defender)?.ticket).filter(Boolean);
     const canRank=p.expires>now && remaining(id,d)>0;
-    // Keep similarly rated, recently unplayed people ahead of bots.
-    const near=options.filter(u=>Math.abs(u.rating-p.rating)<=100).sort((a,b)=>
-      Number(peers.has(a.id))-Number(peers.has(b.id)) ||
-      Math.abs(a.rating-p.rating)-Math.abs(b.rating-p.rating) ||
-      ((a.id+p.id*31+d)%Math.max(1,options.length))-((b.id+p.id*31+d)%Math.max(1,options.length)));
-    const nearby=(near.length>=6?near:[...near,...options.filter(u=>Math.abs(u.rating-p.rating)>100)]).slice(0,18).map(stand);
+    // Rotate ties daily before applying the shared score, tier and rivalry priorities.
+    const order=u=>(u.id+p.id*31+d)%options.length;
+    const nearby=nearbyHumans(options.sort((a,b)=>order(a)-order(b))
+      .map(u=>({...stand(u),eligible:true})),p.rating).slice(0,18);
     const opponents=canRank?fillOpponents(nearby,p.rating,playedBots):[];
     let sky=[];
     const lists=boards.map((_,i)=>{
@@ -170,7 +169,7 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
         .sort((x,y)=>y.values[i]-x.values[i] || y.u.wins-x.u.wins || y.u.games-x.u.games || x.u.id-y.u.id);
       if (i===0) {
         sky=ranked.map(({u},j)=>({...stand(u),value:u.rating,place:j+1,mine:u.id===id}));
-        const combined=skyBoard(sky,canRank,playedBots);
+        const combined=skyBoard(sky);
         place.push(combined.findIndex(row=>row.mine)+1);
         return combined.slice(0,30);
       }
@@ -272,15 +271,17 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
         check(p.ticket && p.ticket===q.ticket && p.expires>now,'请先更新守擂侠客');
         check(remaining(id,d)>0,'今日排位次数已用完');
         a??=p.card;
-        target=botByTicket.get(q.target);
+        target=fixedByTicket.get(q.target);
         if (target) {
+          check(target.bot,'江湖旧友仅可在英雄榜模拟挑战');
           check(!one('SELECT 1 FROM battles WHERE day=? AND attacker=? AND defender=? AND ranked=1',d,id,target.id),
-            '今日已挑战过这位人机，请换一位对手');
+            '今日已挑战过这位对手，请换一位');
         } else {
           check(typeof q.target==='string' && /^\d{6}$/.test(q.target),'请指定一位排位对手');
           target=candidates(p,now,d).find(u=>u.ticket===q.target);
           check(target,'这位对手已无法挑战，请刷新对手列表');
         }
+        check(inRankRange(p.rating,target.rating),'对手已超出排位分范围，请刷新对手列表');
         b=target.card;
       } else if (revenge || q.op==='rematch') {
         check(Number.isSafeInteger(q.battle),'战报不存在');
@@ -304,25 +305,27 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
       if (!ranked) {
         check(draft?!pair:pair<10,draft?'今日同包已交手，请明日再来':'今日约战已满十场，明日再战');
       }
-      const left=unpack(a), right=unpack(b);
+      // Only server-selected fixed defenders may resolve historical cards.
+      const fixed=other<0;
+      const left=unpack(a), right=fixed?rankedOpponent(b):unpack(b);
       const seed=nextSeed();
       const {victor}=duel(left,right,battleVersion,seed);
       const [ra,raw]=ranked?eloPair(p,target,victor):[p.rating,target.rating];
-      const used=ranked && !target.bot ? one('SELECT count(*) n FROM battles WHERE defender=? AND day=? AND ranked=1',other,d).n:0;
+      const used=ranked && !fixed ? one('SELECT count(*) n FROM battles WHERE defender=? AND day=? AND ranked=1',other,d).n:0;
       const rb=defendedRating(target.rating,raw,used);
       const protectedDefense=used>=defenseLimit;
-      if (!draft && !target.bot && bHero===undefined) bHero=player(other).guardHero;
+      if (!draft && !fixed && bHero===undefined) bHero=player(other).guardHero;
       const reward=!draft && (ranked || !pair);
       const [coins,xp]=reward?battleReward(victor):[0,0];
-      const bonus=!target.bot && reward && victor==='b' && one('SELECT count(*) n FROM battles WHERE day=? AND defender=? AND bonus>0',d,other).n<20?5:0;
+      const bonus=!fixed && reward && victor==='b' && one('SELECT count(*) n FROM battles WHERE day=? AND defender=? AND bonus>0',d,other).n<20?5:0;
       const result=run(`INSERT INTO battles(at,day,attacker,defender,a,b,victor,ranked,da,db,coins,xp,bonus,revenge,request,rules,seed,draft,promotion,aHero,bHero,protectedDefense)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,now,d,id,other,a,b,victor,+ranked,cents(ra-p.rating),target.bot?0:cents(rb-target.rating),
-        coins,xp,bonus,+revenge,q.request,battleVersion,seed,+draft,ranked?JSON.stringify([promotion(p,ra),target.bot || target.games<placements || protectedDefense?null:promotion(target,rb)]):null,
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,now,d,id,other,a,b,victor,+ranked,cents(ra-p.rating),fixed?0:cents(rb-target.rating),
+        coins,xp,bonus,+revenge,q.request,battleVersion,seed,+draft,ranked?JSON.stringify([promotion(p,ra),fixed || target.games<placements || protectedDefense?null:promotion(target,rb)]):null,
         draft?null:heroId??(!q.card?p.guardHero:null),bHero??null,+protectedDefense);
       const battle=result.lastInsertRowid;
       if (!draft) {
         for (const [u,rating,won,gold,exp] of [[p,ra,victor==='a',coins,xp],[target,rb,victor==='b',bonus,bonus]]) {
-          if (u.bot) continue;
+          if (u.id<0) continue;
           const active=ranked && u===p;
           run(`UPDATE players SET rating=?,peak=max(peak,?),games=games+?,wins=wins+?,rankedBefore=max(rankedBefore,?),
             coins=coins+?,xp=xp+? WHERE id=?`,rating,rating,+active,+(active && won),+active,gold,exp,u.id);
@@ -335,7 +338,7 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
           if (victor==='a') grant(id,battle,d,'win');
           if (rankedLimit-remaining(id,d)>=3) grant(id,battle,d,'three');
         } else if (q.op==='challenge') grant(id,battle,d,'friend');
-        if (!target.bot && victor==='b') grant(other,battle,d,'defend');
+        if (!fixed && victor==='b') grant(other,battle,d,'defend');
       }
       return settled(id,now,one('SELECT * FROM battles WHERE id=?',battle));
     } else check(q.op==='lobby','没有这个玩法');

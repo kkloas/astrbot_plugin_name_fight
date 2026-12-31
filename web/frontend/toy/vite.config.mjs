@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 export default defineConfig({
   root: 'toy',
+  define: { __TOY_SELECTIVE_INK__: 'true' },
   base: './',
   publicDir: false,
   plugins: [react(), {

@@ -7,6 +7,29 @@ import { challenge, claim, dailyTrainingXP, stages, relay, leadTeam, unlocked } 
 
 const hero = { seed: 2, alias: 13, rating: 1, hp: 0, atk: 0, spd: 0, fights: 0, wins: 0 };
 
+test('K saves retain seeded and chosen portraits while new draws and mirrors use all 76', () => {
+  const old = fresh();
+  delete old.portraitPool;
+  const card = seed => ({...hero, seed});
+  old.heroes = [card(0), {...card(250), portraitId: 7}];
+  old.pending = { cards: [card(500), card(739), card(810)], xp: 5, bonus: 0 };
+  old.forged = card(1200);
+  old.summon = card(1965);
+  const save = parseSave(JSON.stringify(old));
+  const faces = s => [...s.heroes, ...s.pending.cards, s.forged, s.summon].map(c => fighter(c).portrait);
+  assert.deepEqual(faces(save), [12, 7, 22, 26, 27, 35, 49]);
+  assert.deepEqual(save.heroes.map(code), old.heroes.map(code));
+  assert.deepEqual(faces(parseSave(JSON.stringify(save))), faces(save));
+  save.heroes.push(card(1698));
+  const next = parseSave(JSON.stringify(save));
+  assert.equal(fighter(next.heroes[2]).portrait, 68);
+  next.bag.portrait_mirror = 1;
+  const offer = mirrorOffer(next, 0, () => .9999);
+  assert.deepEqual(offer.options, [76, 75, 74]);
+  useMirror(next, offer, 76);
+  assert.equal(fighter(parseSave(JSON.stringify(next)).heroes[0]).portrait, 76);
+});
+
 test('a mirror changes only the chosen hero after confirmation, including across saves', () => {
   const s = fresh();
   delete s.bag.portrait_mirror;
@@ -25,7 +48,7 @@ test('a mirror changes only the chosen hero after confirmation, including across
   const offer = mirrorOffer(save, 1, () => 0);
   assert.equal(new Set([offer.current, ...offer.options]).size, 4);
   const selected = offer.options[1];
-  for (const id of [0, 50, offer.current, 1.5, '3', 28]) useMirror(save, offer, id);
+  for (const id of [0, 50, 77, offer.current, 1.5, '3', 28]) useMirror(save, offer, id);
   assert.deepEqual(save, before);
   useMirror(save, offer, selected);
   const h = save.heroes[1];
@@ -247,6 +270,7 @@ test('stage locks, first clear, repeat drops, daily energy and chapter chests', 
   s.heroes = s.team.map(i => ({...hero,seed:i+1,rating:6}));
   assert.equal(challenge(s,1),undefined);
   assert.equal(challenge(s,0,0,true),undefined);
+  assert.equal(s.firstJourney,undefined);
   assert.ok(challenge(s,0,0,false,() => .56).stars);
   assert.equal(s.energy,90);
   assert.equal(s.coins,20);
@@ -259,6 +283,7 @@ test('stage locks, first clear, repeat drops, daily energy and chapter chests', 
   assert.equal(s.xp,80+dailyTrainingXP-50-63);
   visit(s,'2099-01-01');
   assert.equal(s.trainedToday,false);
+  assert.equal(parseSave(JSON.stringify(s)).firstJourney,true);
   s.stars['1-2'] = 3;
   claim(s,0,6); claim(s,0,6); claim(s,0,12);
   assert.equal(s.coins,75);

@@ -1,3 +1,4 @@
+import { inkAsset } from './inkAssets.js';
 import {dryArc,dryStroke,flick} from './dryBrush.js';
 import {qishangBody} from './qishangMotion.js';
 import {drawTrigger,drawAura,drawFootwork} from './inkEffects.js';
@@ -5,7 +6,7 @@ import {drawCalligraphicFeather} from './holyMotion.js';
 import {drawTaijiBaguaSeal} from './wuxiaMasterArts.js';
 const innerIds=['evergreen_breath','iron_wall_art','blood_moon_skill','golden_wind_record','hunyuan_qigong','biyun_xinfa','xiantian_qigong','shenzhao_jing','jinzhong_zhao','jiayi_shengong','zixia_shengong','qiankun_danuoyi','taiji_xuanmo_gong','chixiao_shaxin_jue','xianglong_hunyuan_gong','jiuyin_zhenjing','bihai_xinjing','longxiang_banruo'];
 const lightIds=['cloud_step','shadow_drift','earth_root','lightning_flash','phantom_lotus','swan_shadow','shadow_fragrance','wind_rider','star_shifter','taxue_wuhen','zongyun_ti','youlong_tabu','luoxuan_jiuying','qimen_bagua_bu','jialuoluo_shenfa'];
-const innerLightAssets=typeof Image==='undefined'?{}:Object.fromEntries(['jiuyin-neigong','luoxuan-step','bihai-neigong','qimen-step','swan-wing','longxiang-phantom','jialuoluo-wing'].map(name=>{const image=new Image();image.src=new URL(`./assets/ink-${name}.png`,import.meta.url).href;return [name,image];}));
+const innerLightAssets=typeof Image==='undefined'?{}:Object.fromEntries(['jiuyin-neigong','luoxuan-step','bihai-neigong','qimen-step','swan-wing','longxiang-phantom','jialuoluo-wing'].map(name=>{const image = inkAsset(name, new URL(`./assets/ink-${name}.png`,import.meta.url));return [name,image];}));
 const hasInnerAsset=name=>Boolean(innerLightAssets[name]?.complete&&innerLightAssets[name].naturalWidth>0);
 export function waitForInnerLightAssets(){const imgs=Object.values(innerLightAssets).filter(Boolean);if(!imgs.length)return Promise.resolve();return Promise.all(imgs.map(img=>{if(img.complete&&img.naturalWidth>0)return Promise.resolve();if(typeof img.decode==='function')return img.decode().catch(()=>{});return new Promise(resolve=>{img.addEventListener('load',()=>resolve(),{once:true});img.addEventListener('error',()=>resolve(),{once:true});});})).then(()=>{});}
 const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)},mix=(a,b,p)=>a+(b-a)*p,seed=n=>{const x=Math.sin(n*127.1)*43758.54;return x-Math.floor(x)};

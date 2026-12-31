@@ -15,6 +15,7 @@ function context() {
         };
     }})};
 }
+const silhouettes = new Map();
 let frames=0;
 for(const phase of [1,2]) for(const side of ['a','b']) for(const width of [600,1000]) for(const [index,move] of art.moves.entries()) {
     const target=side==='a'?'b':'a';
@@ -34,6 +35,17 @@ for(const phase of [1,2]) for(const side of ['a','b']) for(const width of [600,1
         assert.deepEqual(a.calls,b.calls,'Seeking must be deterministic');
         assert.deepEqual(poseAt(battle,side,time,width,turn,'current'),poseAt(original,side,time,width,turn,'current'),'Renaming must preserve the complete original motion');
         frames++;
+    }
+    if (index === 0) {
+        const idle = context();
+        let standardFigures = 0;
+        draw(idle.ctx,battle,0,width,true,false,'mixed',{figure:()=>standardFigures++});
+        assert.equal(standardFigures, 1, 'Only the human uses the ordinary painter with effects disabled');
+        const key = side + width;
+        if (phase === 1) silhouettes.set(key, idle.calls);
+        else assert.notDeepEqual(idle.calls,silhouettes.get(key),'Phase silhouettes must differ without effects');
+        const miss={...battle,events:battle.events.map(e=>e.type==='damage'?{...e,type:'dodge',cause:undefined,amount:0}:e)};
+        for (const time of [1080,1280,1410]) draw(context().ctx,miss,time,width,false,true,'current');
     }
     assert.equal(JSON.stringify(battle),before,'Drawing must not mutate combat data');
     const disarmed={...battle,events:[...battle.events.slice(0,3),{type:'status_apply',time:900,target:side,status:'disarmed'},...battle.events.slice(3)]};

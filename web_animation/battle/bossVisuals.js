@@ -1,3 +1,7 @@
+import { dryStroke, flick } from './dryBrush.js';
+import { bossFigure } from './bossFigure.js';
+import { inkAsset, prepareInkAsset, selectiveInk } from './inkAssets.js';
+
 // Presentation metadata never changes combat events or their displayed names.
 const visualCache = new WeakMap();
 export function visualBattle(battle) {
@@ -12,125 +16,143 @@ export function visualBattle(battle) {
     return visual;
 }
 
-function line(ctx, points, color, width = 2) {
-    ctx.beginPath();
-    points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+// Keep the sheet out of ordinary Web battles. Headless Bot capture also waits
+// here without a battle argument, before the first frame is requested.
+let dragon;
+// Raw Bot/Spectator modules resolve against their own directory. Only the Web
+// entry registers a bundled URL, so the Toy build carries no boss sheet.
+const nativeSheet = './assets/boss-dragon-wake.png';
+let dragonUrl;
+export function setBossDragonUrl(url) {
+    dragonUrl = url;
 }
-function ring(ctx, x, y, radius, color, flat = 1) {
-    ctx.beginPath(); ctx.ellipse(x, y, radius, radius * flat, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.stroke();
+export function waitForBossAssets(battle) {
+    if (selectiveInk || (battle && ![battle.attacker, battle.defender].some(f => f?.bossKey === 'dragon_chief_phase2'))) return;
+    dragon = inkAsset('dragon-chief', dragonUrl ?? new URL(nativeSheet, import.meta.url));
+    return prepareInkAsset('dragon-chief');
 }
 
-export function drawBossPresence(ctx, battle, side, frame, time, state, effects, reducedMotion) {
+function weaponTip(frame, dir) {
+    const {pose, x, lift} = frame;
+    const [u,v] = pose.points[6];
+    const lean = pose.lean || 0;
+    const sword = pose.sword + lean;
+    return [x + dir * (pose.facing || 1) * (u * Math.cos(lean) - v * Math.sin(lean) + Math.cos(sword) * 99),
+        324 + lift + v * Math.cos(lean) + u * Math.sin(lean) + Math.sin(sword) * 99];
+}
+
+function dragonWash(ctx, x, y, dir, width, alpha, slope) {
+    if (!dragon?.complete || !dragon.naturalWidth || alpha <= 0) return;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+    ctx.rotate(slope);
+    const height = width * dragon.naturalHeight / dragon.naturalWidth;
+    ctx.drawImage(dragon, -.91 * width, -.53 * height, width, height);
+    ctx.restore();
+}
+
+export function drawBossPresence(ctx, battle, side, frame, time, state, attack, outcome, frameAt, reducedMotion) {
     const actor = side === 'a' ? battle.attacker : battle.defender;
-    if (!actor.bossKey?.startsWith('dragon_chief_')) return;
-    const sovereign = actor.bossKey.endsWith('phase2');
-    const gold = sovereign ? '#ba8527' : '#94702f';
-    const jade = '#16826a';
+    if (!bossFigure(actor.bossKey) || state.hp[side] <= 0) return;
+    const chief = actor.bossKey === 'dragon_chief_phase2';
+    const color = chief ? '#146855' : '#a03020';
     const dir = side === 'a' ? 1 : -1;
-    const points = frame.pose.points;
-    const world = p => [frame.x + dir * p[0], 324 + frame.lift + p[1]];
-    const head = world(points[0]), neck = world(points[1]), waist = world(points[2]);
-    ctx.save(); ctx.globalAlpha = frame.opacity;
-    // Armor follows the existing skeleton, including dodge, stun and death poses.
-    ctx.beginPath();
-    ctx.moveTo(neck[0] - 17, neck[1]); ctx.lineTo(neck[0] + 17, neck[1]);
-    ctx.lineTo(waist[0] + 23, waist[1] + 15); ctx.lineTo(waist[0] - 23, waist[1] + 15);
-    ctx.closePath(); ctx.fillStyle = sovereign ? '#253d37' : '#39382d'; ctx.fill();
-    ctx.strokeStyle = gold; ctx.lineWidth = 2; ctx.stroke();
-    for (let i = 1; i < 5; i++) {
-        const f = i / 5, x = neck[0] + (waist[0] - neck[0]) * f, y = neck[1] + (waist[1] - neck[1]) * f;
-        line(ctx, [[x-13,y], [x,y+5], [x+13,y]], gold, 1.2);
-    }
-    if (sovereign) {
-        line(ctx, [[head[0]-9,head[1]-5],[head[0]-17,head[1]-23],[head[0]-11,head[1]-30]], gold, 3);
-        line(ctx, [[head[0]+8,head[1]-5],[head[0]+18,head[1]-22],[head[0]+14,head[1]-29]], gold, 3);
-        line(ctx, [[head[0]-9,head[1]],[head[0],head[1]+8],[head[0]+12,head[1]+1]], gold, 3);
-        line(ctx, [[head[0]-5,head[1]],[head[0]+5,head[1]]], jade, 3);
-    } else {
-        line(ctx, [[head[0]-11,head[1]-8],[head[0],head[1]-14],[head[0]+11,head[1]-8]], gold, 2.5);
-    }
-    if (!effects || state.hp[side] <= 0) { ctx.restore(); return; }
-    const pulse = reducedMotion ? 0 : Math.sin(time / 450) * 3;
-    ctx.globalAlpha = frame.opacity * .45;
-    ring(ctx, frame.x, 327 + frame.lift, 55 + pulse, sovereign ? jade : gold, .13);
-    // The arrival flourish is only shown for the first duel in each phase.
-    if (battle.boss?.intro && time < 1600) {
-        const f = time / 1600;
-        ctx.globalAlpha = (1 - f) * .65;
-        ring(ctx, frame.x, 255, 35 + f * 100, gold, .9);
-        if (sovereign) {
-            const curve = Array.from({length: 30}, (_, i) => {
-                const t = i / 29;
-                return [frame.x + Math.sin(t * Math.PI * 3 + f * 2) * 65, 315 - t * 180];
-            });
-            line(ctx, curve, jade, 4 * (1 - f) + 1);
-        } else {
-            for (const offset of [-1, 1]) line(ctx, [[frame.x + offset * 65, 320],[frame.x + offset * 65,180],[frame.x,160]], gold, 2);
+    const {x, lift} = frame;
+    ctx.save();
+    ctx.globalAlpha *= frame.opacity;
+    if (!reducedMotion && battle.boss?.intro && time < 1300) {
+        const f = time / 1300;
+        const a = Math.sin(f * Math.PI);
+        if (chief) dragonWash(ctx, x + dir * (12 + 108 * f), 230 - 58 * f, dir, 252, a * .42, -.13);
+        for (const d of [-1,1]) {
+            dryStroke(ctx, [[x,322],[x + d * 47,319],[x + d * (60 + f * 75),315 - f * 13]], 6, color, a * .48);
         }
     }
-    const attack = battle.events.find(event => event.type === 'attack' && event.actor === side && event.time <= time && time - event.time < 1600);
-    if (attack && frame.armed) {
-        const outcome = battle.events.find(event => event.action === attack.action && (event.cause === 'strike' || event.type === 'dodge'));
-        const age = time - (outcome?.time ?? attack.time + 950);
-        const fade = Math.max(0, 1 - Math.abs(age) / 460);
-        const hand = world(points[6]);
-        const index = attack.moveIndex ?? 0;
-        ctx.globalAlpha = fade * frame.opacity * .8;
-        if (fade > 0) {
-            const count = 2 + index % 4;
-            for (let i = 0; i < count; i++) {
-                const angle = frame.pose.sword + (i - (count-1)/2) * .16;
-                const length = 62 + (index % 3) * 15;
-                const tip = [hand[0]+dir*Math.cos(angle)*length, hand[1]+Math.sin(angle)*length];
-                line(ctx, [hand, tip], gold, sovereign ? 3 : 1.8);
-                if (sovereign) {
-                    const curve = Array.from({length: 14}, (_, j) => {
-                        const t = j/13;
-                        return [hand[0]+(tip[0]-hand[0])*t,hand[1]+(tip[1]-hand[1])*t+Math.sin(t*Math.PI*4+index)*6*Math.sin(t*Math.PI)];
-                    });
-                    line(ctx, curve, jade, 1.5);
+    if (frame.armed && !frame.sheathed && attack?.actor === side && outcome) {
+        // Anchor the wake to the blade in replay time. A miss never produces
+        // an impact at the dodging player's position.
+        const age = time - outcome.time;
+        if (age >= -420 && age < 320) {
+            const end = Math.min(time, outcome.time + 90);
+            const sample = at => weaponTip(frameAt(side, Math.max(at, state.turn.time), state.turn), dir);
+            const tip = sample(end);
+            const fade = Math.max(0, Math.min(1, (age + 420) / 300, (320 - age) / 260));
+            if (age < 0 && !reducedMotion) {
+                const p = -age / 420;
+                for (let i = 0; i < 5; i++) {
+                    const t = i * 2.4 - p;
+                    flick(ctx, [tip[0] + dir * Math.cos(t) * p * 37, tip[1] + Math.sin(t) * p * 32], tip,
+                        fade * 3, i % 2 ? color : '#c69c4c');
+                }
+            }
+            if (age > -290) {
+                const tail = Array.from({length:7}, (_, i) => sample(end - (6 - i) * 21));
+                dryStroke(ctx, tail, chief ? 18 : 11, color, fade * .64);
+                dryStroke(ctx, tail, 4, '#d3ab59', fade * .9);
+                if (chief && !reducedMotion) {
+                    const pitch = Math.max(-.38, Math.min(.38, (tip[1] - tail[0][1]) / 210));
+                    // Raise the snout just clear of the blade; keep the crest below the title.
+                    const y = Math.max(119, tip[1] - 39);
+                    dragonWash(ctx, tip[0] + dir * 13, y, dir, attack.moveIndex === 7 ? 346 : 289,
+                        fade * Math.min(1, (age + 290) / 136) * .91, pitch * .55);
+                }
+            }
+            if (age >= 0 && outcome.type === 'damage' && outcome.amount > 0) {
+                const target = frameAt(attack.target, outcome.time, state.turn);
+                const root = [target.x, 324 + target.lift + target.pose.points[1][1] + 25];
+                const f = age / 320;
+                ctx.globalAlpha *= (1-f) * (reducedMotion ? .42 : .94);
+                for (let i = 0; i < (reducedMotion ? 3 : 10); i++) {
+                    const t = i * 2.4 + (attack.moveIndex || 0);
+                    const r = (20 + f * (chief ? 69 : 42)) * (1 - i * .045);
+                    flick(ctx, root, [root[0]+dir*(Math.cos(t)+.28)*r, root[1]+Math.sin(t)*r],
+                        (1-f)*(i%2 ? 4 : 6), i%2 ? color : '#dcac51');
                 }
             }
         }
     }
-    // Healing decoration is tied to an actual heal event, never a passive timer.
-    const heal = battle.events.find(event => event.type === 'heal' && event.target === side && time >= event.time && time-event.time < 900);
+    const heal = battle.events.find(e => e.type === 'heal' && e.target === side && time >= e.time && time - e.time < 900);
     if (heal) {
-        const f = (time-heal.time)/900;
-        ctx.globalAlpha = (1-f)*.75;
-        for (let i=0;i<7;i++) ring(ctx,frame.x+Math.sin(i*2.4)*28,310-f*95-i*3,2.2,jade);
+        const f = (time - heal.time) / 900;
+        ctx.globalAlpha = (1-f)*frame.opacity*.77;
+        for (let i = 0; i < 7; i++) {
+            const u = x + Math.sin(i * 2.4) * 36, v = 310 + lift - f * 95 - i * 3;
+            flick(ctx, [u,v], [u+5, v-14], 4, '#198566');
+        }
     }
     ctx.restore();
 }
 
-
 export function drawBossBackdrop(ctx, battle, width) {
     if (!battle.boss) return;
-    const sovereign = battle.boss.phase === 2;
+    const chief = battle.boss.phase === 2;
+    const side = battle.attacker?.bossKey ? -1 : 1;
+    const x = width * (.5 + side * .25);
     ctx.save();
-    ctx.globalAlpha = .14;
-    const color = sovereign ? '#527966' : '#826638';
-    // A static scene keeps exports compact and gives each phase its own silhouette.
-    for (let row = 0; row < 3; row++) {
-        const points = Array.from({length: 19}, (_, i) => [width * i / 18,
-            280 + row * 13 - Math.abs(Math.sin(i * 1.7 + row)) * (55 - row * 9)]);
-        line(ctx, points, color, 1.5);
-    }
-    const x = width * .77;
-    if (!sovereign) {
-        line(ctx, [[x-88,320],[x-88,145],[x+88,145],[x+88,320]], color, 7);
-        line(ctx, [[x-115,150],[x-75,126],[x,112],[x+75,126],[x+115,150]], color, 5);
-        line(ctx, [[x-88,174],[x+88,174]], color, 3);
+    ctx.globalAlpha *= .15;
+    if (chief) {
+        // Echo the dragon in the hillside, leaving the foreground blade crisp.
+        dragonWash(ctx, x - side * 128, 192, -side, 360, .65, -.18);
     } else {
-        ring(ctx,x,218,96,color);
-        ring(ctx,x,218,84,color);
-        for(let i=0;i<12;i++) {
-            const a=i*Math.PI/6;
-            line(ctx,[[x+Math.cos(a)*88,218+Math.sin(a)*88],[x+Math.cos(a)*96,218+Math.sin(a)*96]],color,2);
+        ctx.translate(x, 0);
+        for (const d of [-1, 1]) {
+            ctx.save();
+            ctx.scale(d, 1);
+            ctx.fillStyle = '#513124';
+            ctx.beginPath();
+            ctx.moveTo(-1,111);
+            ctx.bezierCurveTo(33,116,96,156,137,119);
+            ctx.quadraticCurveTo(123,149,95,152);
+            ctx.lineTo(89,326);
+            ctx.lineTo(80,326);
+            ctx.lineTo(75,162);
+            ctx.lineTo(-1,162);
+            ctx.fill();
+            flick(ctx, [0,175], [108,171], 6, '#513124');
+            ctx.restore();
         }
-        line(ctx, [[x-58,272],[x-28,224],[x-42,185],[x,159],[x+25,180],[x+49,163],[x+34,208],[x+9,228],[x+23,258]], color, 4);
     }
     ctx.restore();
 }

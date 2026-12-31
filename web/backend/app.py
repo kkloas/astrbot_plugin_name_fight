@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import http.client
+import socket
 import logging
 import json
 import os
@@ -7,6 +9,8 @@ import sqlite3
 import secrets
 import sys
 from datetime import date
+from io import BytesIO
+from tempfile import NamedTemporaryFile
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
@@ -29,7 +33,9 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from PIL import Image
+from PIL import Image, ImageOps
+from starlette.concurrency import run_in_threadpool
+from shared_storage import account_lock
 from pve import PveService  # noqa: E402
 from world_boss import WorldBossService, reward_preview  # noqa: E402
 from world_boss_config import WORLD_BOSS_DAILY_LIMIT  # noqa: E402
@@ -264,6 +270,12 @@ class PveSwitchRequest(BaseModel):
     fighterIndex: int
 
 
+def _web_avatar_filename(name: str) -> str:
+    # Fighter names in SQLite are case sensitive. Bot filenames are case folded.
+    # Keep Web writes distinct even when Alice and alice have different owners.
+    return "web-" + sha256(name.encode("utf-8")).hexdigest()[:24] + ".img"
+
+
 def _avatar_file(fighter: dict[str, Any]) -> Path | None:
     stored = fighter.get("avatar_path")
     if not stored:
@@ -271,10 +283,11 @@ def _avatar_file(fighter: dict[str, Any]) -> Path | None:
     avatar_dir = (repo.db_path.parent / "avatars").resolve()
     path = Path(str(stored)).resolve()
     if not path.is_relative_to(avatar_dir) or not path.is_file():
-        # Relocate only the Bot-generated filename from an old installation path.
-        digest = sha256(str(fighter["name"]).strip().casefold().encode("utf-8")).hexdigest()[:24]
-        filename = f"{digest}.img"
-        if Path(str(stored)).name != filename:
+        # Relocate only the expected Bot or Web filename from an old installation.
+        name = str(fighter["name"])
+        digest = sha256(name.strip().casefold().encode("utf-8")).hexdigest()[:24]
+        filename = Path(str(stored)).name
+        if filename not in {f"{digest}.img", _web_avatar_filename(name)}:
             return None
         path = (avatar_dir / filename).resolve()
     return path if path.is_relative_to(avatar_dir) and path.is_file() else None
@@ -808,6 +821,65 @@ def latest_world_boss_replay(
     )
 
 
+AVATAR_LIMIT = 5 * 1024 * 1024
+
+
+def _save_avatar(user_id: str, name: str, data: bytes | None) -> dict[str, Any]:
+    # Both clients read the same avatar_path column and shared avatars directory.
+    if not repo.get_user_fighter_by_name(user_id, name):
+        raise HTTPException(status_code=404, detail="未找到角色")
+    if data is not None:
+        try:
+            with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as source:
+                if source.width * source.height > 16_000_000 or getattr(source, "is_animated", False):
+                    raise ValueError
+                image = ImageOps.exif_transpose(source).convert("RGBA")
+                image = ImageOps.fit(image, (512, 512), method=Image.Resampling.LANCZOS)
+                image.info.clear()
+        except (Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
+            raise HTTPException(status_code=400, detail="请使用不超过 1600 万像素的静态 JPG、PNG 或 WebP 图片") from exc
+    with account_lock(repo.db_path, user_id):
+        fighter = repo.get_user_fighter_by_name(user_id, name)
+        if not fighter:
+            raise HTTPException(status_code=404, detail="未找到角色")
+        directory = repo.db_path.parent / "avatars"
+        if directory.is_symlink():
+            raise HTTPException(status_code=409, detail="头像目录不可用")
+        target = directory / _web_avatar_filename(fighter["name"])
+        if data is None:
+            updated = repo.set_fighter_avatar_path(user_id, name, None)
+            if _avatar_file(fighter) == target.resolve() and not target.is_symlink():
+                target.unlink(missing_ok=True)
+        else:
+            directory.mkdir(exist_ok=True)
+            with NamedTemporaryFile(dir=directory, delete=False) as temp:
+                staged = Path(temp.name)
+            try:
+                image.save(staged, format="PNG")
+                staged.replace(target)
+                updated = repo.set_fighter_avatar_path(user_id, name, str(target.resolve()))
+            finally:
+                staged.unlink(missing_ok=True)
+        return {"fighter": _fighter_payload(updated)}
+
+
+@app.put("/api/fighters/{name}/avatar")
+async def upload_avatar(name: str, request: Request, identity: WebIdentity = Depends(require_session)):
+    if request.headers.get("content-type", "").split(";")[0].lower() not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=415, detail="仅支持 JPG、PNG、WebP")
+    content = bytearray()
+    async for block in request.stream():
+        if len(content) + len(block) > AVATAR_LIMIT:
+            raise HTTPException(status_code=413, detail="图片不能超过 5 MB")
+        content.extend(block)
+    return await run_in_threadpool(_save_avatar, identity.user_id, name, bytes(content))
+
+
+@app.delete("/api/fighters/{name}/avatar")
+def reset_avatar(name: str, identity: WebIdentity = Depends(require_session)):
+    return _save_avatar(identity.user_id, name, None)
+
+
 @app.get("/api/fighters/{name}/avatar")
 def fighter_avatar(name: str, identity: WebIdentity = Depends(require_session)):
     fighter = repo.get_user_fighter_by_name(identity.user_id, name)
@@ -820,6 +892,85 @@ def fighter_avatar(name: str, identity: WebIdentity = Depends(require_session)):
     except OSError as exc:
         raise HTTPException(status_code=404, detail="未找到角色头像") from exc
     return FileResponse(path, media_type=media_type)
+
+
+# Only a production bundle opts in. Local preview keeps the original QQ-only backend.
+DIST_DIR = ROOT_DIR / "web" / "frontend" / "dist"
+WORLD_DIR = DIST_DIR.with_name("dist-web")
+SHOWCASE = ROOT_DIR / "docs" / "showcase"
+WORLD_SOCKET = repo.db_path.parent / "realm.sock"
+
+
+class WorldConnection(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(str(WORLD_SOCKET))
+
+
+def world_request(route: str, headers: dict, data: bytes) -> Response:
+    conn = WorldConnection("localhost", timeout=12)
+    try:
+        conn.request("POST", "/api/v1/" + route, data, headers)
+        result = conn.getresponse()
+        response = Response(result.read(), status_code=result.status, media_type="application/json")
+        if cookie := result.getheader("Set-Cookie"):
+            response.headers["Set-Cookie"] = cookie
+        return response
+    except (OSError, http.client.HTTPException):
+        return JSONResponse({"error": "江湖服务暂不可用，请稍后再试"}, status_code=503)
+    finally:
+        conn.close()
+
+
+if COOKIE_SECURE and (WORLD_DIR / "index.html").is_file():
+    world_api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @world_api.post("/{route}")
+    async def world_endpoint(route: str, request: Request):
+        if route not in {"session", "guest", "login", "register", "logout", "qq", "pair", "exchange", "command", "arena"}:
+            raise HTTPException(404)
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            raise HTTPException(415)
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > 16384:
+                raise HTTPException(413)
+            data.extend(chunk)
+        # Build the headers here. No caller-supplied identity or QQ cookies reach Node.
+        headers = {
+            "Host": urlsplit(PUBLIC_ORIGIN).netloc,
+            "Origin": PUBLIC_ORIGIN,
+            "Content-Type": "application/json",
+            "X-World-Address": request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "unknown"),
+        }
+        ticket = request.cookies.get("__Host-nf_world", "")
+        if ticket.isascii() and ticket.replace("-", "").replace("_", "").isalnum() and len(ticket) == 43:
+            headers["Cookie"] = "__Host-nf_world=" + ticket
+        if route == "qq":
+            identity = await run_in_threadpool(auth.get_identity, request.cookies.get(SESSION_COOKIE))
+            if identity:
+                headers["X-World-Identity"] = json.dumps({"userId": identity.user_id, "displayName": identity.display_name})
+        return await run_in_threadpool(world_request, route, headers, bytes(data))
+
+    # The realm authenticates its own sessions. Keep all legacy game endpoints QQ-only.
+    app.mount("/api/v1", world_api)
+
+    @app.api_route("/", methods=["GET", "HEAD"])
+    @app.api_route("/index.html", methods=["GET", "HEAD"])
+    def world_entry(request: Request):
+        if request.query_params.get("view") == "boss":
+            return RedirectResponse("/qq/?view=boss", status_code=307)
+        return FileResponse(WORLD_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+    @app.api_route("/qq", methods=["GET", "HEAD"])
+    @app.api_route("/qq/", methods=["GET", "HEAD"])
+    def qq_entry():
+        return FileResponse(DIST_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+    app.mount("/world-assets", StaticFiles(directory=WORLD_DIR / "world-assets"), name="world-assets")
+    if (SHOWCASE / "index.html").is_file():
+        app.mount("/showcase", StaticFiles(directory=SHOWCASE, html=True), name="showcase")
 
 
 @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
@@ -859,7 +1010,6 @@ app.mount(
 )
 app.mount("/spectate/ui", StaticFiles(directory=SPECTATE_DIR), name="spectator-ui")
 
-DIST_DIR = ROOT_DIR / "web" / "frontend" / "dist"
 app.mount("/boss-assets", StaticFiles(directory=ROOT_DIR / "web_animation" / "boss_assets"), name="boss-assets")
 
 if DIST_DIR.is_dir():

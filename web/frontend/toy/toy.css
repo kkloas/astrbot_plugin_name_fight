@@ -1,4 +1,4 @@
-@font-face{font-family:brush;src:url('./title.ttf')}
+@font-face{font-family:brush;src:url('./title.ttf');unicode-range:U+3400-9FFF}
 /* The shared canvas renderer addresses the same face by its family name. */
 @font-face{font-family:STXingkai;src:url('./title.ttf')}
 @font-face{font-family:brush;src:url('./kai.ttf');unicode-range:U+6BBC,U+72BD,U+57FC,U+6FAA,U+83C8}
@@ -24,6 +24,11 @@ header{min-height:clamp(56px,9svh,82px);border-bottom:1px solid var(--line)}
 .mixer input{width:100%;min-width:0;accent-color:var(--red);height:36px}
 .mixer output{font-variant-numeric:tabular-nums;text-align:right}
 .mixer button{margin-top:16px}
+.mixer .fpsSetting{display:flex;justify-content:space-between;min-height:54px;border-top:1px solid var(--line);margin-top:20px;cursor:pointer}
+.fpsSetting input{appearance:none;width:42px;height:24px;flex:none;border-radius:14px;background:#807e72;cursor:pointer;padding:3px;margin:0}
+.fpsSetting input:checked{background:var(--ink)}
+.fpsSetting input:before{content:"";display:block;background:var(--paper);width:18px;height:18px;border-radius:50%}
+.fpsSetting input:checked:before{transform:translateX(18px)}
 main{margin:auto;width:min(100%,500px);padding:14px 0;animation:appear .28s ease-out}
 h1,h2,.identity b{font:clamp(36px,6.4svh,56px)/1.18 brush,KaiTi,serif;color:#102e2e}
 h2{font-size:32px;margin:0 0 16px}
@@ -40,6 +45,13 @@ nav button[aria-current]:after{content:"";position:absolute;top:-10px;width:7px;
 .link{margin:auto;color:var(--ink);font-weight:600}
 .opening p{letter-spacing:2px}
 .opening>small{display:block;margin-top:10px;letter-spacing:1px}
+.opening>small.supply{letter-spacing:0}
+.supply strong{color:var(--red)}
+.opening .packGuide{display:flex;justify-content:center;align-items:stretch;gap:clamp(8px,4vw,20px)}
+.packGuide button{min-height:inherit}
+.packGuide button+button{position:relative}
+.packGuide button+button:before{content:'';position:absolute;left:clamp(-10px,-2vw,-4px);height:1em;border-left:1px solid var(--line)}
+.promotion .link{min-height:40px;padding-inline:6px}
 .bundle{width:min(56vw,32svh,296px);aspect-ratio:2/3;margin:clamp(20px,4svh,38px) auto;position:relative;display:block;isolation:isolate;perspective:800px;filter:drop-shadow(0 10px 9px #291e0e38)}
 .bundle:disabled{opacity:1}
 .foil,.back{position:absolute;inset:0;border-radius:3px;box-shadow:0 0 0 1px #47351d60,0 4px 12px #20170842}
@@ -118,3 +130,33 @@ dialog .identity b{font-size:26px}
 .exhibition input{width:100%;accent-color:var(--red);margin:0 0 10px}
 .showCues button{flex:1;border:1px solid #98713f;color:#623719;border-radius:3px;padding:0;min-height:40px}
 .exhibition .actions button{min-width:0;flex:1}
+/* A single optional route under the resource line. Keep the pack in view on short phones. */
+.brand .syncLabel{font:11px/1.1 "Microsoft YaHei",sans-serif;color:#365e51;letter-spacing:2px}
+.cloudConflict p{margin:14px auto;max-width:22em;line-height:1.8}
+.pathHint{width:min(100%,420px);min-height:34px;gap:8px;font-size:13px;color:#504c40;background:linear-gradient(90deg,transparent,#f2e0bc88,transparent)}
+.pathHint b,.pathGuide b{font:18px/1.2 brush,serif;color:#8c3727}
+.pathHint i{font:22px/1 Georgia;color:#935136}
+.pathGuide ol{list-style:none;margin:0 auto;padding:0;text-align:left;max-width:268px}
+.pathGuide li{display:flex;align-items:center;gap:14px;padding:8px 0;border-bottom:1px solid var(--line);color:#56574b}
+.pathGuide i{display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--line);border-radius:50%;font:16px Georgia;color:#36615b}
+.pathGuide li[aria-current] i{background:var(--red);color:white;border-radius:4px;transform:rotate(-6deg)}
+.pathGuide li[aria-current] b{color:var(--red)}
+.pathGuide li:not([aria-current]) b{color:var(--ink)}
+.pathGuide span{display:block;font-size:13px}
+.pathGuide p{font-size:13px;margin:12px 0}
+@media(max-height:680px){
+  .pathHint{min-height:28px;font-size:12px}
+  .pathHint+main:has(.opening){padding:4px 0}
+  .pathHint+main .opening .bundle{margin-block:13px}
+  .pathHint+main .opening h1{font-size:27px}
+  .pathGuide li{padding:5px 0}
+}
+@media(min-height:716px) and (max-height:870px){
+  .pathHint+main:has(.opening){padding-block:5px}
+  .pathHint+main .opening .bundle{width:min(52vw,calc(50svh - 202px),254px);margin-block:14px}
+}
+@media(max-height:610px){
+  .pathHint+main .opening>h1{display:none}
+  .pathHint+main .opening .bundle{margin-block:12px}
+  .pathHint+main .opening .packGuide{min-height:29px}
+}

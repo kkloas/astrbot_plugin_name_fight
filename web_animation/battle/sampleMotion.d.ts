@@ -8,6 +8,11 @@ export type RigPose = {
     shoulders?: [Point, Point];
     facing?: number;
     roll?: number;
+    spearLength?: number;
+    spearFlex?: number;
+    stockGap?: number;
+    stockWeight?: number;
+    drawIn?: { axis: number; show: number; weight: number };
     whip?: [number, number][];
 };
 export type SampleMove = 'sword' | 'spear' | 'kick';

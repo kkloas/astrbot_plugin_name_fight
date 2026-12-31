@@ -1,4 +1,5 @@
 /* Pack: pull the foil seam, release a flash and fan the cards into the deal. */
+.drawBurst{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:100}
 .bundle{touch-action:pan-y;user-select:none;--drag:0;transform:rotate(calc(var(--drag)*2deg))}
 .foil .top{transform-origin:left;transform:translateY(calc(var(--drag)*-65%)) rotate(calc(var(--drag)*-9deg))}
 .seam,.spark,.packLight,.launch{position:absolute;pointer-events:none}
@@ -14,7 +15,7 @@
 .tearing .seam{animation:cut .5s both}
 .tearing .seam:after{display:none}
 .tearing .packLight{animation:light .85s .12s both}
-.back,.launch,.reverse{background:#071d21 url('./crane.png') center/100% 100% no-repeat;box-shadow:0 0 0 1px #44321e,0 0 0 2px #dbb779,0 5px 10px #1e160348;overflow:hidden;border-radius:6px}
+.back,.launch,.reverse{background:#071d21 var(--crane) center/100% 100% no-repeat;box-shadow:0 0 0 1px #44321e,0 0 0 2px #dbb779,0 5px 10px #1e160348;overflow:hidden;border-radius:6px}
 .launch{inset:12% 9%;animation:launch .68s .29s both;box-shadow:0 0 16px #ffde80;--x:0%;--rot:0deg}
 .l0{--x:-60%;--rot:-22deg}.l2{--x:60%;--rot:22deg}
 @keyframes launch{from{opacity:0;transform:translateY(15%) scale(.55)}30%{opacity:1}75%{transform:translate(var(--x),-30%) rotate(var(--rot)) scale(.88);opacity:1}to{transform:translate(var(--x),-15%) rotate(var(--rot)) scale(.66);opacity:0}}
@@ -32,6 +33,10 @@
 .grade5{--tone:#ffdf7d;--dark:#bb791c;--base:#693408}
 .grade6{--tone:#ffb44b;--dark:#e3341b;--base:#590708}
 .cards{margin:22px auto 16px;max-width:470px}
+.largeHand{position:relative}
+.largeHand>.chart{contain:layout}
+.largeHand.faceDown>.chart{position:absolute;visibility:hidden;pointer-events:none;inset:0 0 auto;width:100%}
+.largeHand.faceDown .dimensions .web{animation:none}
 .single{grid-template-columns:1fr;max-width:140px}
 .flip{aspect-ratio:.62;position:relative;width:100%;perspective:750px;animation:deal .56s cubic-bezier(.22,1.2,.33,1) backwards;--dx:0%;--angle:0deg}
 .flip:nth-child(1):not(:last-child){--dx:115%;--angle:-19deg}
@@ -56,12 +61,14 @@
 .flipped .turn{transform:rotateY(180deg)}
 .flipped[aria-pressed=true] .turn{transform:translateY(-5px) rotateY(180deg);outline:2px solid var(--red);outline-offset:2px}
 .flipped[aria-pressed=true]:after{content:'✓';color:white;background:var(--red);position:absolute;top:-11px;left:-3px;width:21px;border-radius:50%;font:bold 14px/21px sans-serif;animation:appear .25s .3s backwards}
-.face:after,.reverse:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 36%,#fffc 49%,transparent 62%) 140% 0/400% 100%;mix-blend-mode:overlay}
-.reverse:after{animation:glint 4s .25s infinite}
+.face:after,.reverse:after{content:'';position:absolute;inset:0 -45%;pointer-events:none;background:linear-gradient(110deg,transparent 26%,#fffc 48%,transparent 70%);mix-blend-mode:overlay;transform:translateX(-140%)}
+@keyframes cardGlint{50%,100%{transform:translateX(150%)}}
+.flip:not(.flipped) .reverse:after{animation:cardGlint 4s .25s infinite}
 .flip:nth-child(2) .reverse:after{animation-delay:.42s}
 .flip:nth-child(3) .reverse:after{animation-delay:.59s}
-.flipped .face:after{animation:glint 1.9s .24s}
-:is(.grade4,.grade5,.grade6) .face:after{animation:glint 2.6s infinite}
+.flipped .face:after{animation:cardGlint 1.9s .24s}
+:is(.grade4,.grade5,.grade6) .face:after{animation:cardGlint 2.6s infinite}
+.reveal:has(.spot) .flip .face:after{animation-play-state:paused}
 .grade5 .turn,.grade6 .turn{box-shadow:0 0 16px var(--dark),0 5px 8px #1e0b0361}
 @keyframes deal{from{opacity:0;transform:translate(var(--dx),-65%) rotate(var(--angle)) scale(.55)}}
 .reward{color:#925118;font-weight:600}

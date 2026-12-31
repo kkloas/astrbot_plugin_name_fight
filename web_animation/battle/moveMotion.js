@@ -24,7 +24,7 @@ function sample(keys, t) {
 }
 // Every style has a readable preparation, contact and follow-through. The named
 // profile chooses its timing, variant and amplitude rather than random poses.
-function score(p, t) {
+function score(p, t, chengyun) {
     const v = p.variation, a = p.anticipation;
     const guard = beat([54, 22], [-48, 22], -.4);
     const thrust = beat([84, 20 - v * 6], [-62, 4], -.03, 22);
@@ -142,7 +142,13 @@ function score(p, t) {
     else if (p.style === 'crescendo' && v === 1) {
         keys.push([690, contact], [760, prep], [825, contact], [875, prep]);
     }
-    keys.push([950, contact], [1040, contact], [1140, follow], [1240, guard], [1740, guard]);
+    if (chengyun) {
+        // Start the sweep with the shoulder and finish with the wrist. No
+        // second freeze on top of contact. Keep each profile's own endpoints.
+        if (p.style === 'coil') follow = beat([52, 51], [-45, 21], .58, 12);
+        keys.push([950, contact], [1045, between(contact, follow, .27)],
+            [1150, follow], [1290, guard], [1740, guard]);
+    } else keys.push([950, contact], [1040, contact], [1140, follow], [1240, guard], [1740, guard]);
     return sample(keys, t);
 }
 export function moveMotion(event, t, travel, weapon, missed = false, articulated = false) {
@@ -165,7 +171,7 @@ export function moveMotion(event, t, travel, weapon, missed = false, articulated
     const ranged = weapon === 'needles' || weapon === 'zither';
     const base = sampleMotion('sword', t, ranged ? 0 : travel, missed);
     const original = base.pose;
-    const b = score(profile, t);
+    const b = score(profile, t, event.martialArtId === 'blade_chengyun');
     const weight = ease((t - 150) / 150) * (1 - ease((t - 1240) / 130));
     const hip = [original.points[2][0], ranged ? -75 : original.points[2][1]];
     const sweep = event.weaponType === 'leg' && profile.style === 'sweep' ? ease((t - 760) / 150) * (1 - ease((t - 1050) / 150)) : 0;
@@ -233,7 +239,7 @@ export function moveMotion(event, t, travel, weapon, missed = false, articulated
     const [elbow, hand] = twoBone(shoulders[1], front, rigLengths.arm, 1);
     const [backKnee, backFoot] = twoBone(hip, feet[0], 48, -1);
     const [knee, foot] = twoBone(hip, feet[1], 48, -1);
-    const bladeLength = { sword: 99, blade: 107, katana: 112, spear: 140, brush: 45 }[weapon];
+    const bladeLength = { sword: 99, blade: 107, katana: 140, spear: 140, brush: 45 }[weapon];
     if (bladeLength && weapon !== 'spear' && angle > 0 && angle < Math.PI / 2)
         angle = Math.min(angle, Math.asin(unit((-hand[1] - 5) / bladeLength)));
     const pose = { points: [[neck[0], neck[1] - 21], neck, hip, backElbow, backHand, elbow, hand, backKnee, backFoot, knee, foot], shoulders, sword: angle, lean: 0 };
