@@ -32,6 +32,9 @@ function view(row,id) {
 
 export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>randomInt(2**32)) {
   const db = new DatabaseSync(filename);
+  if (filename !== ':memory:') {
+    db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;');
+  }
   db.exec(`
     PRAGMA busy_timeout=3000;
     CREATE TABLE IF NOT EXISTS players(
@@ -77,6 +80,9 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
   `);
   db.exec(`
     CREATE INDEX IF NOT EXISTS defense_day ON battles(defender,day,ranked);
+    CREATE INDEX IF NOT EXISTS battles_week ON battles(day,draft,defender,id);
+    CREATE INDEX IF NOT EXISTS players_expires ON players(expires);
+    CREATE INDEX IF NOT EXISTS players_season ON players(season);
     CREATE TABLE IF NOT EXISTS awards(
       uid INTEGER, period TEXT, kind TEXT, battle INTEGER, label TEXT,
       packs INTEGER, focus INTEGER, special INTEGER, fate INTEGER, PRIMARY KEY(uid,period,kind)
@@ -85,6 +91,16 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
     CREATE TABLE IF NOT EXISTS picks(day INTEGER,uid INTEGER,card TEXT,PRIMARY KEY(day,uid));
     CREATE INDEX IF NOT EXISTS pairs ON battles(attacker,defender,day);
   `);
+  const powerCache = new Map();
+  function cardPower(card) {
+    let value = powerCache.get(card);
+    if (value === undefined) {
+      value = power(unpack(card));
+      if (powerCache.size >= 4096) powerCache.clear();
+      powerCache.set(card, value);
+    }
+    return value;
+  }
   const player = id => one('SELECT * FROM players WHERE id=?',id);
   const remaining = (id,d) => Math.max(0,rankedLimit - one(
     'SELECT count(*) n FROM battles WHERE day=? AND ranked=1 AND attacker=?',d,id).n);
@@ -150,7 +166,7 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
     }
     const rows=active.map(u=>{
       const data=stats.get(u.id);
-      return {u,values:[u.rating,data.longest,data.won.size,data.visitors.size,u.peak,power(unpack(u.card))]};
+      return {u,values:[u.rating,data.longest,data.won.size,data.visitors.size,u.peak,cardPower(u.card)]};
     });
     const place=[], options=candidates(p,now,d), peers=rivalries(id);
     const drafted=new Set(all('SELECT uid FROM picks WHERE day=?',d).map(u=>u.uid));
@@ -278,7 +294,11 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
             '今日已挑战过这位对手，请换一位');
         } else {
           check(typeof q.target==='string' && /^\d{6}$/.test(q.target),'请指定一位排位对手');
-          target=candidates(p,now,d).find(u=>u.ticket===q.target);
+          const row=one('SELECT id,card,ticket,expires,rating,games FROM players WHERE ticket=? AND expires>?',q.target,now);
+          const eligible=row && row.id!==id && inRankRange(p.rating,row.rating) && !one(
+            'SELECT 1 FROM battles WHERE day=? AND ranked=1 AND ((attacker=? AND defender=?) OR (attacker=? AND defender=?))',
+            d,id,row.id,row.id,id);
+          target=eligible?row:undefined;
           check(target,'这位对手已无法挑战，请刷新对手列表');
         }
         check(inRankRange(p.rating,target.rating),'对手已超出排位分范围，请刷新对手列表');
@@ -344,11 +364,34 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
     } else check(q.op==='lobby','没有这个玩法');
     return {lobby:lobby(id,now)};
   }
+  function ledger(owner) {
+    check(typeof owner==='string' && owner.length>0,'请求无效');
+    const now=clock(), d=dateIndex(now);
+    rotate(d);
+    run('INSERT OR IGNORE INTO players(owner,rating,peak,season) VALUES(?,?,?,?)',owner,initialRating,initialRating,seasonStart(d));
+    const p=one('SELECT id,coins,xp FROM players WHERE owner=?',owner), id=p.id;
+    return {
+      uid:id, coins:p.coins, xp:p.xp,
+      awards:one('SELECT total(packs) packs,total(focus) focus,total(special) special,total(fate) fate FROM awards WHERE uid=?',id),
+      fighters:all(`SELECT card,heroId,count(*) fights,sum(won) wins FROM (
+        SELECT a card,aHero heroId,CASE WHEN victor='a' THEN 1 ELSE 0 END won FROM battles WHERE attacker=? AND draft=0
+        UNION ALL SELECT b,bHero,CASE WHEN victor='b' THEN 1 ELSE 0 END FROM battles WHERE defender=? AND draft=0
+      ) GROUP BY card,heroId`,id,id),
+    };
+  }
   return {
     request(owner,q) {
       db.exec('BEGIN IMMEDIATE');
       try {
         const response=apply(owner,q);
+        db.exec('COMMIT');
+        return response;
+      } catch(e) { db.exec('ROLLBACK'); throw e; }
+    },
+    totals(owner) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const response=ledger(owner);
         db.exec('COMMIT');
         return response;
       } catch(e) { db.exec('ROLLBACK'); throw e; }
@@ -394,12 +437,14 @@ function handler(allowOrigin,request) {
     const token=req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
     if (!token || req.method!=='POST') return send(403,{error:'身份已失效'});
     try {
-      let body='';
+      const chunks=[];
+      let size=0;
       for await (const chunk of req) {
-        body+=chunk;
-        check(body.length<2048,'请求太长');
+        size+=chunk.length;
+        check(size<2048,'请求太长');
+        chunks.push(chunk);
       }
-      send(200,await request(token,JSON.parse(body)));
+      send(200,await request(token,JSON.parse(Buffer.concat(chunks).toString('utf8'))));
     } catch(e) {
       if (e instanceof RuleError || e instanceof SyntaxError) send(400,{error:e instanceof RuleError?e.message:'请求无效'});
       else send(500,{error:'擂台暂时不可用'});

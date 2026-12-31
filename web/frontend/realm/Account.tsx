@@ -1,6 +1,5 @@
 import {useState,useEffect,type ReactNode} from 'react'
 import {call,type Identity,type World} from './client'
-import {useScenery} from '../toy/artwork'
 import {Portrait} from '../toy/CardView'
 import {displayName,fighter,rankedOpponent} from '../toy/game'
 import type {Save} from '../toy/progress'
@@ -8,7 +7,7 @@ import type {ArenaClient} from '../toy/arenaClient'
 import {LoginView} from '../src/auth/LoginView'
 import {api} from '../src/api'
 
-function Credentials({account}:{account?:Identity}){
+function Credentials({account,onAuthenticated}:{account?:Identity;onAuthenticated?:()=>Promise<void>}){
  const [register,mode]=useState(!!account)
  const [busy,wait]=useState(false)
  const [error,notify]=useState('')
@@ -16,7 +15,14 @@ function Credentials({account}:{account?:Identity}){
  async function authenticate(action:string,body:unknown={}){
   if(busy)return
   wait(true);notify('')
-  try{await call(action,body);location.reload()}
+  try{
+    await call(action,body)
+    if(onAuthenticated){
+      try{await onAuthenticated();return}
+      catch{}
+    }
+    location.reload()
+  }
   catch(e){notify(e instanceof Error?e.message:'请求失败');wait(false)}
  }
  async function qqLogin(){
@@ -51,8 +57,8 @@ function Credentials({account}:{account?:Identity}){
 export function Gate({render}:{render:(world:World)=>ReactNode}){
  const [world,set]=useState<World>()
  const [error,fail]=useState(false)
- useScenery(false)
  useEffect(()=>{call<World>('session').then(set).catch(()=>fail(true))},[])
+ const enter=async()=>{set(await call<World>('session'))}
  if(error)return <div className="inkWait startup"><button onClick={()=>location.reload()}>连接失败 · 重新连接</button></div>
  if(!world)return <div className="inkWait startup">正在展开江湖绘卷</div>
  if(world.account)return render(world)
@@ -64,7 +70,7 @@ export function Gate({render}:{render:(world:World)=>ReactNode}){
     <div className="triptych" aria-hidden><i/><i/><i/></div>
   </section>
   <section className="ledger">
-   <Credentials/>
+   <Credentials onAuthenticated={enter}/>
    <div className="oldLink"><a href="/qq/">QQ 旧侠客与世界首领　›</a></div>
    <small>游客进度保留 7 天，请及时设置账号。</small>
   </section>

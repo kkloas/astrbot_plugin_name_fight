@@ -39,8 +39,26 @@ export function fillOpponents(humans:Stand[],score:number,played:string[],batch=
 
 // Stable sort puts real players first on ties. No board row is a ranked invitation.
 export function skyBoard(humans:Entry[]) {
-  const entries:Entry[]=humans.slice();
-  for (const row of fixedOpponents) entries.push({...row,place:0,mine:false,value:row.rating});
-  entries.sort((a,b)=>b.value-a.value);
-  return entries.map((row,i)=>({...row,place:i+1,eligible:false}));
+  const sorted=humans.length>1 ? humans.slice().sort((a,b)=>b.value-a.value) : humans;
+  const entries:Entry[]=new Array(sorted.length+fixedOpponents.length);
+  let i=0, j=0, k=0;
+  while (i<sorted.length && j<fixedOpponents.length) {
+    if (sorted[i].value>=fixedOpponents[j].rating) {
+      entries[k]={...sorted[i++],place:k+1,eligible:false};
+    } else {
+      const row=fixedOpponents[j++];
+      entries[k]={...row,place:k+1,mine:false,value:row.rating,eligible:false};
+    }
+    k++;
+  }
+  while (i<sorted.length) {
+    entries[k]={...sorted[i++],place:k+1,eligible:false};
+    k++;
+  }
+  while (j<fixedOpponents.length) {
+    const row=fixedOpponents[j++];
+    entries[k]={...row,place:k+1,mine:false,value:row.rating,eligible:false};
+    k++;
+  }
+  return entries;
 }

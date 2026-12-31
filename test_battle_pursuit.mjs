@@ -491,3 +491,24 @@ test('Yue spear and Ittoryu keep the authored edge, stock, grip and scabbard at 
         }
     }
 });
+
+test('camera boundary clamping avoids redundant t=0 and t=duration pose samples',()=>{
+    const art=arts.find(a=>a.id==='whip_baimang');
+    const b=replay(art,art.moves[0],'a');
+    let t0Calls=0, tEndCalls=0;
+    const duration=b.events.at(-1).time;
+    const raw=(side,t,turn)=>{
+        if(t===0)t0Calls++;
+        if(t===duration)tEndCalls++;
+        return poseAt(b,side,t,600,turn,'mixed',true,undefined,undefined,false,96);
+    };
+    const path=planPursuit(b,600,96,raw);
+    t0Calls=0; tEndCalls=0;
+    const startCam=path.camera(0);
+    assert.ok(Number.isFinite(startCam.z) && startCam.z>0);
+    // Clamping sample(i) to [0, maxIndex] means t=0 is sampled once per side (not 35x per side).
+    assert.ok(t0Calls<=4,`expected <=4 t=0 samples, got ${t0Calls}`);
+    const endCam=path.camera(duration);
+    assert.ok(Number.isFinite(endCam.z) && endCam.z>0);
+    assert.ok(tEndCalls<=4,`expected <=4 t=duration samples, got ${tEndCalls}`);
+});

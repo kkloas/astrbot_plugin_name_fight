@@ -110,7 +110,10 @@ function App({ save:initial, account, rev }: World) {
     setMix(value);
     audio.configure(value);
   }
-  useEffect(()=>audio.listen(),[]);
+  useEffect(()=>{
+    audio.prepareLobby(new URL('../toy/lobby.mp3',import.meta.url),31.122);
+    return audio.listen();
+  },[]);
   const lobby = screen!=='battle' && modal!=='demo';
   useEffect(()=>{ if (lobby) audio.scene('home'); },[lobby]);
   const [edition, setEdition] = useState<PackMode>('trio');
@@ -184,7 +187,7 @@ function App({ save:initial, account, rev }: World) {
   });
   const watchLetter=(body:string)=>human.watch({author:'',target:'',body,returning:false});
   function openDuel(){
-    if(human.enabled&&!invitation)arena.setTab(human.unread.length?'恩怨录':'排位');
+    if(!invitation && (human.enabled || arena.online))arena.setTab(arena.lobby?.unread||human.unread.length?'恩怨录':'排位');
     go('duel');
   }
   useEffect(() => {
@@ -206,9 +209,9 @@ function App({ save:initial, account, rev }: World) {
 
   useEffect(()=>{
     const totals = arena.lobby;
-    if (!arena.online || !totals) return;
+    if (!arena.online || !totals || screen==='battle') return;
     if (!conflict && !busy && needsCredit(save,totals))void commit('credit');
-  },[arena.lobby,busy,save,conflict]);
+  },[arena.lobby,busy,save,conflict,screen]);
   useEffect(()=>{
     if (!invitation) {
       if(hero && human.enabled && /^[0-9a-f]{12}$/.test(invitedTag) && !save.forged && !save.pending)openDuel();
@@ -267,7 +270,7 @@ function App({ save:initial, account, rev }: World) {
   }
   function depart(destination: Destination) {
     if (destination==='duel') {
-      arena.setTab(arena.lobby?.unread||human.unread.length?'恩怨录':human.enabled||arena.lobby?.stand?'排位':window.toy?.getRankList?'英雄榜':'战书');
+      arena.setTab(arena.lobby?.unread||human.unread.length?'恩怨录':human.enabled||arena.online||arena.lobby?.stand?'排位':window.toy?.getRankList?'英雄榜':'战书');
       arena.setError('');
     }
     go(destination);
@@ -534,5 +537,4 @@ function App({ save:initial, account, rev }: World) {
 }
 
 const root=createRoot(document.getElementById('root')!);
-audio.prepareLobby(new URL('../toy/lobby.mp3',import.meta.url),31.122);
 root.render(<Gate render={world=><App {...world}/>}/>);

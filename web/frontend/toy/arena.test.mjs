@@ -632,3 +632,35 @@ test('standalone ranking matches server scoring and payouts, preserves guard, an
   assert.equal(next.recent.length,10);
   assert.ok(next.recent.every(r=>r.victor===replayDuel(r).victor));
 });
+
+test('totals ledger matches lobby, file-backed arena enables WAL, and HTTP handler preserves UTF-8 chunks',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'toy-wal-')), path=join(dir,'arena.sqlite3');
+  const s=createArena(path,Date.now,()=>0);
+  const origin='https://nfight.trpg.fun';
+  const service=createServer(verifiedHandler(s,{origins:[origin],authenticate:async token=>
+    token==='ok'?{subject:'utf8-user',roster:[a]}:undefined}));
+  service.listen(0,'127.0.0.1');
+  await once(service,'listening');
+  t.after(()=>{service.close();s.close();rmSync(dir,{recursive:true,force:true});});
+  const checkDb=new DatabaseSync(path);
+  try { assert.equal(checkDb.prepare('PRAGMA journal_mode').get().journal_mode,'wal'); }
+  finally { checkDb.close(); }
+  const ticket=recruit(s,'A',a), target=recruit(s,'B',b);
+  s.request('A',{op:'rank',ticket,target,card:a,request:'totals-check-1'});
+  const full=lobby(s,'A'), compact=s.totals('A');
+  assert.deepEqual(compact,{uid:full.uid,coins:full.coins,xp:full.xp,awards:full.awards,fighters:full.fighters});
+  // Verify multi-byte UTF-8 body split across TCP chunks does not corrupt JSON or bypass byte limit.
+  const {request:httpReq}=await import('node:http');
+  const payload=Buffer.from(JSON.stringify({op:'lobby',note:'江湖测试'}),'utf8');
+  const split=payload.indexOf(Buffer.from('江'))+1;
+  const reply=await new Promise((resolve,reject)=>{
+    const req=httpReq({host:'127.0.0.1',port:service.address().port,path:'/arena',method:'POST',
+      headers:{origin,authorization:'Bearer ok','content-type':'application/json','content-length':payload.length}},res=>{
+      const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,body:Buffer.concat(chunks).toString('utf8')}));
+    });
+    req.on('error',reject);
+    req.write(payload.subarray(0,split));
+    setTimeout(()=>req.end(payload.subarray(split)),10);
+  });
+  assert.equal(reply.status,200);
+});

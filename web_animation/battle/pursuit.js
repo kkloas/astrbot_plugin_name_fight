@@ -44,7 +44,7 @@ function joinPose(raw,guard,w,flex,t,overhead=false) {
 // The outgoing wrist traces a recovery arc. The incoming shoulder winds up
 // under that arc and enters the next move at its real preparation pose.
 // A guard never has to become a second, fully settled idle.
-function carry(raw,side,t,first,link,g,original,refinePose) {
+function carry(raw,side,t,first,link,g,original,refinePose,skipWhip=false) {
   const opening=!link&&t<first.at;
   if(!link&&!opening)return;
   const r=opening?first:link.r,l=link?.l;
@@ -111,7 +111,7 @@ function carry(raw,side,t,first,link,g,original,refinePose) {
   const rig=constrainRig({lean:0,sword,points:[head,neck,hip,back,back,lead,lead,
     [-32,0],[-32,0],[35,0],[35,0]]});
   let bridge=refinePose?refinePose(rig,{time:t,lift:0}):rig;
-  if(lash){
+  if(lash&&!skipWhip){
     const h=bridge.points[6];
     bridge.whip=Array.from({length:65},(_,i)=>{
       const k=i/64,bend=Math.sin(Math.PI*k),trail=4.1*k-4.9*u;
@@ -124,12 +124,12 @@ function carry(raw,side,t,first,link,g,original,refinePose) {
     const cache=r.approach??=original(side,Math.max(horizon,end-46),r.turn);
     if(!cache.pose.limbs&&!cache.pose.roll&&cache.lift>-24){
       const follow=smooth((anticipation-.04)/.96)*.78;
-      bridge=joinPose(bridge,cache.pose,follow,lash,t,blade);
+      bridge=joinPose(bridge,cache.pose,follow,lash&&!skipWhip,t,blade);
       bridge.lean=mix(bridge.lean,cache.pose.lean,follow);
     }
   }
   raw.lift=mix(raw.lift,0,weight);
-  raw.pose=joinPose(raw.pose,bridge,weight,lash,t,blade);
+  raw.pose=joinPose(raw.pose,bridge,weight,lash&&!skipWhip,t,blade);
 }
 
 // The slack lash falls into a loop beside the guarding arm. Leaving it
@@ -600,7 +600,7 @@ export function planPursuit(battle,width,extra,original,refinePose){
       f.lift=mix(f.lift,q.lift,strength);
     }
   }
-  function movingFrame(side,t,turn){
+  function movingFrame(side,t,turn,forBounds=false){
     const f=original(side,t,turn),old=f.x;
     const k=between(tracks[side],t),m=byAction.get(turn?.action);
     const age=m?t-m.at:0,press=m?.side===side;
@@ -611,7 +611,7 @@ export function planPursuit(battle,width,extra,original,refinePose){
     const flow=k.move && (press?m?.flow:m?.outgoing?.r.flow);
     const pluck=flow && f.weapon==='zither' && !press;
     const g=gait(k,side,f.weapon);
-    if(!custom&&!(flow&&f.weapon==='zither'))carry(f,side,t,first,link,g,original,refinePose);
+    if(!custom&&!(flow&&f.weapon==='zither'))carry(f,side,t,first,link,g,original,refinePose,forBounds);
     if(link&&link.start<t&&t<link.end&&!custom){
       // Some poses carry a second, painted rig. Enter or leave its actual
       // boundary posture instead of snapping between it and a generic guard.
@@ -663,7 +663,7 @@ export function planPursuit(battle,width,extra,original,refinePose){
       recoil(f,m,side,t);
     }
     if(!custom)alignGrip(f,side,t);
-    if(f.weapon==='whip' && !f.sheathed && !(side===last.target&&last.outcome.hpAfter===0&&t>=last.at)){
+    if(!forBounds && f.weapon==='whip' && !f.sheathed && !(side===last.target&&last.outcome.hpAfter===0&&t>=last.at)){
       const gap=Math.abs(between(tracks[other(side)],t).x-k.x);
       const free=press ? 1-band(age,-925,-570,330,665) : 1;
       const guard=1-smooth((t-last.at-220)/440);
@@ -701,13 +701,15 @@ export function planPursuit(battle,width,extra,original,refinePose){
   const turns=battle.events.filter(e=>e.type==='turn_start');
   const keys=new Map(),shots=new Map(),step=20;
   const duration=battle.events.at(-1).time;
+  const maxIndex=Math.ceil(duration/step);
   const pad=battle.boss?46:24,headroom=battle.boss?60:30;
   const settle=longSide && ranges[longSide]<spacing.crowdLimit ? spacing.extendedMove : 260;
   function sample(i){
+    i=Math.max(0,Math.min(maxIndex,i));
     if(keys.has(i))return keys.get(i);
     const t=Math.max(0,Math.min(i*step,duration));
     const turn=turns.findLast(e=>e.time<=t),m=byAction.get(turn?.action);
-    const box=bounds(movingFrame('a',t,turn),movingFrame('b',t,turn));
+    const box=bounds(movingFrame('a',t,turn,true),movingFrame('b',t,turn,true));
     const x=between(tracks.a,t).x,y=between(tracks.b,t).x;
     const close=smooth((Math.min(560,width*.53+106)-Math.abs(x-y))/(width*.53*.8+30));
     const age=m?t-m.at:0,dir=m?.dir??0,hit=m?band(age,-390,-5,130,705):0;

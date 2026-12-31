@@ -213,8 +213,106 @@ const dodgeHeight = { swan_shadow: 48, phantom_lotus: 32, taxue_wuhen: 36,
 function homeX(side, width, extraDistance) {
     return side === 'a' ? width * .235 - extraDistance / 2 : width * .765 + extraDistance / 2;
 }
+const swanOpening = event => event.type === 'passive_trigger' &&
+    event.sourceSkill?.id === 'swan_shadow' && event.effect === 'battle_start_first_strike';
+const indexCache = new WeakMap();
+function sameEvents(cached, events) {
+    if (!cached || cached.events !== events || cached.refs.length !== events.length) return false;
+    for (let i = 0; i < events.length; i++) if (cached.refs[i] !== events[i]) return false;
+    return true;
+}
+function battleIndex(battle) {
+    const cached = indexCache.get(battle);
+    if (sameEvents(cached, battle.events)) return cached;
+    const byAction = new Map();
+    const hp = { a: [{ time: -Infinity, value: battle.attacker.currentHp ?? battle.attacker.stats.hp }], b: [{ time: -Infinity, value: battle.defender.currentHp ?? battle.defender.stats.hp }] };
+    const weapons = { a: [{ time: -Infinity, value: true }], b: [{ time: -Infinity, value: true }] };
+    const deaths = { a: [], b: [] };
+    const dodges = { a: [], b: [] };
+    const disarms = { a: [], b: [] };
+    const speedStacks = { a: [], b: [] };
+    const swanOpenings = { a: [], b: [] };
+    let victory;
+    for (const event of battle.events) {
+        if (!victory && event.type === 'victory_start') victory = event;
+        if (event.action !== undefined) {
+            let entry = byAction.get(event.action);
+            if (!entry) {
+                entry = { turn: undefined, attack: undefined, outcome: undefined, events: [], skips: [], fatalBlocks: [] };
+                byAction.set(event.action, entry);
+            }
+            entry.events.push(event);
+            if (event.type === 'turn_start' && !entry.turn) entry.turn = event;
+            if (event.type === 'attack' && !entry.attack) entry.attack = event;
+            if (!entry.outcome && (event.type === 'dodge' || (event.type === 'damage' && event.cause === 'strike'))) entry.outcome = event;
+            if (event.type === 'turn_skip') entry.skips.push(event);
+            if (event.type === 'heal' && event.cause === 'fatal_block') entry.fatalBlocks.push(event);
+        }
+        if (event.target && event.hpAfter !== undefined) {
+            hp[event.target].push({ time: event.time, value: event.hpAfter });
+            if (event.hpAfter === 0) deaths[event.target].push(event);
+        }
+        if (event.type === 'battle_end' && event.final) {
+            hp.a.push({ time: event.time, value: event.final.a.hp });
+            hp.b.push({ time: event.time, value: event.final.b.hp });
+        }
+        if (['status_apply', 'passive_trigger'].includes(event.type) && event.target && event.status === 'disarmed') {
+            weapons[event.target].push({ time: event.time, value: false });
+        }
+        if (event.weaponsReady) {
+            weapons.a.push({ time: event.time, value: event.weaponsReady.a });
+            weapons.b.push({ time: event.time, value: event.weaponsReady.b });
+        }
+        if (event.type === 'dodge' && event.target) dodges[event.target].push(event);
+        if (event.type === 'status_apply' && event.status === 'disarmed' && event.target) disarms[event.target].push(event);
+        if (event.type === 'passive_trigger' && event.effect === 'action_spd_stack') {
+            const owner = event.target || event.actor;
+            if (owner) speedStacks[owner].push(event.time);
+        }
+        if (swanOpening(event)) {
+            const owner = event.target || event.actor;
+            if (owner) swanOpenings[owner].push(event);
+        }
+    }
+    const built = { events: battle.events, refs: battle.events.slice(), byAction, hp, weapons, deaths, dodges, disarms, speedStacks, swanOpenings, victory };
+    indexCache.set(battle, built);
+    return built;
+}
+function latestValue(list, time) {
+    let lo = 0, hi = list.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (list[mid].time <= time) lo = mid + 1;
+        else hi = mid;
+    }
+    return list[lo - 1].value;
+}
+function countAtMost(times, time) {
+    let lo = 0, hi = times.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (times[mid] <= time) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+const labelWidthCache = new Map();
+function measureLabelWidth(ctx, text, bold, size) {
+    const key = (bold ? 'b:' : 'n:') + text;
+    let unit = labelWidthCache.get(key);
+    if (unit === undefined) {
+        const prev = ctx.font;
+        ctx.font = `${bold ? 'bold ' : ''}24px "STKaiti", "KaiTi", serif`;
+        unit = ctx.measureText(text).width / 24;
+        ctx.font = prev;
+        if (labelWidthCache.size >= 256) labelWidthCache.clear();
+        labelWidthCache.set(key, unit);
+    }
+    return unit * size;
+}
 export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhanced = false, refinePose, stance, reducedMotion = false, extraDistance = 0, defense) {
     battle = visualBattle(battle);
+    const index = battleIndex(battle);
     const dir = side === 'a' ? 1 : -1;
     const actor = side === 'a' ? battle.attacker : battle.defender;
     const weapon = weaponFor(actor);
@@ -228,24 +326,24 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     let x = home;
     let lift = 0;
     let opacity = 1, blink = 0;
-    const state = stateAt(battle, time);
-    const hp = state.hp[side];
-    const victory = battle.events.find(e => e.type === 'victory_start' && e.time <= time);
+    const hp = latestValue(index.hp[side], time);
+    const weaponReady = latestValue(index.weapons[side], time);
+    const victory = index.victory && index.victory.time <= time ? index.victory : undefined;
     let victorySheathed = false;
     const local = turn ? time - turn.time : -1;
-    const events = turn ? battle.events.filter(e => e.action === turn.action) : [];
-    const attack = events.find(e => e.type === 'attack');
+    const actionInfo = turn ? index.byAction.get(turn.action) : undefined;
+    const attack = actionInfo?.attack;
     const brush = (webEnhanced || stance) && mode !== 'legacy' && judgeScore(attack);
     const variant = brush ? 'current' : motionVariantFor(battle, attack, mode);
     const technique = (variant === 'legacy' ? legacyTechniqueFor : techniqueFor)(attack, actor);
     const motion = motionPoses(technique, weapon, actor.martialArt.type);
     // Author the resting targets before blending, so attacks and reactions
     // can use the same entry/exit pose without moving the strike keyframes.
-    if (bossFigure(actor.bossKey) && state.weaponsReady[side]) motion.idle = bossGuard(actor.bossKey, time, reducedMotion);
-    else if (stance) motion.idle = stance(motion.idle, { side, time, weapon: state.weaponsReady[side] ? weapon : 'unarmed',
+    if (bossFigure(actor.bossKey) && weaponReady) motion.idle = bossGuard(actor.bossKey, time, reducedMotion);
+    else if (stance) motion.idle = stance(motion.idle, { side, time, weapon: weaponReady ? weapon : 'unarmed',
         victory: hp > 0 ? victory : undefined, reducedMotion });
     let pose = stance ? motion.idle : blend(motion.idle, motion.gather, .05 + Math.sin(time / 530) * .025);
-    const outcome = events.find(e => e.type === 'dodge' || (e.type === 'damage' && e.cause === 'strike'));
+    const outcome = actionInfo?.outcome;
     const victim = turn?.actor === 'a' ? battle.defender : battle.attacker;
     const impact = impactFor(outcome, victim.stats.hp, technique);
     if (attack?.martialArtId === 'sword_xuantie' && impact.hit) impact.hold = heavyHold(attack.move);
@@ -256,9 +354,9 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     if (attack?.martialArtId === 'whip_baimang' && impact.hit) impact.hold = Math.max(impact.hold, attack.move === '绝技·白蟒索命' ? 82 : 48);
     const contact = outcome && turn ? outcome.time - turn.time : 950;
     const actionTime = contactTime(local, contact, impact.hold);
-    const score = mode !== 'legacy' && attack?.actor === side && state.weaponsReady[side] ? arsenalIndex(attack) : -1;
+    const score = mode !== 'legacy' && attack?.actor === side && weaponReady ? arsenalIndex(attack) : -1;
     const form = mode !== 'legacy' && outcome && attack && turn && local >= 0 && local < contact + 830
-        && state.weaponsReady[attack.actor] ? schoolIndex(attack) : -1;
+        && latestValue(index.weapons[attack.actor], time) ? schoolIndex(attack) : -1;
     const striking = form >= 0 && attack.actor === side && hp > 0 && !victory;
     const thrown = score >= 0 && score < 16 && hp > 0 && !victory;
     if (!striking && !thrown && turn && attack && local >= 0 && local < (['fist_qishang', 'whip_baimang'].includes(attack.martialArtId) ? contact + 730 : attack.martialArtId === 'staff_bainiaochaofeng' && attack.move === '绝技·百鸟朝凤' ? contact + 760 : 1740)) {
@@ -374,7 +472,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
             if (defense && !reducedMotion && (dodge || hit)) {
                 const frame = defense(motion.idle, { age: held, outcome, distance, footwork,
                     height: dodgeHeight[footwork] ?? 0, heavy: impact.heavy, force: impact.force,
-                    weapon: state.weaponsReady[side] ? weapon : 'unarmed' });
+                    weapon: weaponReady ? weapon : 'unarmed' });
                 pose = frame.pose;
                 x -= dir * frame.retreat;
                 lift = frame.lift;
@@ -400,7 +498,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
             }
         }
     }
-    if (actor.martialArt.id === 'zither_duanzhi' && state.weaponsReady[side] && turn?.actor === side && attack && local >= 0 && local < 1740) {
+    if (actor.martialArt.id === 'zither_duanzhi' && weaponReady && turn?.actor === side && attack && local >= 0 && local < 1740) {
         const index = qinNames.indexOf(attack.move);
         if (index >= 0) pose = qinPose(pose, index, qinTime(actionTime, contact));
     }
@@ -417,23 +515,30 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
         lift += (reaction.lift - lift) * weight;
         pose = blend(pose, reaction.pose, weight);
     }
-    const skip = turn ? battle.events.find(e => e.type === 'turn_skip' && e.action === turn.action && e.actor === side && e.time <= time) : undefined;
+    const skip = actionInfo ? actionInfo.skips.find(e => e.actor === side && e.time <= time) : undefined;
     const skipAge = skip ? time - skip.time : -1;
     if (skip && skipAge >= 0 && skipAge < 1520 && hp > 0 &&
         sourceRecording(battle) === battle) {
         pose = blend(motion.idle, skip.reason === 'disarmed' ? poses.pickup : poses.hit, Math.sin(Math.PI * clamp(skipAge / 1520)) * .85);
     }
-    const death = hp <= 0 ? battle.events.filter(e => e.target === side && e.hpAfter === 0 && e.time <= time).pop() : undefined;
+    let death;
+    if (hp <= 0) {
+        const list = index.deaths[side];
+        for (let i = list.length - 1; i >= 0; i--) {
+            if (list[i].time <= time) { death = list[i]; break; }
+        }
+    }
     // A fatal block and its damage are two events in the same action.
-    const saved = (refinePose || webEnhanced) && death && battle.events.some(e => e.action === death.action && e.target === side &&
-        e.type === 'heal' && e.cause === 'fatal_block' && e.time >= death.time && e.hpAfter > 0);
+    const deathInfo = death ? index.byAction.get(death.action) : undefined;
+    const saved = (refinePose || webEnhanced) && death && deathInfo?.fatalBlocks.some(e =>
+        e.target === side && e.time >= death.time && e.hpAfter > 0);
     if (hp <= 0 && !saved) {
         opacity = 1;
         blink = 0;
         const reaction = pose, reactionX = x;
         pose = blend(poses.hit, poses.fallen, smooth((time - (death?.time || time)) / 560));
-        const deathTurn = battle.events.find(e => e.type === 'turn_start' && e.action === death?.action);
-        const deathAttack = battle.events.find(e => e.type === 'attack' && e.action === death?.action);
+        const deathTurn = deathInfo?.turn;
+        const deathAttack = deathInfo?.attack;
         const deathLocal = death && deathTurn ? death.time - deathTurn.time : 0;
         x = home;
         if (deathTurn?.actor === side && deathAttack && deathLocal >= 550) {
@@ -502,8 +607,8 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
     }
     // A real knockout always wins
     // over a previous save, including a second damage event in this turn.
-    const rescue = (webEnhanced || stance) && !reducedMotion && !victory && hp > 0 && events.find(e =>
-        e.type === 'heal' && e.cause === 'fatal_block' && e.sourceSkill?.id !== 'bihai_xinjing' && e.target === side && time >= e.time && time-e.time < 830);
+    const rescue = (webEnhanced || stance) && !reducedMotion && !victory && hp > 0 && actionInfo?.fatalBlocks.find(e =>
+        e.sourceSkill?.id !== 'bihai_xinjing' && e.target === side && time >= e.time && time-e.time < 830);
     const guard = rescue && guardPose(motion.idle, weapon, heartBeat(rescue, attack, turn, time));
     if (guard?.weight) {
         pose = blend(pose, guard.pose, guard.weight);
@@ -520,7 +625,7 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
         blink *= 1-guard.weight;
         opacity += (1-opacity)*guard.weight;
     }
-    if (attack?.actor === side && hp > 0 && !victory && !guard?.weight && state.weaponsReady[side]) {
+    if (attack?.actor === side && hp > 0 && !victory && !guard?.weight && weaponReady) {
         if (striking) {
             const f = schoolFrame(form, local, contact, impact.hit, home, dir, width * .53 + extraDistance);
             return { ...f, blink: 0, weapon, technique, armed: true, sheathed: false, variant };
@@ -548,13 +653,12 @@ export function poseAt(battle, side, time, width, turn, mode = 'mixed', webEnhan
         }
     }
     if (actor.martialArt.id === 'staff_yuejiaqiang') pose = { ...pose, spearLength: spearReady };
-    return { x, pose, lift, opacity, blink, weapon: state.weaponsReady[side] ? weapon : 'unarmed', technique, armed: state.weaponsReady[side], sheathed, variant };
+    return { x, pose, lift, opacity, blink, weapon: weaponReady ? weapon : 'unarmed', technique, armed: weaponReady, sheathed, variant };
 }
-const swanOpening = event => event.type === 'passive_trigger' &&
-    event.sourceSkill?.id === 'swan_shadow' && event.effect === 'battle_start_first_strike';
 
 export function draw(ctx, battle, time, width, reducedMotion, effects, mode, options = {}) {
     battle = visualBattle(battle);
+    const index = battleIndex(battle);
     ctx.clearRect(0, 0, width, 430);
     const webEnhanced = Boolean(options?.webEnhanced);
     const sceneTheme = options?.sceneTheme || (webEnhanced ? 'sunset' : 'classic');
@@ -574,12 +678,13 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     };
     const frames = { a: frameAt('a', time, state.turn), b: frameAt('b', time, state.turn) };
     const turn = state.turn;
-    const attack = turn && battle.events.find(e => e.action === turn.action && e.type === 'attack');
+    const turnInfo = turn ? index.byAction.get(turn.action) : undefined;
+    const attack = turnInfo?.attack;
     const striker = attack?.actor === 'a' ? battle.attacker : battle.defender;
     const brush = (webEnhanced || options.stance) && mode !== 'legacy' && judgeScore(attack);
     const variant = brush ? 'current' : motionVariantFor(battle, attack, mode);
     const technique = (variant === 'legacy' ? legacyTechniqueFor : techniqueFor)(attack, striker);
-    const outcome = attack && battle.events.find(e => e.action === attack.action && (e.cause === 'strike' || e.type === 'dodge'));
+    const outcome = attack ? turnInfo?.outcome : undefined;
     const victim = attack?.actor === 'a' ? battle.defender : battle.attacker;
     const force = impactFor(outcome, victim.stats.hp, technique);
     if (attack?.martialArtId === 'sword_xuantie' && force.hit) force.hold = heavyHold(attack.move);
@@ -633,8 +738,8 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
     // The lotus roots at the feet behind the silhouette. The pulse follows
     // the chest above it. Neither layer is driven by a guessed HP threshold.
     const saved = effects && (webEnhanced || options.stance) && turn && !state.ended &&
-        battle.events.find(e => e.action === turn.action && e.type === 'heal' &&
-            e.cause === 'fatal_block' && e.sourceSkill?.id !== 'bihai_xinjing' && e.time <= time && time - e.time < 830 &&
+        turnInfo?.fatalBlocks.find(e =>
+            e.sourceSkill?.id !== 'bihai_xinjing' && e.time <= time && time - e.time < 830 &&
             state.hp[e.target] > 0);
     const beat = saved && heartBeat(saved, attack, turn, time);
     if (beat) drawHeartBloom(ctx, frames[saved.target], beat, reducedMotion);
@@ -669,7 +774,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         if (effects && !edgeProfile && !frame.school && !frame.river && !frame.arsenal && !brush && actor.martialArt.id !== 'zither_duanzhi' && attack?.actor === side && !isNewMove(attack) && !expandedMoveFor(attack) && !masterMoveFor(attack))
             drawPreparation(ctx, technique, x, dir, local, ['needles', 'zither'].includes(weapon));
         ctx.restore();
-        const dodging = battle.events.find(e => e.type === 'dodge' && e.target === side && time >= e.time - 100 && time < e.time + 550);
+        const dodging = index.dodges[side].find(e => time >= e.time - 100 && time < e.time + 550);
         const moving = !['short_shenghuoling', 'sword_xuantie'].includes(attack?.martialArtId) && attack?.actor === side && ((local > 430 && local < 960) || (local > 1210 && local < 1660)) && !['needles', 'zither'].includes(weapon);
         const multiPoseGhosts = webEnhanced && effects && !reducedMotion && attack?.actor === side &&
             ((attack.martialArtId === 'sword_xuanmo' && attack.move === '泼墨回风') ||
@@ -713,7 +818,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
                 return { x: past.x, y: 324 + past.lift };
             });
             if (frame.opacity > .1)
-                drawArtFootwork(ctx, qinggong, x, dir, .85 * frame.opacity, time, trace, Math.max(1, Math.min(5, battle.events.filter(e => e.time <= time && (e.target || e.actor) === side && e.type === 'passive_trigger' && e.effect === 'action_spd_stack').length)));
+                drawArtFootwork(ctx, qinggong, x, dir, .85 * frame.opacity, time, trace, Math.max(1, Math.min(5, countAtMost(index.speedStacks[side], time))));
         }
         if (effects && !reducedMotion && frame.blink > .01) {
             ctx.save();
@@ -728,8 +833,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         const sashSamples = !effects || reducedMotion ? undefined : [frameAt(side, Math.max(turn?.time || 0, time - 105), turn)];
         // A recorded opening belongs behind its owner, even in older replays.
         if (effects && (!actor.qinggong?.id || actor.qinggong.id === 'swan_shadow')) {
-            const opening = battle.events.find(e => swanOpening(e) && (e.target || e.actor) === side &&
-                e.time <= time && time - e.time < 1150);
+            const opening = index.swanOpenings[side].find(e => e.time <= time && time - e.time < 1150);
             if (opening) drawArtTrigger(ctx, opening, frame, dir, frames[side === 'a' ? 'b' : 'a'], time - opening.time, reducedMotion);
         }
         const wheelThrown = attack?.martialArtId === 'wheel_wulun' && attack?.actor === side && local >= 340 && local <= 1280;
@@ -754,7 +858,11 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             }
         }
         if (!frame.groundGear && !frame.armed && weaponFor(actor) !== 'unarmed') {
-            const disarm = battle.events.filter(e => e.type === 'status_apply' && e.status === 'disarmed' && e.target === side && e.time <= time).pop();
+            let disarm;
+            const list = index.disarms[side];
+            for (let i = list.length - 1; i >= 0; i--) {
+                if (list[i].time <= time) { disarm = list[i]; break; }
+            }
             const age = time - (disarm?.time || 0);
             const f = clamp(age / 430);
             ctx.save();
@@ -904,9 +1012,10 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         const side = event.target || event.actor;
         if (!side)
             continue;
-        const eventTurn = battle.events.find(e => e.type === 'turn_start' && e.action === event.action);
+        const eventInfo = event.action !== undefined ? index.byAction.get(event.action) : undefined;
+        const eventTurn = eventInfo?.turn;
         if (options.stance && event.type === 'guard' && event.sourceSkill?.id === 'shenzhao_jing' &&
-            battle.events.some(e => e.action === event.action && e.target === side && e.cause === 'fatal_block' && e.time <= time))
+            eventInfo?.fatalBlocks.some(e => e.target === side && e.time <= time))
             continue;
         if (options.stance && event.type === 'heal' && event.cause === 'fatal_block' && eventTurn) {
             // Toy already labels this event above the canvas.
@@ -914,13 +1023,12 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
         }
         const x = frameAt(side, event.time, eventTurn).x;
         const otherSide = event.fromSide || (event.actor !== side ? event.actor : side === 'a' ? 'b' : 'a');
-        const otherX = otherSide ? frameAt(otherSide, event.time, eventTurn).x : x;
         // Reflection originates at the defender, while the HP event targets the attacker.
         const reflected = ['thorns', 'part_counter'].includes(event.cause);
         const covered = pursuit && force.hit && event.action === attack?.action && (reflected || event.type === 'guard');
         if (effects && !covered && event !== saved && !swanOpening(event)) {
             const owner = reflected ? otherSide : side;
-            const visualEvent = event.effect === 'action_spd_stack' ? {...event, stacks: Math.min(5, battle.events.filter(e => e.time <= event.time && (e.target || e.actor) === owner && e.type === 'passive_trigger' && e.effect === 'action_spd_stack').length)} : event;
+            const visualEvent = event.effect === 'action_spd_stack' ? {...event, stacks: Math.min(5, countAtMost(index.speedStacks[owner], event.time))} : event;
             drawArtTrigger(ctx, visualEvent, frames[owner], owner === 'a' ? 1 : -1, frames[reflected ? side : otherSide] || frames[owner], age);
         }
         // The mobile HUD already shows these statuses beside the arena.
@@ -971,7 +1079,8 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
                     event.status === 'wheel_mark' ? `梵轮印 ${event.stacks || 1}层` : statusLabels[event.status || ''] || '运功';
         const bottomTypes = ['status_apply', 'turn_skip', 'passive_trigger', 'guard'];
         const bottomLabel = bottomTypes.includes(event.type);
-        const lane = battle.events.filter(e => e.action === event.action && e.time < event.time && (bottomLabel
+        const actionEvents = eventInfo ? eventInfo.events : battle.events;
+        const lane = actionEvents.filter(e => e.action === event.action && e.time < event.time && (bottomLabel
             ? bottomTypes.includes(e.type) && (e.target || e.actor) === side && event.time - e.time < 850 && !(e.type === 'turn_skip' && e.reason === 'fallen')
             : e.type === event.type && e.target === event.target)).length;
         const labelY = bottomLabel ? 340 + Math.min(lane, 3) * 25 : 145 - (event.type === 'heal' ? 25 : 0) - (event.cause === 'mark_detonate' ? 38 : Math.min(lane, 1) * 26);
@@ -991,7 +1100,7 @@ export function draw(ctx, battle, time, width, reducedMotion, effects, mode, opt
             // The camera follows the attacker, but long status labels must
             // remain readable even when their owner dodges to the margin.
             const { a, e } = transform || ctx.getTransform();
-            const pad = ctx.measureText(text).width / 2 + 6;
+            const pad = measureLabelWidth(ctx, text, major || event.crit, size) / 2 + 6;
             if (pursuit && reflected && outcome?.target && outcome.action === event.action) {
                 const main = frameAt(outcome.target, outcome.time, eventTurn).x;
                 const gap = pad + (outcome.crit ? 83 : 53);

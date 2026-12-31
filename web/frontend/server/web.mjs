@@ -57,6 +57,7 @@ export function start({port=8410,qqPort=8411,directory=resolve('../../local-data
      if(path==='/'||path==='/index.html'||['/assets/canvas-confetti-LICENSE.txt','/assets/name-engine-LICENSE.txt'].includes(path)||/^\/world-assets\/[\w.-]+$/.test(path)){
        const file=path==='/'?'index.html':path.slice(1)
        const bytes=readFileSync(resolve(root,file))
+       if(path.startsWith('/world-assets/'))res.setHeader('Cache-Control','public, max-age=31536000, immutable')
        res.setHeader('Content-Type',types[extname(file)]||'application/octet-stream')
        return res.end(bytes)
      }

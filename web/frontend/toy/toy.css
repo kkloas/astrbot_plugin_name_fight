@@ -1,7 +1,7 @@
-@font-face{font-family:brush;src:url('./title.ttf');unicode-range:U+3400-9FFF}
+@font-face{font-family:brush;src:url('./title.ttf');unicode-range:U+3400-9FFF;font-display:swap}
 /* The shared canvas renderer addresses the same face by its family name. */
-@font-face{font-family:STXingkai;src:url('./title.ttf')}
-@font-face{font-family:brush;src:url('./kai.ttf');unicode-range:U+6BBC,U+72BD,U+57FC,U+6FAA,U+83C8}
+@font-face{font-family:STXingkai;src:url('./title.ttf');font-display:swap}
+@font-face{font-family:brush;src:url('./kai.ttf');unicode-range:U+6BBC,U+72BD,U+57FC,U+6FAA,U+83C8;font-display:swap}
 :root{color:#162f2d;background:#f4ecda;font:16px/1.5 "Microsoft YaHei",sans-serif;--red:#a32d1f;--ink:#153e3c;--line:#806e4445;--gold:#ae701e;--paper:#fbf5e7}
 *{box-sizing:border-box}
 body,h1,h2,p{margin:0}

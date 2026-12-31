@@ -124,12 +124,16 @@ export function accounts(directory,adapters={}){
    check(input.account===u.id,'当前账号已切换，请刷新',409)
    if(path==='arena'){
      try{return await verified(token,input.action)}
-     catch(e){throw new Refusal(e.constructor.name==='RuleError'?e.message:'请使用本账号的侠客和有效擂台指令')}
+     catch(e){
+       if(e instanceof Refusal)throw e
+       if(e?.constructor?.name==='RuleError')throw new Refusal(e.message)
+       throw e
+     }
    }
    if(path==='command'){
      check(input.rev===u.rev,'存档已更新，请刷新后继续',409)
      const s=JSON.parse(u.state)
-     const result=apply(u,s,input.command,()=>arena.request('verified:'+u.id,{op:'lobby'}).lobby)
+     const result=apply(u,s,input.command,()=>arena.totals('verified:'+u.id))
      const write=run('UPDATE users SET state=?,rev=rev+1 WHERE id=? AND rev=?',JSON.stringify(s),u.id,u.rev)
      check(write.changes===1,'存档已更新，请刷新后继续',409)
      return {rev:u.rev+1,save:s,...result}

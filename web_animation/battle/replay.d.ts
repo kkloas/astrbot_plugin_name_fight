@@ -8,3 +8,4 @@ export function stateAt(battle: ReplayBattle, time: number): {
   hasGauge: boolean; logs: string[]; turn?: BattleEvent; ended: boolean;
 };
 export function initiativeAt(battle: ReplayBattle, time: number, state?: ReturnType<typeof stateAt>): Record<Side, number>;
+export function turnAt(battle: ReplayBattle, time: number): BattleEvent | undefined;

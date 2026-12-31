@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { stateAt, type ReplayBattle } from './replay';
+import { turnAt, type ReplayBattle } from './replay';
 import { motionVariantFor, type MotionMode } from './motionVariants';
 import { draw, poseAt, waitForBattleAssets, type StageOptions } from '../../../../web_animation/battle/InkStage.js';
 import { weaponFor } from '../../../../web_animation/battle/martialVisuals.js';
@@ -69,7 +69,7 @@ export function InkStage({
     void waitForBattleAssets(battle).then(()=>{ if (active) paint(); });
     return ()=>{active=false;observer.disconnect();};
   },[battle]);
-  const turn=stateAt(battle,time).turn;
+  const turn=turnAt(battle,time);
   const attack=turn && battle.events.find(e=>e.type==='attack' && e.action===turn.action);
   return <canvas ref={canvas} className="ink-duel-canvas" role="img" aria-label="水墨武学交手动画"
     data-motion-variant={motionVariantFor(battle,attack,motionMode)}

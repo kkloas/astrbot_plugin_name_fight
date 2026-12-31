@@ -61,8 +61,8 @@ export type ReplayBattle = {
 };
 
 // Both frontends consume exactly the same event projection and gauge clock.
-import { stateAt, initiativeAt, statusLabels, victoryLabels } from '../../../../web_animation/battle/replay.js';
-export { stateAt, initiativeAt, statusLabels, victoryLabels };
+import { stateAt, initiativeAt, turnAt, statusLabels, victoryLabels } from '../../../../web_animation/battle/replay.js';
+export { stateAt, initiativeAt, turnAt, statusLabels, victoryLabels };
 
 export function useBattlePlayback(battle: ReplayBattle | null, loop = false, prepareAudio?:(battle:ReplayBattle)=>Promise<void>, maxInkWait?:number) {
   const [time, setTime] = useState(0);
