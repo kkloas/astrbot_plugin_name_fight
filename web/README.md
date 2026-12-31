@@ -2,6 +2,12 @@
 
 [正式入口](https://nfight.trpg.fun/) · [玩法图卷](https://nfight.trpg.fun/showcase/) · [QQ 旧档](https://nfight.trpg.fun/qq/) · [世界首领](https://nfight.trpg.fun/qq/?view=boss)
 
+## Web 2.0
+
+选侠后在排位页直接选人。未守擂者确认后公开守将七天，可随时撤擂。论剑榜只列已定段且仍守擂的玩家，战力榜只看当前真人守将。综合榜和模拟切磋保留在更多榜单中。每日首次主动排位胜利另得 20 积分。上周至少主动排位一次的玩家，本周首次访问擂台时按上周末段位获 20 至 80 积分，按北京时间周一换周。
+
+江湖成就提供十项称号和四项每日任务。旧档沿用已有侠客、奖励和战绩，按存档可证明的进度初始化，开包累计自本次更新起记录。服务端自动创建 web_weeks 表与统计列，旧版程序可继续读取原有字段。[分包说明](../docs/PLATFORMS.md)
+
 ## 本地试玩
 
 使用 Node.js 24.13.1 或兼容的新版本、Python 3.10 以上版本。仓库根目录执行下列命令。
@@ -48,6 +54,10 @@ npm run start:world
 | ranked / friends / drafts | 首场对战分别为排位、约战（含长码、复仇与再战）、同包论剑 |
 | copied | 在战书面板成功复制战书、擂台码或邀请链接的浏览器数，无法据此确认已发送 |
 
+新增的 `human_rank` 与 `bot_rank` 分别记录首战排位对手为真人和人机的人数。升级前已有的排位不回填对手类型，故两者之和可低于 ranked。
+
+战书分 `short`（同服六位码）和 `long`（跨端长码）。`_found` 是界面成功识别，`_accept` 是玩家点击接战，`_done` 由服务器成功结算记录。前两项为尽力上报，断网或拦截会漏计。每种格式每个阶段只计一次，不存战书、玩家名或对手 ID。匿名阶段标记不参与发奖。首次启动新版时对统计库补加空列，历史未知数据不冒充真人。
+
 按首个来源归因 72 小时。浏览器在本地保存一枚随机标识，过期后下次访问更换。换设备、清理浏览器或禁用存储会影响去重。统计库 `visits.sqlite` 只保存标识摘要、来源、首次访问时间、首战类型及编号摘要和阶段标记，不保存个人资料、战书内容、IP 或口令。访问时定期清理 30 天前的记录。首战以服务端结算为准，不要求看完动画。重试、练习、历练、回放及被动守擂均不计入。同一来源下用 guests / visits、first / entered、second / first 观察转化，同时看样本数。老玩家可能直接进入游戏。
 
 发布前用下文的临时存档和浏览器脚本检查登录、战书、结算、来源和回放。回退时切回前一版 Node 工作目录、Web 网关、入口文件和图卷，保留已有静态资源及存档。独立统计库可留在原处，旧版不会读取。切换前对账号库、擂台库和 QQ 库使用 SQLite 在线备份，含 WAL 的库不能只复制主文件。
@@ -64,7 +74,7 @@ npm run start:world
 
 ### 隔离验证
 
-在 `web/frontend` 运行 `node --test server/world.test.mjs toy/*.test.mjs` 和 `node server/qq-check.mjs`。安装 Chrome，并让 `PLAYWRIGHT_MODULE` 指向 Playwright 后，可运行 `node server/browser.mjs`。截图写入 `qa/`。在 Linux 完成双构建并安装 httpx 后，从仓库根目录运行 `python web/backend/check_world.py` 验证私有套接字、绑定和会话轮换。测试使用临时库。
+在 `web/frontend` 运行 `node --test server/*.test.mjs toy/*.test.mjs` 和 `node server/qq-check.mjs`。安装 Chrome，并让 `PLAYWRIGHT_MODULE` 指向 Playwright 后，可运行 `node server/browser.mjs`。截图写入 `qa/`。在 Linux 完成双构建并安装 httpx 后，从仓库根目录运行 `python web/backend/check_world.py` 验证私有套接字、绑定和会话轮换。测试使用临时库。
 
 ## QQ account access
 

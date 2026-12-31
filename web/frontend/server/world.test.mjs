@@ -231,7 +231,7 @@ test('72h first-touch cohorts count settlements once, never practice, replays or
  event('arena',{match:{id:1,ranked:true}})
  event('arena',{match:{id:1,ranked:true}})
  event('share')
- assert.deepEqual({...report(directory,72,now)[0]},{source:'bili1',visits:1,guests:1,entered:1,opened:1,first:1,ranked:1,friends:0,drafts:0,second:0,copied:1})
+ assert.deepEqual({...report(directory,72,now)[0]},{source:'bili1',visits:1,guests:1,entered:1,opened:1,first:1,ranked:1,friends:0,drafts:0,second:0,copied:1,human_rank:0,bot_rank:0,short_found:0,short_accept:0,short_done:0,long_found:0,long_accept:0,long_done:0})
  event('command',{save:{offlineReports:[{id:-2,practice:false}]}},['letter'])
  assert.equal(report(directory,72,now)[0].second,1)
  now+=73*3600_000
@@ -244,4 +244,35 @@ test('72h first-touch cohorts count settlements once, never practice, replays or
  visit.id='00000000-0000-4000-8000-000000000003'
  event('session')
  assert.equal(report(directory,24*40,now)[0].visits,1)
+})
+
+test('legacy visits migrate once, guest invitations count by format, ranked humans and bots stay distinct',async t=>{
+ const {DatabaseSync}=await import('node:sqlite')
+ const {funnel,report}=await import('./funnel.mjs')
+ const {rmSync}=await import('node:fs')
+ const directory=mkdtempSync(join(tmpdir(),'nf-invite-'))
+ const db=new DatabaseSync(join(directory,'visits.sqlite'))
+ let now=Date.now()
+ db.exec('CREATE TABLE visits(visitor TEXT PRIMARY KEY,source TEXT,landed INTEGER,guest INTEGER DEFAULT 0,entered INTEGER DEFAULT 0,opened INTEGER DEFAULT 0,first_kind TEXT,first_match TEXT,again INTEGER DEFAULT 0,copied INTEGER DEFAULT 0)')
+ db.prepare("INSERT INTO visits(visitor,source,landed,first_kind) VALUES('prior','exp1',?,'rank')").run(now)
+ db.close()
+ funnel(directory).close()
+ const tracker=funnel(directory,()=>now)
+ t.after(()=>{tracker.close();rmSync(directory,{recursive:true,force:true})})
+ for(const bot of [true,false]){
+  const visit={id:crypto.randomUUID(),source:'exp1'}
+  tracker.record('session',{visit},{account:{}})
+  tracker.record('arena',{visit},{match:{ranked:true,id:1,bot}})
+  tracker.record('arena',{visit},{match:{ranked:true,id:2,bot:!bot}})
+  for(const kind of ['short','long'])for(const step of ['found','accept','accept','done','bad']){
+   tracker.record('share',{visit,letter:{kind,step}},{})
+  }
+  tracker.record('arena',{visit,action:{op:'revenge'}},{match:{id:3}})
+  tracker.record('command',{visit,command:['letter']},{save:{offlineReports:[{id:-1,practice:true}]}})
+  if(bot)tracker.record('arena',{visit,action:{op:'challenge'}},{match:{id:4}})
+  else tracker.record('command',{visit,command:['letter']},{save:{offlineReports:[{id:-2}]}})
+ }
+ const row=report(directory,72,now)[0]
+ assert.deepEqual([row.ranked,row.human_rank,row.bot_rank,row.copied],[3,1,1,0])
+ for(const kind of ['short','long'])assert.deepEqual(['found','accept','done'].map(s=>row[kind+'_'+s]),[2,2,1])
 })

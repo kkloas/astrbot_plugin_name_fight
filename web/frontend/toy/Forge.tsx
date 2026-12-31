@@ -153,7 +153,7 @@ export function Forge({ hand, sound, confirm, origin, chosen, back, webName }: {
     <div className="selectedHero">
       <Portrait card={chosen}/>
       <div><b>{f.martialArt.name}</b> <Stars value={f.stars}/>
-        <small>已保留 · 取名不改变属性</small></div>
+        <small>{webName?'取名不改变武学和属性':'已保留 · 取名不改变属性'}</small></div>
       <button className="link" onClick={back}>返回选卡</button>
     </div>
     <div className="board" ref={board}>
@@ -165,7 +165,7 @@ export function Forge({ hand, sound, confirm, origin, chosen, back, webName }: {
           <div className="vacant" key={i}><SlotFrame/></div>;
       })}</div>
       <div className="recipe" aria-live="polite" aria-busy={waiting} title={compose(parts,profile?.nickname ?? '')}>
-        {waiting ? '正在读取昵称…' : parts.length ? compose(parts,shortID(profile?.nickname ?? '')) : '拾字入框，点框退回'}
+        {waiting ? '正在读取昵称…' : parts.length ? compose(parts,shortID(profile?.nickname ?? '')) : webName ? '点本名，或选两到三字' : '拾字入框，点框退回'}
       </div>
       <div className={'hand' + (falling ? ' falling' : '')}>
         <svg className="birds" viewBox="0 0 140 90" aria-hidden>
@@ -187,7 +187,7 @@ export function Forge({ hand, sound, confirm, origin, chosen, back, webName }: {
     {issue ? <div className="profileIssue" role="alert">
       <span>{issue}</span>
       <button onClick={()=>move(ID)}>重新获取</button>
-    </div> : <p className="hint">{hasId ? '可再选字搭配，点框退回' : '点「本名」读取昵称，或直接选两三个字'}</p>}
+    </div> : <p className="hint">{hasId ? '可再选字搭配，点框退回' : webName ? '「本名」使用江湖名，点框可退回' : '点「本名」读取昵称，或直接选两三个字'}</p>}
     <button className="primary" disabled={!valid || waiting} onClick={() => confirm(parts,profile)}>{label}</button>
     <small>确认即入侠客录，满员时可选择替换</small>
   </section>;

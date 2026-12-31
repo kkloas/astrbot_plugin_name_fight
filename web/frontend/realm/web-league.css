@@ -1,0 +1,111 @@
+.arena .leaguePower {
+  margin-left:auto;flex-shrink:0;color:#78532f;font:12px/1.4 system-ui,sans-serif;
+}
+.leaguePower b {font:bold 16px Georgia,serif;color:var(--red)}
+.webLeague {color:var(--ink);container-type:inline-size}
+.leagueBanner {
+  position:relative;isolation:isolate;overflow:hidden;background:#f9f5eb;color:#183c39;
+  border:4px double #8c6224;box-shadow:0 4px 12px #372e1a16;padding:6px 9px 7px;
+}
+.leagueBanner:before {
+  content:'';position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(#fff8,#fff4),var(--river) center bottom/cover;filter:grayscale(1);
+}
+.leagueRank,.leagueStats,.leagueMeta,.leaguePrizes,.leagueActions,.leagueHeading,.leagueHost,.leagueTabs {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+.leagueRank {min-height:70px;text-align:left;text-shadow:0 1px 2px #fff,0 0 6px #fff}
+.leagueRank .leagueCrest {width:58px;height:auto;flex:none;filter:drop-shadow(0 2px 2px #45270838)}
+.leagueBanner small {display:block;font:12px/1.4 system-ui,sans-serif;color:#544735}
+.leagueTitle b {
+  font:26px/1.25 brush,KaiTi,serif;letter-spacing:.04em;white-space:nowrap;color:#372a21;
+  text-shadow:0 1px 2px #fffaf0,0 0 6px #fffaf0;
+}
+.leagueTitle>div {height:4px;background:#5a442129;margin-top:4px}
+.leagueTitle i {height:100%;display:block;background:#235951}
+.leagueScore {margin-left:auto;text-align:right}
+.leagueScore button {
+  position:relative;border-radius:50%;border:1px solid #345650a6;color:var(--ink);
+  font:bold 15px Georgia,serif;width:20px;height:20px;margin-left:4px;
+}
+.leagueScore button:before {content:'';position:absolute;inset:-10px}
+.leagueScore b {font:bold 29px/1.2 Georgia,serif;color:var(--red);white-space:nowrap}
+.leagueStats {gap:0;margin-top:6px;border-block:var(--hairline);padding:5px 0;background:#fffaf0d9}
+.leagueStats>div {flex:1;line-height:1.55}
+.leagueStats>div:nth-child(2) {flex:1.48;border-inline:var(--hairline)}
+.leagueStats b {font:600 15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.leagueMeta,.leaguePrizes,.leagueActions,.leagueHeading,.leagueHost {
+  color:#634b30;font-size:13px;text-align:left;padding-inline:4px;
+}
+.leagueMeta button,.leagueHost button {flex:none;min-height:37px;font-weight:600;color:#204d45}
+.leagueMeta button span {font-size:16px}
+.leaguePrizes {color:#8c3d17;font-size:12px}
+.leagueActions {margin:5px 0}
+.leagueActions b {font:bold 20px Georgia,serif;color:var(--red)}
+.arena .leagueFind {
+  flex:1;gap:8px;min-height:46px;padding-right:8px;background:url('../public/assets/material/11_buttons/black_brush_button.png') center/100% 100% no-repeat;
+  color:#fff9e7;text-shadow:0 1px #15110e;font:22px/1 brush,KaiTi,serif;letter-spacing:.09em;
+}
+.leagueFind:before {content:'';width:7px;height:7px;transform:rotate(45deg);background:#d14d36;box-shadow:0 0 0 1px #eeaf7d}
+.leagueRows {border:var(--hairline);background:#fffbf1bd;box-shadow:0 3px 10px #372e1a0a}
+.leagueRows p,.webLeague .arenaDetails p,.leagueRules p {font-size:14px;line-height:1.65;margin:10px;text-wrap:pretty}
+.leagueRules p {text-align:left;color:#594d38}
+.leagueRules b {color:var(--ink)}
+.leagueHeading {min-height:36px;background:#e8dec655;padding:3px 9px;font-size:12px}
+.leagueHeading b {font:600 16px KaiTi,serif;color:var(--ink)}
+.webLeague .rankRow {padding:5px 8px;min-height:59px;gap:7px}
+.webLeague .rankRow .portrait {width:37px;height:39px}
+.webLeague .rankRow i {
+  flex-shrink:0;width:24px;min-height:26px;display:grid;place-items:center;font:bold 14px Georgia,serif;
+}
+.webLeague .rankRow i:is([data-place="1"],[data-place="2"],[data-place="3"]) {
+  color:#fffaf0;clip-path:polygon(50% 0,100% 13%,100% 80%,50% 100%,0 80%,0 13%);
+}
+.webLeague .rankRow i[data-place="1"] {background:linear-gradient(140deg,#985411,#d29d43)}
+.webLeague .rankRow i[data-place="2"] {background:linear-gradient(140deg,#47615b,#8e9d98)}
+.webLeague .rankRow i[data-place="3"] {background:linear-gradient(140deg,#8d4621,#bf825a)}
+.webLeague .rankRow strong {text-align:right;white-space:nowrap;font:bold 16px Georgia,serif;color:var(--red)}
+.webLeague .rankId {margin-top:1px;font:12px system-ui,sans-serif;color:#185852}
+.webLeague .rankRow .leagueDuel,.webLeague [data-mine=true] .rankRow>span {
+  flex:none;width:50px;min-height:39px;font:600 14px/1.3 system-ui,sans-serif;text-align:center;
+}
+.webLeague .rankRow .leagueDuel {border:1px solid #c6ac85;background:#fff9ec85;color:#695432}
+.webLeague .rankRow .leagueDuel[data-active=true] {
+  background:#a02c18;color:#fff8e1;border:3px double #d1a477;box-shadow:0 2px 4px #52170b26;
+}
+.webLeague [data-mine=true] .rankRow {background:#9b2b160c}
+.webLeague [data-mine=true] .rankRow>span {color:var(--red);display:grid;place-items:center}
+.webLeague .leagueConsent {color:#7d2d1d}
+.leagueHost {margin-top:5px;font-size:12px}
+.leagueHost button {color:var(--red);font-size:14px}
+.leagueTabs {gap:0;border:var(--hairline);margin-bottom:8px;background:#f9efda99}
+.leagueTabs button {flex:1;min-height:42px;font:600 17px KaiTi,serif;position:relative}
+.leagueTabs [aria-pressed=true] {background:#204b43;color:#fff7dc}
+.leagueTabs [aria-pressed=true]:after {
+  content:'';position:absolute;width:7px;height:7px;bottom:-4px;left:calc(50% - 3px);background:#dcb46e;transform:rotate(45deg);
+}
+@media (min-width:601px) and (max-height:930px) {
+  .shell>main:has(.webLeague) {padding-block:6px}
+  .webLeague .leagueRank {min-height:62px}
+  .webLeague .leagueStats {margin-top:3px;padding-block:3px}
+  .webLeague .rankRow {min-height:54px}
+}
+@container (max-width:365px) {
+  .leagueRank {gap:6px;min-height:61px}
+  .leagueRank .leagueCrest {width:48px}
+  .leagueTitle b {font-size:22px}
+  .leagueScore b {font-size:23px}
+  .leagueStats b {font-size:13px}
+  .webLeague .rankRow {gap:5px;padding-inline:6px}
+  .webLeague .rankRow .leagueDuel,.webLeague [data-mine=true] .rankRow>span {width:45px}
+}
+@container (max-width:318px) {
+  .leagueRank .leagueCrest {width:39px}
+  .leagueTitle b {font-size:19px}
+  .leagueScore b {font-size:21px}
+  .webLeague .rankRow .portrait {width:29px;height:32px}
+  .webLeague .rankRow i {width:19px}
+  .webLeague .rankRow strong {font-size:14px}
+  .leagueBanner {padding-inline:6px}
+  .leagueMeta {font-size:12px}
+}

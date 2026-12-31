@@ -82,6 +82,7 @@ export type Lobby = {
   sky:Entry[]; playedBots:string[];
   recent: RecordLine[]; lists: Entry[][]; place: number[];
   awards:Awards; completed:string[]; daysLeft:number; peak:number;
+  weekly?:{earned:number; played:boolean; projected:number};
   pool:string[]; pick?:string; defense:{games:number; wins:number};
   summary?:{losses:number; longest:number; points:number; xp:number; rated:number; rivals:number; delta:number};
   archivedUnread?:number; nearby?:Stand[];

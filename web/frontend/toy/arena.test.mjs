@@ -98,6 +98,101 @@ test('ticket lookup matches the lobby for just this pair, in both directions and
   }
 });
 
+test('Web previews ranked rivals before enlistment, keeps human boards and grants one daily bonus',t=>{
+  let now=Date.UTC(2026,11,21,15,59);
+  const s=createArena(':memory:',()=>now,()=>0,{web:true});t.after(()=>s.close());
+  const target=recruit(s,'guard',a);
+  const ready=lobby(s,'web');
+  assert.equal(ready.stand,undefined);
+  assert.equal(ready.opponents[0].ticket,target);
+  assert.equal(ready.nearby[0].ticket,target);
+  assert.ok(ready.opponents.slice(1).every(o=>o.bot));
+  assert.equal(ready.lists[5][0].eligible,true);
+  const q={op:'rank',card:b,target,request:'web-rank-01'};
+  assert.throws(()=>s.request('web',q),/守擂/);
+  q.ticket=recruit(s,'web',b);
+  const first=s.request('web',q);
+  assert.equal(first.match.victor,'a');
+  assert.equal(first.lobby.coins,40);
+  assert.equal(first.lobby.awards.packs,2);
+  assert.ok(first.match.gifts.some(g=>g.includes('首胜') && g.includes('积分 +20')));
+  assert.deepEqual(s.request('web',q),first);
+  assert.equal(first.lobby.lists[5].find(r=>r.ticket===target).eligible,false);
+  assert.equal(first.lobby.sky.length,0);
+  assert.equal(s.totals('web').lastHumanWinAt,now);
+  assert.equal(s.totals('guard').lastRankAt,0);
+  for (let i=2;i<=3;i++) {
+    const next=recruit(s,'other'+i,a);
+    const win=s.request('web',{...q,target:next,request:'web-rank-0'+i});
+    assert.equal(win.lobby.coins,i===2?60:110);
+    assert.ok(!win.match.gifts.some(g=>g.includes('首胜')));
+  }
+  const sky=lobby(s,'viewer').sky;
+  assert.equal(sky.length,1);
+  assert.equal(sky[0].place,1);
+  assert.equal(sky[0].ticket,q.ticket);
+  assert.equal(sky[0].eligible,true);
+  now+=60000;
+  const freshTarget=recruit(s,'other4',a);
+  const tomorrow=s.request('web',{...q,target:freshTarget,request:'web-rank-04'});
+  assert.equal(tomorrow.lobby.coins,150);
+  assert.equal(s.totals('web').activeRanks,4);
+  assert.equal(s.totals('web').lastRankAt,now);
+});
+
+test('Web weekly awards use Beijing Monday and the closing score, persist once, and require active play',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'web-week-')), path=join(dir,'arena.sqlite');
+  let now=Date.UTC(2027,0,10,15,59);
+  const clock=()=>now, start=()=>createArena(path,clock,()=>0,{web:true});
+  let s=createArena(path,clock,()=>0);
+  t.after(()=>{s.close();rmSync(dir,{recursive:true,force:true})});
+  const ticket=recruit(s,'active',b), target=recruit(s,'defense',a);
+  const db=new DatabaseSync(path);
+  db.exec('UPDATE players SET rating=1390,peak=1390');
+  db.close();
+  const legacy=s.request('active',{op:'rank',ticket,target,card:b,request:'legacy-1'}).lobby;
+  assert.equal(legacy.coins,20);
+  assert.equal(legacy.rating,1422);
+  s.close();
+  s=start();
+  assert.equal(lobby(s,'active').coins,20);
+  assert.deepEqual(lobby(s,'active').weekly,{earned:0,projected:60,played:true});
+  now+=60000;
+  assert.equal(s.totals('active').coins,80);
+  const next=lobby(s,'active');
+  assert.equal(next.games,0);
+  assert.equal(next.coins,80);
+  assert.deepEqual(next.weekly,{earned:60,projected:50,played:false});
+  assert.equal(lobby(s,'defense').weekly.earned,0);
+  s.close();
+  s=start();
+  assert.equal(s.totals('active').coins,80);
+  assert.equal(s.totals('active').activeRanks,1);
+  now+=7*86400000;
+  assert.equal(lobby(s,'active').weekly.earned,0);
+  assert.equal(s.totals('active').coins,80);
+});
+
+test('Web defensive rating updates affect weekly prizes, and friendly revenge only counts for honors',t=>{
+  let now=Date.UTC(2026,11,27,15,59);
+  const s=createArena(':memory:',()=>now,()=>0,{web:true});t.after(()=>s.close());
+  const mine=recruit(s,'me',a), target=recruit(s,'other',b), third=recruit(s,'third',a);
+  const first=s.request('me',{op:'rank',ticket:mine,target,request:'web-loss-1'});
+  assert.equal(first.lobby.weekly.projected,30);
+  const next=s.request('third',{op:'rank',ticket:third,target:mine,request:'web-play-2'});
+  assert.equal(next.match.victor,'b');
+  assert.equal(lobby(s,'me').weekly.projected,40);
+  assert.equal(s.totals('me').lastHumanWinAt,0);
+  const rematch=s.request('me',{op:'revenge',battle:next.match.id,card:b,request:'web-payback'});
+  assert.equal(rematch.match.victor,'a');
+  assert.equal(s.totals('me').wonRevenge,true);
+  assert.equal(s.totals('me').activeRanks,1);
+  now+=60000;
+  const paid=lobby(s,'me');
+  assert.equal(paid.weekly.earned,40);
+  assert.equal(paid.coins,rematch.lobby.coins+40);
+});
+
 test('rank requires an explicit eligible opponent, one Elo update per pair per day',t=>{
   let now=Date.UTC(2026,11,21,15,59);
   const s=createArena(':memory:',()=>now,()=>0);t.after(()=>s.close());

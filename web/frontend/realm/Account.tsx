@@ -135,7 +135,7 @@ export function Wings({account,save,arena,playing,accountOpen,jump,select}:{play
   <div className="standing"><span>胜场 {l?.wins??0}</span><span>今日可战 {l?.remaining??'—'} 场</span></div>
   <button className="ticket" onClick={()=>jump('战书')}>{l?.stand?'擂台码　'+l.stand.ticket:'接战书'}　›</button>
   <h3>恩怨录 <button onClick={()=>jump('恩怨录')}>全部 ›</button></h3>
-  {!l?.recent.length&&<p>摆下擂台后，即使离线也能收到挑战。战报会留在这里。</p>}
+  {!l?.recent.length&&<p>首次排位确认后，离线也能应战。战报会留在这里。</p>}
   {l?.recent.slice(0,4).map(r=><button className="bout" key={r.id} onClick={()=>jump('恩怨录')}><b>{!r.victor?'平':r.victor===r.side?'胜':'负'}</b>{displayName(rankedOpponent(r.side==='a'?r.b:r.a)!)}<small>{r.ranked?'排位':'约战'}</small></button>)}
   <button className="leader" onClick={()=>jump('英雄榜')}>查看英雄榜　›</button></>}
  </aside>

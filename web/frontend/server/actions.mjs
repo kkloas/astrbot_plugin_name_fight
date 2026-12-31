@@ -1,3 +1,4 @@
+import {medals,tasks,beijingDay,freshDay,progress} from '../realm/honor.ts'
 import * as game from '../toy/game.ts'
 import * as p from '../toy/progress.ts'
 import * as journey from '../toy/pve.ts'
@@ -9,6 +10,47 @@ export class Refusal extends Error {
 export function requireRule(ok,message='操作无效，请刷新后重试',status=400){
   if(!ok)throw new Refusal(message,status)
 }
+// Old saves have no draw history. Grant only what the retained roster proves.
+function mark(h,key){
+  if(!h.earned.includes(key))h.earned.push(key)
+}
+function recordRoster(h,heroes){
+  for(const hero of heroes){
+    const f=game.fighter(hero)
+    if(!h.arts.includes(f.martialArt.id))h.arts.push(f.martialArt.id)
+    if(hero.ascended)mark(h,'rise')
+    else if(f.stars===6)mark(h,'born')
+  }
+}
+export function initHonor(s,day=beijingDay()){
+  if(!s.honor){
+    const h=s.honor={...freshDay(day),opens:0,arts:[],earned:[],claimed:[],title:''}
+    if(s.pending||s.summon||s.forged||s.heroes.length)mark(h,'first')
+    recordRoster(h,s.heroes)
+  }
+  if(s.honor.day<day)Object.assign(s.honor,freshDay(day))
+  return s.honor
+}
+function recordDraw(h,cards){
+  h.opens++
+  h.daily.open=1
+  mark(h,'first')
+  const stars=cards.map(c=>game.fighter(c).stars)
+  if(stars.includes(5))mark(h,'lucky')
+  if(stars.includes(6))mark(h,'born')
+  if(stars.filter(v=>v>=5).length>=2)mark(h,'double')
+}
+function collect(s,h,key,day){
+  const medal=medals.find(([k])=>k===key)
+  const item=medal||tasks.find(([k])=>k===key)
+  requireRule(item&&progress(h,key)>=item[5],'尚未达成此项条件')
+  requireRule(medal||day===h.day,'今日任务已更新，请重新查看')
+  const paid=medal?h.claimed:h.paid
+  requireRule(!paid.includes(key),'奖励已领取')
+  paid.push(key)
+  s.coins+=item[3]
+  return item[1]+' · 积分 +'+item[3]
+}
 const index=(i,n)=>Number.isInteger(i)&&i>=0&&i<n
 // Only game commands cross the boundary. No save, rewards, random seed or roster from the browser.
 export function apply(player,s,command,lobby){
@@ -16,17 +58,30 @@ export function apply(player,s,command,lobby){
   const [op,a,b,c]=command
   const hero=s.heroes[s.active]
   p.refresh(s);p.visit(s)
+  const h=initHonor(s)
+  const bag={...s.bag}
   let message,report
   switch(op){
+    case 'honor':message=collect(s,h,a,b);break
+    case 'wear':{
+      const medal=medals.find(([k])=>k===a)
+      requireRule(medal&&h.claimed.includes(a),'请先领取此项成就')
+      h.title=h.title===medal[1]?'':medal[1]
+      message=h.title?'已佩戴「'+h.title+'」':'已卸下称号'
+      break
+    }
     case 'sign':message=p.sign(s);break
     case 'buyPack':message=p.buyPack(s);break
     case 'buy':requireRule(p.itemKeys.includes(a));message=p.buy(s,a);break
     case 'restore':message=p.restore(s);break
-    case 'open':
+    case 'open':{
       requireRule(p.packModes.includes(a)&&(!b||Object.hasOwn(game.focusLabels,b)))
+      const existing=a==='special'?s.summon:s.pending
       p.openPack(s,a,b||'atk')
       requireRule(a==='special'?s.summon:s.pending?.kind===a,'请检查等级、侠客包或积分')
+      if(!existing)recordDraw(h,a==='special'?[s.summon]:s.pending.cards)
       break
+    }
     case 'name':
       requireRule(b===true?s.summon:index(a,s.pending?.cards.length))
       p.beginNaming(s,a,b===true);break
@@ -79,6 +134,7 @@ export function apply(player,s,command,lobby){
       requireRule(index(a,journey.stages.length)&&index(b,2))
       const result=journey.challenge(s,a,b,!!c)
       requireRule(result,'请检查体力、关卡和出战队伍')
+      h.daily.journey=Math.min(3,h.daily.journey+1)
       if(c)message=result.text
       else{
         const kind=journey.stages[a].kind
@@ -104,10 +160,16 @@ export function apply(player,s,command,lobby){
       break
     case 'credit':{
       const totals=lobby()
+      if(totals.lastRankAt&&beijingDay(totals.lastRankAt)===h.day)h.daily.fight=1
+      if(totals.lastHumanWinAt)mark(h,'win')
+      if(totals.wonRevenge)mark(h,'revenge')
       if(p.needsCredit(s,totals))message=p.creditArena(s,totals)
       break
     }
     default:throw new Refusal('不支持的指令')
   }
+  if(['forge','join','breakthrough','reroll','choose'].includes(op))recordRoster(h,s.heroes)
+  if(['star_exp_pill_s','star_exp_pill_m','breakthrough_pill','martial_token_choice','martial_token_basic','martial_token_type']
+    .some(key=>s.bag[key]<bag[key]))h.daily.train=1
   return {message,report}
 }

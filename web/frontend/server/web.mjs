@@ -6,7 +6,7 @@ import {funnel} from './funnel.mjs'
 import {accounts,lifetime} from './accounts.mjs'
 import {Refusal,requireRule as check} from './actions.mjs'
 const root=fileURLToPath(new URL('../dist-web/',import.meta.url))
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.ttf':'font/ttf','.woff':'font/woff','.mp3':'audio/mpeg','.wav':'audio/wav','.svg':'image/svg+xml','.txt':'text/plain'}
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.ttf':'font/ttf','.woff':'font/woff','.woff2':'font/woff2','.mp3':'audio/mpeg','.wav':'audio/wav','.svg':'image/svg+xml','.txt':'text/plain'}
 
 const qqCookies=req=>(req.headers.cookie||'').split(';').map(v=>v.trim()).filter(v=>/^nfight-(session|device)=/.test(v)).join('; ')
 export function start({port=8410,qqPort=8411,directory=resolve('../../local-data'),webDir=root,adapters={},socketPath,publicOrigin}={}){

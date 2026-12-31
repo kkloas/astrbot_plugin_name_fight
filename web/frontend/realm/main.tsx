@@ -22,7 +22,9 @@ import '../toy/shop.css';
 import Arena, { Newcomer } from '../toy/Arena';
 import { Forge, Result } from '../toy/Forge';
 import { followSafeArea } from '../toy/platform';
-import { call, visitInfo, type World, type Outcome, type Commit, RemoteError } from './client';
+import { Honors, honorInfo } from './Honors';
+import { WebLeague } from './WebLeague';
+import { call, trackLetter, visitInfo, type World, type Outcome, type Commit, RemoteError } from './client';
 import { Gate, Account, Wings } from './Account';
 import { useScenery } from '../toy/artwork';
 import '../toy/mobile.css';
@@ -84,7 +86,7 @@ function Share({ hero, openArena, ticket }: { hero: Hero; openArena?: ()=>void; 
 
 const tabs = ['pack','hero','journey','duel','shop'] as const;
 type Screen = typeof tabs[number] | 'choose' | 'name' | 'battle' | 'forge' | 'result' | 'admitted';
-const titles = { account:'江湖账号', path:'初入江湖', mix: '设置', odds:'开包概率', demo: '演武回放', rules: '江湖玩法', share: '江湖战书', replace: '替换侠客', train: '培养侠客', mirror: '易容镜',
+const titles = { honors:'江湖成就', account:'江湖账号', path:'初入江湖', mix: '设置', odds:'开包概率', demo: '演武回放', rules: '江湖玩法', share: '江湖战书', replace: '替换侠客', train: '培养侠客', mirror: '易容镜',
   team: '出战顺序', discard: '放弃本包', abandon: '放弃特殊召唤', release: '放弃侠客', level: '等级提升' };
 type Dialog = keyof typeof titles | '';
 function App({ save:initial, account, rev }: World) {
@@ -301,6 +303,7 @@ function App({ save:initial, account, rev }: World) {
   }
   function close() {
     if (modal === 'level') setAwarded(0);
+    if (modal === 'honors') setNotice('');
     setModal('');
   }
   function chooseDestination(destination: Destination) {
@@ -335,13 +338,15 @@ function App({ save:initial, account, rev }: World) {
     }}>{heroes.length===slots?'暂不替换':'稍后再选'}</button>
     <button className="link" onClick={()=>{setNotice('');setModal('abandon');}}>放弃此侠客</button>
   </div>;
+  const honors=honorInfo(save);
+  const revealHonors=!['battle','choose','forge','name','result'].includes(screen) && !save.pending;
   const ranked=!!(save.soloRank?.recent.length || save.soloRank?.games || arena.lobby?.games);
   const milestones = [
     {label:'初入江湖', tip:'开包取名，招募第一位侠客', done:!!hero},
     {label:'初试锋芒', tip:'完成一次历练，胜负都算', done:!!(save.firstJourney || save.trainedToday || Object.keys(save.stars).length)},
     {label:'小有名气', tip:'升到 '+packLevels.five+' 级，解锁五连', done:canOpen(save,'five')},
     {label:'集结群侠', tip:'升到 '+packLevels.ten+' 级，解锁十连', done:canOpen(save,'ten')},
-    {label:'名动江湖', tip:'摆下擂台，完成首次排位', done:ranked},
+    {label:'名动江湖', tip:'选一位对手，完成首次排位', done:ranked},
   ];
   const goal=milestones.findIndex(m=>!m.done);
   function followPath() {
@@ -366,8 +371,9 @@ function App({ save:initial, account, rev }: World) {
     <Wings playing={playing} account={account} save={save} arena={arena} accountOpen={()=>setModal('account')} jump={tab=>{arena.setTab(tab);go('duel')}} select={i=>{void commit('select',i);go('hero')}}/>
     <header>
       <div className="brand"><span className="seal">名</span><div>名战江湖<small className={syncLabel?'syncLabel':''} role="status">
-        <span className="signature">{syncLabel||'NAME FIGHT'}</span>
+        <span className={honors.title&&!syncLabel?'wearTitle':'signature'}>{syncLabel||honors.title||'NAME FIGHT'}</span>
       </small></div></div>
+      <button className="rules honorGate" aria-label="江湖成就" disabled={!revealHonors||busy} onClick={()=>{setNotice('');setModal('honors')}}>成就{revealHonors&&honors.payable&&<i aria-hidden/>}</button>
       <button className="rules accountBtn" onClick={()=>setModal('account')}>账号</button>
       <button className="rules sound"  onClick={() => setModal('mix')}><Icon id="settings" />设置</button>
       <button className="rules" onClick={() => setModal('rules')}><Icon id="help" />玩法</button>
@@ -425,7 +431,7 @@ function App({ save:initial, account, rev }: World) {
       {screen === 'duel' && !hero && <Newcomer watch={watchLetter} reconnect={arena.reconnect} online={arena.online && !!arena.lobby} invitation={invitation} recruit={ticket=>{
         setInvitation(ticket);commit('invite',ticket);go('pack');
       }}/>}
-      {screen === 'duel' && hero && <Arena weekly={weekly} human={human} heroes={heroes} active={active} client={arena}
+      {screen === 'duel' && hero && <Arena league={WebLeague} trackLetter={trackLetter} weekly={weekly} human={human} heroes={heroes} active={active} client={arena}
         offline={save.offlineReports} invitation={invitation} clearInvitation={()=>setInvitation('')}
         select={i=>commit('select',i)} start={start} simulate={simulate} share={share} play={playMatch} />}
       {screen === 'journey' && <Journey {...props} stage={stage} select={setStage} start={run} summon={summon}
@@ -444,7 +450,14 @@ function App({ save:initial, account, rev }: World) {
         aria-current={(s === screen || s==='hero' && screen==='admitted' || (i === 0 && ['choose','name','forge','result'].includes(screen))) ? 'page' : undefined}
         onClick={() => s==='duel'?openDuel():go(s)}><Icon id={s} />{s==='duel' && !!(arena.lobby?.unread||human.unread.length) && <i aria-hidden className="duelDot"/>}{['开卡包','侠客录','历练','擂台','商店'][i]}</button>)}</nav>}
     {human.panel&&<HumanDialog key={human.panel.type} h={human} heroes={heroes} active={active}/>}
-    {modal && <Modal key={modal} title={titles[modal]} close={close}>
+    {modal==='honors' && <Honors save={save} commit={commit} close={close} notice={notice} busy={busy}
+      act={key=>{
+        if(key==='open'||!hero)go('pack');
+        else if(key==='train')setModal('train');
+        else if(key==='journey')chooseDestination('journey');
+        else {arena.setTab('排位');go('duel')}
+      }}/>}
+    {modal && modal!=='honors' && <Modal key={modal} title={titles[modal]} close={close}>
       {notice && <div role="status" className="feedback">{notice}</div>}
       {modal === 'level' && <div className="promotion"><strong>Lv.{save.level}</strong>
         <div className="gift"/><p>升级奖励 · 侠客包 ×{awarded} 已到账</p>
@@ -490,8 +503,8 @@ function App({ save:initial, account, rev }: World) {
         <p><b>培养</b>　用星尘丹逐级提升半星，达到 {breakthroughLevel} 级后，五星用破境丹升六星。六维的白、绿、蓝、紫、金、红表示每项属性的强弱。点击属性图上方的功法名可查看招式和加成。</p>
         <p><b>战书</b>　{arena.online?'可复制六位擂台码给好友，约战后双方都能看战报。':'当前可将侠客长码发给好友，好友粘贴即可切磋。'}粘贴战书可还原好友分享时的阵容。结算或恩怨录中可复制战报，好友粘贴后可回看并约战。每天前 {duelLimit} 场可领切磋奖励。练习不计战绩和奖励。本名对手匿名显示。进度保存在当前江湖号。</p>
         <p><b>行动条</b>　血条下方的金条显示行动进度。速度越高，蓄势越快。行动值达到 100 即可出手，每次消耗 100，多出的部分保留到下一次。</p>
-        <p><b>英雄榜</b>　天榜按赛季排位分排序。摆擂并主动完成三场定段后上榜。榜上模拟不限次数，不计分、不记战绩、不发奖励。计分挑战请到排位页，双方分差最多 100 分。</p>
-        {arena.online ? <p><b>论剑</b>　独立选择出战和守擂侠客。联机摆擂七天，优先推荐分差 50 以内的真人，其次是分差 100 以内的真人，同一范围优先同段。人选不足时由相近分数的人机补位。人机与真人同上天榜，挑战人机正常计分和发奖，人机分数固定。排位先选对手再确认，初始 1200 分，主动出战前三场定段，K 为 64，之后为 40。每天主动排位 10 次，双方每天只计分一次。守擂不扣主动次数，每日前五场守擂排位计分，失利扣分减半。周榜连胜每天每对玩家只统计首次交手。约战、复仇和同包论剑不改 Elo。每 28 天赛季更新，分数向 1200 回调一半。守擂胜奖 5 积分、5 阅历，每天最多 20 次。每次新战重新判定，恩怨录可回放原局。</p> : <>
+        <p><b>英雄榜</b>　论剑榜按守擂真人的赛季排位分排序，主动打满三场后上榜。战力榜展示当前守将战力，未定段也能上榜。榜上模拟不限次数，不计分、不记战绩、不发奖励。榜上点「挑战」可直接交手，也可到排位页寻找对手。双方分差最多 100 分。</p>
+        {arena.online ? <p><b>论剑</b>　首次排位确认后自动守擂七天，也可提前撤擂。出战和守擂侠客可以不同。每日主动排位首胜额外得 20 积分。上周主动排位过，本周按上周段位获 20 至 80 积分。优先推荐分差 50 以内的真人，其次是分差 100 以内的真人，同一范围优先同段。人选不足时由相近分数的人机补位。人机仅参与综合天榜，挑战人机正常计分和发奖，人机分数固定。排位先选对手再确认，初始 1200 分，主动出战前三场定段，K 为 64，之后为 40。每天主动排位 10 次，双方每天只计分一次。守擂不扣主动次数，每日前五场守擂排位计分，失利扣分减半。周榜连胜每天每对玩家只统计首次交手。约战、复仇和同包论剑不改 Elo。每 28 天赛季更新，分数向 1200 回调一半。守擂胜奖 5 积分、5 阅历，每天最多 20 次。每次新战重新判定，恩怨录可回放原局。</p> : <>
           <p><b>本地排位</b>　选好守将，摆下擂台，从千名人机中选择对手。出战与守擂侠客可以不同。初始 1200 分，前三场定段，每天最多 10 场，同一对手每天限一次。每 28 天更新赛季，积分和战报记在自己的存档中。</p>
           {human.enabled&&<p><b>真人论剑</b>　在排位页确认本周守将，出战可换人。每日先后挑战两位不同擂主，各记一场，胜 3、平 2、负 1 分。复仇共用这两次机会，重复挑战只切磋。独立计分，不扣排位次数，不发奖励。守将和计分战报随榜单公开，周榜和日榜各读取前 100 人。恩怨录可查看当日在榜战报、复仇或回敬，未读标记只存本机。同步需几秒，可手动刷新。北京时间零点换日，周一换将。</p>}
           <p><b>好友切磋</b>　通过战书长码挑战好友的侠客。长码切磋的战报需手动分享。</p>

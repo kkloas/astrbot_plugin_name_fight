@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>名战江湖 · 玩法图卷 | Name Fight</title>
-<meta name="description" content="一名一侠，一纸战书。看看名战江湖怎样选侠、摆擂、与朋友切磋。">
+<meta name="description" content="一名一侠，一纸战书。看看名战江湖怎样选侠、论剑、与朋友切磋。">
 <style>
 @font-face{font-family:brush;src:url(brush.ttf);font-display:swap}
 *{box-sizing:border-box}
@@ -61,17 +61,17 @@ button{padding:6px 10px}.links{font-size:14px;gap:14px}.cta{padding:10px 20px}
 <div><p class="kicker">武 林 图 卷　／　WEB</p><h1>名战江湖</h1>
 <p class="intro">以名入武林，凭一纸战书论高下</p>
 <div class="links"><a class="cta" href="/">进入江湖　→</a><a href="#guide">初入江湖 ↓</a></div></div>
-<div class="fan"><img src="realm-pick.jpg" alt="三选一挑选侠客"><img src="realm-battle.jpg" alt="七伤拳对醉仙八式"><img src="realm-rank.jpg" alt="排位守擂与对手列表"></div>
+<div class="fan"><img src="realm-pick.jpg" alt="三选一挑选侠客"><img src="realm-battle.jpg" alt="排位对决实机"><img src="realm-rank.jpg" alt="排位守擂与对手列表"></div>
 </div></div>
 <main>
 <section id="guide"><p class="kicker">卷 一　／　初入江湖</p><h2>从开包到第一场对决</h2>
 <div class="steps">
 <article><span class="kicker">01</span><h3>择一位侠客</h3><p>游客也能开包。翻开三张侠客牌，比较六维与武功，留下心仪的一位。用本名或手选汉字取名，再去侠客录看他的招式。</p></article>
-<article><span class="kicker">02</span><h3>摆下擂台</h3><p>进入「擂台 → 排位」，选定守将。你离线后，其他玩家照样能来挑战。主动打满三场定段，天榜上就有了你的位置。</p></article>
+<article><span class="kicker">02</span><h3>天下论剑</h3><p>在「擂台 → 排位」选对手，首次确认后自动守擂。三战定段，论剑榜比排位分，战力榜看守将。每日首胜额外得 20 积分。</p></article>
 <article><span class="kicker">03</span><h3>寄一封战书</h3><p>把六位码发给同服好友，约一场不改排位分的切磋。与虎扑、哔哩哔哩 Toy 的朋友过招，用战书长码，打完还能分享 NF3 战报。</p></article>
 </div></section>
 <section class="gallery"><p class="kicker">卷 二　／　实机留影</p><h2>回看这一战</h2>
-<nav aria-label="实机截图"><button aria-pressed="true" data-shot="history">恩怨录</button><button aria-pressed="false" data-shot="draw">开卡包</button><button aria-pressed="false" data-shot="entry">游客试玩</button></nav>
+<nav aria-label="实机截图"><button aria-pressed="true" data-shot="history">恩怨录</button><button aria-pressed="false" data-shot="honors">江湖成就</button><button aria-pressed="false" data-shot="league">天下论剑</button><button aria-pressed="false" data-shot="draw">开卡包</button><button aria-pressed="false" data-shot="entry">游客试玩</button></nav>
 <a id="full" href="realm-history.jpg"><img id="screen" src="realm-history.jpg" alt="桌面版擂台恩怨录" loading="lazy"></a>
 <p class="caption" aria-live="polite">错过守擂也无妨。从恩怨录点开回放，看清决定胜负的那一招。</p></section>
 <section class="end"><p class="kicker">卷 三　／　再会有期</p><h2>留住你的江湖</h2>
@@ -81,7 +81,7 @@ button{padding:6px 10px}.links{font-size:14px;gap:14px}.cta{padding:10px 20px}
 </main>
 <footer><span>名战江湖 · Name Fight</span><a href="https://github.com/kkloas/astrbot_plugin_name_fight">AstrBot 插件与使用说明 ↗</a></footer>
 <script>
-const captions={history:'错过守擂也无妨。从恩怨录点开回放，看清决定胜负的那一招。',draw:'开包后点击任意一张牌，查看武学、内功、轻功和六维。',entry:'点「游客试玩」免注册开包，取名后即可打擂。想继续群里的进度，点「QQ 旧侠客与世界首领」。'}
+const captions={honors:'开包、习武、真人获胜都能解锁成就。佩戴称号，把江湖经历写在名下。',league:'点「寻找对手」，挑一位真人或人机过招。主动打满三场定段，离线也能应战。',history:'错过守擂也无妨。从恩怨录点开回放，看清决定胜负的那一招。',draw:'开包后点击任意一张牌，查看武学、内功、轻功和六维。',entry:'点「游客试玩」免注册开包，取名后即可打擂。想继续群里的进度，点「QQ 旧侠客与世界首领」。'}
 const buttons=document.querySelectorAll('button')
 for(const b of buttons)b.onclick=()=>{
  for(const item of buttons)item.setAttribute('aria-pressed',String(item===b))

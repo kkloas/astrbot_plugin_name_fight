@@ -6,9 +6,11 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { battleVersion, decode, duel, draw, code, power, rankedOpponent } from './game.ts';
 import { fixedOpponents, fixedByTicket, fillOpponents, nearbyHumans, skyBoard } from './bots.ts';
-import { defenseLimit, defendedRating, eloPair, initialRating, inRankRange, rankRange, rankedLimit, boards, milestones, placements, dateIndex, seasonStart, seasonRating, prizeFor, promotion, battleReward } from './ladder.ts';
+import { defenseLimit, defendedRating, eloPair, initialRating, inRankRange, rankRange, rankedLimit, boards, milestones, placements, dateIndex, seasonStart, seasonRating, tier, prizeFor, promotion, battleReward } from './ladder.ts';
 
 const day = 86400000;
+const mondayOf = d => d-(d+3)%7;
+const weeklyPrize = rating => 20+tier(rating).index*10;
 const fixedById=new Map(fixedOpponents.map(row=>[row.id,row]));
 const cents = n => Number(n.toFixed(2));
 class RuleError extends Error {}
@@ -30,7 +32,7 @@ function view(row,id) {
     xp:a?row.xp:row.bonus,revenge:!!row.revenge};
 }
 
-export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>randomInt(2**32)) {
+export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>randomInt(2**32), {web=false}={}) {
   const db = new DatabaseSync(filename);
   if (filename !== ':memory:') {
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
@@ -91,6 +93,33 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
     CREATE TABLE IF NOT EXISTS picks(day INTEGER,uid INTEGER,card TEXT,PRIMARY KEY(day,uid));
     CREATE INDEX IF NOT EXISTS pairs ON battles(attacker,defender,day);
   `);
+  if (web) {
+    // Freeze each week's closing score independently of the 28-day season rollover.
+    // Seed only the active week on upgrade, without issuing historical rewards.
+    db.exec(`CREATE TABLE IF NOT EXISTS web_weeks(
+      uid INTEGER, monday INTEGER, rating REAL NOT NULL, paid INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(uid,monday)
+    )`);
+    const d=dateIndex(clock()), monday=mondayOf(d);
+    run(`INSERT OR IGNORE INTO web_weeks(uid,monday,rating)
+      SELECT DISTINCT p.id,?,p.rating FROM battles b JOIN players p ON p.id=b.attacker
+      WHERE b.day BETWEEN ? AND ? AND b.ranked=1`,monday,monday,d);
+  }
+  // This and the cumulative player credit run in the same immediate transaction.
+  function payWeek(owner,d) {
+    const previous=mondayOf(d)-7;
+    const row=one(`SELECT w.uid,w.rating FROM web_weeks w JOIN players p ON p.id=w.uid
+      WHERE p.owner=? AND w.monday=? AND w.paid=0`,owner,previous);
+    if (!row) return;
+    const points=weeklyPrize(row.rating);
+    run('UPDATE web_weeks SET paid=? WHERE uid=? AND monday=?',points,row.uid,previous);
+    run('UPDATE players SET coins=coins+? WHERE id=?',points,row.uid);
+  }
+  function weekly(p,monday) {
+    const earned=one('SELECT paid FROM web_weeks WHERE uid=? AND monday=?',p.id,monday-7)?.paid??0;
+    const played=!!one('SELECT 1 FROM web_weeks WHERE uid=? AND monday=?',p.id,monday);
+    return {earned,played,projected:weeklyPrize(p.rating)};
+  }
   const powerCache = new Map();
   function cardPower(card) {
     let value = powerCache.get(card);
@@ -130,7 +159,7 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
   }
   // The same pair can only exchange Elo once per day, in either direction.
   function candidates(p,now,d) {
-    if (p.expires<=now || !remaining(p.id,d)) return [];
+    if ((!web && p.expires<=now) || !remaining(p.id,d)) return [];
     return all(`SELECT id,card,ticket,expires,rating,games FROM players WHERE id!=? AND expires>?
        AND rating BETWEEN ? AND ? AND id NOT IN
       (SELECT CASE WHEN attacker=? THEN defender ELSE attacker END FROM battles
@@ -148,7 +177,7 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
       rival:r.draft || r.defender<0?undefined:peers.get(r.attacker===id?r.defender:r.attacker)}));
   }
   function lobby(id,now) {
-    const p=player(id), d=dateIndex(now), monday=d-(d+3)%7;
+    const p=player(id), d=dateIndex(now), monday=mondayOf(d);
     const active=all('SELECT id,card,ticket,expires,rating,games,wins,peak,rankedBefore FROM players WHERE expires>?',now);
     const stats=new Map(active.map(u=>[u.id,{run:0,longest:0,won:new Set(),visitors:new Set()}]));
     const pairs=new Set();
@@ -172,10 +201,11 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
     });
     const place=[], options=candidates(p,now,d), peers=rivalries(id);
     const drafted=new Set(all('SELECT uid FROM picks WHERE day=?',d).map(u=>u.uid));
-    const stand=u=>({...standOf(u),eligible:false,drafted:drafted.has(u.id),rival:peers.get(u.id)});
+    const eligible=web?new Set(options.map(u=>u.id)):undefined;
+    const stand=u=>({...standOf(u),eligible:eligible?.has(u.id)??false,drafted:drafted.has(u.id),rival:peers.get(u.id)});
     const playedBots=all('SELECT defender FROM battles WHERE day=? AND attacker=? AND ranked=1 AND defender<0',d,id)
       .map(r=>fixedById.get(r.defender)?.ticket).filter(Boolean);
-    const canRank=p.expires>now && remaining(id,d)>0;
+    const canRank=(web || p.expires>now) && remaining(id,d)>0;
     // Rotate ties daily before applying the shared score, tier and rivalry priorities.
     const order=u=>(u.id+p.id*31+d)%options.length;
     const nearby=nearbyHumans(options.sort((a,b)=>order(a)-order(b))
@@ -218,7 +248,7 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
       stand:p.expires>now?stand(p):undefined,remaining:remaining(id,d),opponents,sky,playedBots,lists,place,
       awards:one('SELECT total(packs) packs,total(focus) focus,total(special) special,total(fate) fate FROM awards WHERE uid=?',id),
       completed:all("SELECT kind FROM awards WHERE uid=? AND period IN (?,'career')",id,'d'+d).map(r=>r.kind),
-      defense:{games:today.length,wins},summary,nearby,
+      defense:{games:today.length,wins},summary,nearby,...(web?{weekly:weekly(p,monday)}:{}),
       pool:pool(d),pick:choice(d,id),
       fighters:all(`SELECT card,heroId,count(*) fights,sum(won) wins FROM (
         SELECT a card,aHero heroId,CASE WHEN victor='a' THEN 1 ELSE 0 END won FROM battles WHERE attacker=? AND draft=0
@@ -229,7 +259,12 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
 
   function grant(uid,battle,d,key) {
     const career=typeof key==='number';
-    const {label,packs,focus,special,fate,coins}=prizeFor(key);
+    const prize=prizeFor(key);
+    if (web && key==='win') {
+      prize.label+=' · 积分 +20';
+      prize.coins+=20;
+    }
+    const {label,packs,focus,special,fate,coins}=prize;
     const result=run('INSERT OR IGNORE INTO awards VALUES(?,?,?,?,?,?,?,?,?)',
       uid,career?'career':'d'+d,String(key),battle,label,packs,focus,special,fate);
     if (result.changes && coins) run('UPDATE players SET coins=coins+? WHERE id=?',coins,uid);
@@ -245,6 +280,7 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
     const now=clock(), d=dateIndex(now);
     rotate(d);
     run('INSERT OR IGNORE INTO players(owner,rating,peak,season) VALUES(?,?,?,?)',owner,initialRating,initialRating,seasonStart(d));
+    if (web) payWeek(owner,d);
     const p=one('SELECT * FROM players WHERE owner=?',owner), id=p.id;
     const lookup = () => {
       check(typeof q.ticket==='string' && /^\d{6}$/.test(q.ticket),'请输入六位擂台码');
@@ -356,6 +392,13 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
           }
         }
         if (ranked) {
+          if (web) {
+            const monday=mondayOf(d);
+            run(`INSERT INTO web_weeks(uid,monday,rating) VALUES(?,?,?)
+              ON CONFLICT(uid,monday) DO UPDATE SET rating=excluded.rating`,id,monday,ra);
+            // Defense affects the closing rating, but never qualifies a player by itself.
+            if (!fixed) run('UPDATE web_weeks SET rating=? WHERE uid=? AND monday=?',rb,other,monday);
+          }
           grant(id,battle,d,'rank');
           if (victor==='a') grant(id,battle,d,'win');
           if (rankedLimit-remaining(id,d)>=3) grant(id,battle,d,'three');
@@ -371,9 +414,15 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
     const now=clock(), d=dateIndex(now);
     rotate(d);
     run('INSERT OR IGNORE INTO players(owner,rating,peak,season) VALUES(?,?,?,?)',owner,initialRating,initialRating,seasonStart(d));
+    if (web) payWeek(owner,d);
     const p=one('SELECT id,coins,xp FROM players WHERE owner=?',owner), id=p.id;
+    const honors=web?one(`SELECT count(*) FILTER (WHERE ranked=1) activeRanks,
+      coalesce(max(at) FILTER (WHERE ranked=1),0) lastRankAt,
+      coalesce(max(at) FILTER (WHERE defender>0 AND victor='a'),0) lastHumanWinAt,
+      coalesce(max(revenge) FILTER (WHERE defender>0 AND victor='a'),0) wonRevenge
+      FROM battles WHERE attacker=? AND draft=0`,id):null;
     return {
-      uid:id, coins:p.coins, xp:p.xp,
+      uid:id, coins:p.coins, xp:p.xp,...(honors?{...honors,wonRevenge:!!honors.wonRevenge}:{}),
       awards:one('SELECT total(packs) packs,total(focus) focus,total(special) special,total(fate) fate FROM awards WHERE uid=?',id),
       fighters:all(`SELECT card,heroId,count(*) fights,sum(won) wins FROM (
         SELECT a card,aHero heroId,CASE WHEN victor='a' THEN 1 ELSE 0 END won FROM battles WHERE attacker=? AND draft=0

@@ -4,6 +4,7 @@ import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 const hour=3600_000
+const stages=['short_found','short_accept','short_done','long_found','long_accept','long_done']
 const file=dir=>join(dir,'visits.sqlite')
 const digest=id=>createHash('sha256').update(id).digest('hex')
 
@@ -16,8 +17,13 @@ export function funnel(directory,clock=Date.now){
     visitor TEXT PRIMARY KEY,source TEXT,landed INTEGER,guest INTEGER DEFAULT 0,entered INTEGER DEFAULT 0,
     opened INTEGER DEFAULT 0,first_kind TEXT,first_match TEXT,again INTEGER DEFAULT 0,copied INTEGER DEFAULT 0);
     CREATE INDEX IF NOT EXISTS by_time ON visits(landed)`)
- }catch{console.warn('无法初始化匿名试玩统计')}
- function record(route,{visit,command},result){
+  // Add flags without rewriting historical cohorts. Old ranked matches have unknown opponents.
+  const columns=new Set(db.prepare('PRAGMA table_info(visits)').all().map(c=>c.name))
+  for(const name of [...stages,'first_bot']){
+   if(!columns.has(name))db.exec('ALTER TABLE visits ADD COLUMN '+name+' INTEGER')
+  }
+ }catch{db?.close();db=undefined;console.warn('无法初始化匿名试玩统计')}
+ function record(route,{visit,command,action,letter:interaction},result){
   if(!db || typeof visit?.id!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(visit.id))return
   try{
    const now=clock(),key=digest(visit.id)
@@ -35,15 +41,24 @@ export function funnel(directory,clock=Date.now){
    const update=(fields,...values)=>db.prepare('UPDATE visits SET '+fields+' WHERE visitor=? AND landed>=?').run(...values,key,now-72*hour)
    // A guest can be created even if the browser refuses the session cookie.
    if(route==='guest')update('guest=1')
-   if(route==='share')update('copied=1')
+   if(route==='share'){
+    if(interaction===undefined)update('copied=1')
+    else if(['short','long'].includes(interaction?.kind)&&['found','accept'].includes(interaction.step)){
+     const field=interaction.kind+'_'+interaction.step
+     update(field+'=1')
+    }
+   }
    if(route==='command' && command?.[0]==='open')update('opened=1')
    const letter=route==='command' && command?.[0]==='letter' && result.save?.offlineReports?.[0]
    const match=route==='arena'?result.match:letter
    if(match && !match.practice && match.id!=null){
     const kind=match.ranked?'rank':match.draft?'draft':'friend'
     const id=digest((letter?'letter:':'arena:')+match.id)
-    update(`first_kind=coalesce(first_kind,?), first_match=coalesce(first_match,?),
-      again=CASE WHEN first_match<>? THEN 1 ELSE again END`,kind,id,id)
+    if(letter)update('long_done=1')
+    if(route==='arena'&&action?.op==='challenge'&&kind==='friend')update('short_done=1')
+    update(`first_bot=CASE WHEN first_kind IS NULL THEN ? ELSE first_bot END,
+      first_kind=coalesce(first_kind,?), first_match=coalesce(first_match,?),
+      again=CASE WHEN first_match<>? THEN 1 ELSE again END`,match.ranked&&typeof match.bot==='boolean'?Number(match.bot):null,kind,id,id)
    }
   }catch{
    if(!warned)console.warn('匿名试玩统计写入失败，游戏继续运行')
@@ -59,7 +74,11 @@ export function report(directory,hours=72,now=Date.now()){
   return db.prepare(`SELECT source, count(*) AS visits, sum(guest) AS guests, sum(entered) AS entered,
    sum(opened) AS opened, count(first_kind) AS first, count(*) FILTER(WHERE first_kind='rank') AS ranked,
    count(*) FILTER(WHERE first_kind='friend') AS friends, count(*) FILTER(WHERE first_kind='draft') AS drafts,
-   sum(again) AS second, sum(copied) AS copied FROM visits WHERE landed BETWEEN ? AND ? GROUP BY source ORDER BY visits DESC`).all(now-hours*hour,now)
+   sum(again) AS second, sum(copied) AS copied,
+   count(*) FILTER(WHERE first_kind='rank' AND first_bot=0) AS human_rank,
+   count(*) FILTER(WHERE first_kind='rank' AND first_bot=1) AS bot_rank,
+   ${stages.map(field=>'count('+field+') AS '+field).join(', ')}
+   FROM visits WHERE landed BETWEEN ? AND ? GROUP BY source ORDER BY visits DESC`).all(now-hours*hour,now)
  }finally{db.close()}
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){

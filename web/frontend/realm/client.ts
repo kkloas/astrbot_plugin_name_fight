@@ -32,3 +32,8 @@ export async function call<T=unknown>(route:string,body:unknown={}):Promise<T>{
  if(!r.ok)throw new RemoteError(data.error||'暂时无法连接江湖',r.status)
  return data
 }
+
+// Only the interaction and the invitation format are needed. No ticket or account ID.
+export function trackLetter(step:'found'|'accept',kind:'short'|'long'){
+ if(visitInfo)void call('share',{letter:{step,kind}}).catch(()=>{})
+}

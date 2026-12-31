@@ -15,6 +15,13 @@ function assetFileNames(asset){
  }
  return 'world-assets/[name]-[hash][extname]'
 }
+// Keep the full brush typeface in Toy. Web uses its compressed edition with extra league glyphs.
+const webFont={
+ name:'world-font',enforce:'pre',
+ transform(source,id){
+  if(id.endsWith('/toy/toy.css'))return source.replaceAll('./title.ttf','../realm/title.woff2')
+ }
+}
 const optimized={
  name:'world-webp',enforce:'post',
  generateBundle(_,bundle){
@@ -26,6 +33,6 @@ const optimized={
   }
  }
 }
-export default {...base,plugins:[...base.plugins,optimized],root:'realm',base:'/',build:{
+export default {...base,plugins:[...base.plugins,webFont,optimized],root:'realm',base:'/',build:{
  ...base.build,assetsDir:'world-assets',outDir:'../dist-web',rolldownOptions:{output:{assetFileNames}}
 }}

@@ -1,0 +1,56 @@
+.shell>dialog.nfScroll[open]{padding:0;width:min(94%,432px);max-width:none;height:min(748px,90svh);max-height:calc(100svh - env(safe-area-inset-top,0px) - 18px);border:4px double #926632;border-radius:5px;background:#f9f3e6;overflow:hidden;color:#183e3b;display:flex;flex-direction:column;box-shadow:0 24px 60px #19140270;isolation:isolate;text-align:left}
+.nfScroll::backdrop{background:#101f20a6;backdrop-filter:blur(3px)}
+.nfScroll button{min-height:40px;font-family:inherit;box-shadow:none;border:none;background:none;padding:0;letter-spacing:0}
+.nfVista{position:relative;isolation:isolate;overflow:hidden;padding:19px 18px 13px;background:#eee4cd;flex:none}
+.nfHaze,.nfHaze:before,.nfHaze svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.nfHaze:before{content:"";background:linear-gradient(90deg,#fbf2df 1%,#fbf2dfc2 41%,#fffbf032),url('../toy/river.png') center 45%/cover;opacity:.72}
+.nfCalligraphy{display:flex;align-items:center;gap:8px;font:34px/1.14 brush,STKaiti,serif;letter-spacing:3px}
+.nfCalligraphy i{background:#a63220;color:#fff5dc;font:17px/23px brush,serif;width:21px;height:23px;letter-spacing:0;border-radius:3px;box-shadow:inset 0 0 0 1px #f9e2ba,0 0 0 1px #9f321c;transform:rotate(-6deg);text-align:center}
+.nfCaption{font-size:12px;line-height:21px;margin:7px 0;color:#344941;white-space:nowrap}
+.nfCaption b,.nfBrief b,.nfEnd b{font:700 17px/1 Georgia,serif;color:#952e1d}
+.nfCaption span{margin:0 7px}
+.nfVista .nfDismiss{position:absolute;right:0;top:0;width:45px;min-height:44px;color:#22423a;font:27px/1 Georgia}
+.nfMeter{height:4px;background:#81542c24;overflow:hidden;border-radius:2px;width:55%}
+.nfMeter i{display:block;height:100%;background:linear-gradient(90deg,#a02f1d,#c78436)}
+.nfRibbon{display:flex;background:#173f3b;color:#fdf1d9;border-block:3px double #c4a676;flex:none}
+.nfRibbon button{position:relative;flex:1;font:21px/1 brush,serif;min-height:46px;opacity:.76}
+.nfRibbon button+button:before{content:"";height:20px;width:1px;position:absolute;left:0;background:#dbc59b66}
+.nfScroll .nfRibbon button[aria-pressed=true]{color:#ffe2a5;opacity:1;background:linear-gradient(0deg,#c2984b29,transparent)}
+.nfScroll .nfRibbon button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;height:3px;width:66%;background:#e8c47c}
+.nfRibbon i{color:white;border-radius:50%;font:700 11px/18px system-ui;background:#af351f;width:18px;text-align:center;box-shadow:0 0 0 1px #dbb373}
+.nfBrief,.nfEnd{font:12px/1.5 system-ui;color:#755f42;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;flex:none}
+.nfBrief{border-bottom:1px solid #a17a443f}
+.nfPages{min-height:0;flex:auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bea882 transparent;background:linear-gradient(90deg,#a37d3d0d,transparent 9%,transparent 91%,#a37d3d0d)}
+.nfMedal{position:relative;min-height:94px;display:grid;grid-template-columns:52px minmax(0,1fr) 68px;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #af8e5e52}
+.nfMedal[data-mode=ready]{background:linear-gradient(108deg,#f5e5c1,#fff8e9)}
+.nfMedal[data-mode=on]{background:linear-gradient(108deg,#d5e5d8,#f4f3e3)}
+.nfInsignia{position:relative;display:grid;place-items:center;height:48px;width:48px;border-radius:50%;background:radial-gradient(ellipse at 36% 14%,#b86238,#8b2d1f 76%);border:3px double #f2db9a;box-shadow:0 0 0 1px #91602e,0 3px 5px #885c2724;color:#ffeac0}
+.nfInsignia:after,.nfInsignia:before{content:"";position:absolute;width:6px;height:6px;transform:rotate(45deg);top:-4px;background:currentColor;outline:1px solid #885720}
+.nfInsignia:after{bottom:-4px;top:auto}
+.nfInsignia svg{width:26px;height:26px}
+.nfMedal[data-mode=locked] .nfInsignia{background:#ebe5d5;border-color:#a69b82;color:#7b7058;box-shadow:none}
+.nfMedal[data-mode=locked] .nfInsignia:before,.nfMedal[data-mode=locked] .nfInsignia:after{outline:none}
+.nfMedal:is([data-mode=on],[data-mode=paid]) .nfInsignia{background:radial-gradient(ellipse at 36% 14%,#487265,#153c37)}
+.nfGoal{display:grid;gap:4px;min-width:0}
+.nfGoal b{font:20px/1.2 brush,"STKaiti","KaiTi",serif;letter-spacing:.055em}
+.nfMedal[data-mode=ready] .nfGoal b{color:#92291c}
+.nfMedal[data-mode=on] .nfGoal b:after{content:"佩戴中";margin-left:6px;color:#fff7e5;background:#245247;font:11px/1 system-ui;padding:2px 4px;vertical-align:middle;letter-spacing:0}
+.nfGoal span,.nfPrize small{font:12px/1.5 system-ui;color:#675a47}
+.nfScale{display:flex;align-items:center;gap:6px;color:#78582b;font:12px Georgia}
+.nfPrize{display:grid;justify-items:center;gap:2px;font:13px/1.4 system-ui;color:#93541d}
+.nfPrize button{color:#923122;font-size:14px;min-width:66px;font-weight:600}
+.nfPrize .nfTake{color:#ffefd0;background:#a53320;border:3px double #edcb99;border-radius:4px;box-shadow:0 1px 2px #70241535}
+.nfPrize strong{color:#385c4b}
+.nfMedal:is([data-mode=on],[data-mode=paid]) button{border:1px solid #ad8b57;border-radius:3px;color:#244d46}
+.nfEnd{background:#ede3ce;min-height:48px;border-top:3px double #af885c;font-size:13px}
+.nfEnd b{margin-left:-6px}
+@media(max-width:380px){.nfGoal b{font-size:18px}.nfMedal{padding-inline:9px;grid-template-columns:42px 1fr 62px;gap:7px}.nfInsignia{width:39px;height:39px}.nfInsignia svg{width:22px;height:22px}.nfEnd,.nfBrief{font-size:11px;padding-inline:10px}.nfMedal[data-mode=on] .nfGoal b:after{display:block;width:max-content;margin:3px 0}.nfPrize button{min-width:60px}}
+@media(max-height:650px){.nfVista{padding:10px 15px}.nfCalligraphy{font-size:26px}.nfCaption{margin:4px 0}.nfMedal{min-height:82px}.nfBrief{padding-block:6px}}
+@media(max-height:450px){
+ .nfScroll .nfVista{padding-block:6px;display:flex;align-items:center;gap:8px}
+ .nfScroll .nfCalligraphy{font-size:21px}
+ .nfVista .nfMeter,.nfCalligraphy i,.nfBrief{display:none}
+ .nfVista .nfDismiss{min-height:40px}
+ .nfRibbon button,.nfEnd{min-height:36px}
+ .nfEnd{padding-block:6px}
+}

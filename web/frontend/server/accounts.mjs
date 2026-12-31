@@ -4,7 +4,7 @@ import {promisify} from 'node:util'
 import {fresh,refresh,visit} from '../toy/progress.ts'
 import {code} from '../toy/game.ts'
 import {createArena,verifiedArena} from '../toy/arena-service.mjs'
-import {apply,requireRule as check,Refusal} from './actions.mjs'
+import {apply,initHonor,requireRule as check,Refusal} from './actions.mjs'
 const derive=promisify(scrypt)
 const random=()=>randomBytes(32).toString('base64url')
 const hash=value=>createHash('sha256').update(value).digest('hex')
@@ -12,7 +12,7 @@ const providers=['bilibili','hupu']
 export const lifetime=7*86400
 export function accounts(directory,adapters={}){
  const db=new DatabaseSync(directory+'/accounts.sqlite')
- const arena=createArena(directory+'/arena.sqlite')
+ const arena=createArena(directory+'/arena.sqlite',undefined,undefined,{web:true})
  db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT UNIQUE, salt TEXT, secret BLOB, rev INTEGER DEFAULT 0, state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(ticket TEXT PRIMARY KEY,owner TEXT NOT NULL,expires INTEGER NOT NULL);
@@ -47,7 +47,7 @@ export function accounts(directory,adapters={}){
  }
  function snapshot(u){
    const save=JSON.parse(u.state)
-   refresh(save);visit(save)
+   refresh(save);visit(save);initHonor(save)
    const linked=links(u.id)
    return {account:{id:u.id,name:u.name,password:!!u.login,linked,guest:!u.login&&!linked.length,
      enabled:providers.filter(p=>typeof adapters[p]==='function')},rev:u.rev,save}

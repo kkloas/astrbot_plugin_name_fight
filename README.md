@@ -4,7 +4,7 @@
 
 # 名战江湖 · Name Fight
 
-**开包选侠客，取名定武功。摆下擂台，等朋友来接战书。**
+**开包选侠客，取名闯江湖。选一位对手，试一试你的武功。**
 
 [![AstrBot Plugin](https://img.shields.io/badge/AstrBot-Plugin-7c3aed?style=flat-square)](https://github.com/AstrBotDevs/AstrBot)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -14,7 +14,7 @@
 
 ### [进入名战江湖](https://nfight.trpg.fun/)　·　[玩法图卷](https://nfight.trpg.fun/showcase/)　·　[QQ 群旧档](https://nfight.trpg.fun/qq/)
 
-<a href="https://nfight.trpg.fun/showcase/"><img width="29%" src="./docs/showcase/realm-pick.jpg" alt="开包后比较三位侠客" /> <img width="29%" src="./docs/showcase/realm-battle.jpg" alt="真人排位对决" /> <img width="29%" src="./docs/showcase/realm-rank.jpg" alt="挑选守将与挑战擂主" /></a>
+<a href="https://nfight.trpg.fun/showcase/"><img width="29%" src="./docs/showcase/realm-medals.jpg" alt="成就图鉴与称号" /> <img width="29%" src="./docs/showcase/realm-battle.jpg" alt="真人排位对决" /> <img width="29%" src="./docs/showcase/realm-rank.jpg" alt="直接挑选真人或人机对手" /></a>
 
 [🎬 动画演示](#水墨战斗动画演示) · [演武特效](#实机特效与-web-演武扩展预览) · [网页版实机](#网页版实机界面) · [✨ 核心特色](#核心特色) · [🚀 一分钟上手](#新手一分钟上手) · [📖 养成与玩法教程](#完整玩法与养成教程) · [🌐 Web 端与观战](#web-端pve-历练与观战) · [📜 完整指令表](#完整指令速查表) · [🛠️ 安装与部署](#安装与部署)
 
@@ -22,11 +22,14 @@
 
 ## 名战江湖网页版
 
+[Web 整合版源码](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main) · [各平台构建与分包说明](https://github.com/kkloas/astrbot_plugin_name_fight/blob/main/docs/PLATFORMS.md) · [AstrBot 商店版](https://github.com/kkloas/astrbot_plugin_name_fight/tree/release-plugin-1-4-2)
+
 **[打开浏览器就能玩](https://nfight.trpg.fun/)**。手机与电脑都能进入。点「游客试玩」即可免注册开包。取名后点「去打擂台」进入排位，带着战书来的玩家可直接应战。记得在七天会话到期、退出或清理浏览器数据前，到「账号」设置江湖名与密码，或绑定已验证的 QQ。
 
 1. **选侠取名**　开卡包，三选一，取名后去侠客录查看六维、武学、内功和轻功。
-2. **真人排位**　进入「擂台 → 排位 → 摆下擂台」，选择守将。离线时也能应战，主动打满三场定段。优先匹配真人，人数不足时由标注为人机的对手补位。服务端负责结算，恩怨录可回放。
-3. **好友约战**　同服 Web 玩家用六位码切磋。Web、虎扑和哔哩哔哩 Toy 可互发战书长码与 NF3 战报。长码使用分享时的侠客阵容，战报只供回看。各端的账号、积分与排行榜仍独立。
+2. **天下论剑**　取名后点「去打擂台」，选对手，首次确认后自动守擂七天，可随时撤擂。优先推荐真人，人数不足时明确标注人机。主动打满三场定段，论剑榜比排位分，战力榜比守将六维，两个榜都只列真人。每日主动排位首胜额外得 20 积分，上周参赛者本周按段位获 20 至 80 积分。
+3. **江湖成就**　从顶部「成就」进入图鉴。开出五星、同包双五星、突破六星或战胜真人，都有机会解锁称号。领取成就后可佩戴称号，每日任务和全勤奖励合计可拿 70 积分。
+4. **好友约战**　同服 Web 玩家用六位码切磋。Web、虎扑和哔哩哔哩 Toy 可互发战书长码与 NF3 战报。长码使用分享时的侠客阵容，战报只供回看。各端的账号、积分与排行榜仍独立。
 
 | 想做什么 | 去哪里 |
 | --- | --- |
