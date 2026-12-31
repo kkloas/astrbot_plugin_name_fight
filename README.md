@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./logo.png" alt="Name Fight Logo" width="760" />
+<img src="./logo.png" alt="名战江湖 · 三牌化剑" width="160" />
 
 # Name Fight · 名字武林
 
