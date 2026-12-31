@@ -120,11 +120,13 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
     return cards;
   }
   const choice=(d,id)=>one('SELECT card FROM picks WHERE day=? AND uid=?',d,id)?.card;
-  function rivalries(id) {
+  function rivalries(id,opponent) {
+    // A ticket lookup only needs one pair. SQLite can push this filter into both sides of the union.
+    const filter=opponent===undefined?'':'WHERE other=?';
     return new Map(all(`SELECT other,count(*) games,sum(won) wins,sum(lost) losses FROM (
       SELECT defender other,victor IS 'a' won,victor IS 'b' lost FROM battles WHERE attacker=? AND draft=0 AND defender>0
       UNION ALL SELECT attacker,victor IS 'b',victor IS 'a' FROM battles WHERE defender=? AND draft=0
-    ) GROUP BY other`,id,id).map(({other,...result})=>[other,result]));
+    ) ${filter} GROUP BY other`,id,id,...(filter?[opponent]:[])).map(({other,...result})=>[other,result]));
   }
   // The same pair can only exchange Elo once per day, in either direction.
   function candidates(p,now,d) {
@@ -258,7 +260,7 @@ export function createArena(filename=':memory:', clock=Date.now, nextSeed=()=>ra
     }
     if (q.op==='lookup') {
       const u=lookup();
-      return {target:{...standOf(u),eligible:false,drafted:!!choice(d,u.id),rival:rivalries(id).get(u.id)}};
+      return {target:{...standOf(u),eligible:false,drafted:!!choice(d,u.id),rival:rivalries(id,u.id).get(u.id)}};
     }
     if (q.op==='pick') {
       check(pool(d).includes(q.card),'今日同包已更新，请刷新');
