@@ -16,7 +16,7 @@
 
 <a href="https://nfight.trpg.fun/showcase/"><img width="29%" src="./docs/showcase/realm-pick.jpg" alt="开包后比较三位侠客" /> <img width="29%" src="./docs/showcase/realm-battle.jpg" alt="真人排位对决" /> <img width="29%" src="./docs/showcase/realm-rank.jpg" alt="挑选守将与挑战擂主" /></a>
 
-[🎬 动画演示](#水墨战斗动画演示) · [✨ 核心特色](#核心特色) · [🚀 一分钟上手](#新手一分钟上手) · [📖 养成与玩法教程](#完整玩法与养成教程) · [🌐 Web 端与观战](#web-端pve-历练与观战) · [📜 完整指令表](#完整指令速查表) · [🛠️ 安装与部署](#安装与部署)
+[🎬 动画演示](#水墨战斗动画演示) · [演武特效](#实机特效与-web-演武扩展预览) · [网页版实机](#网页版实机界面) · [✨ 核心特色](#核心特色) · [🚀 一分钟上手](#新手一分钟上手) · [📖 养成与玩法教程](#完整玩法与养成教程) · [🌐 Web 端与观战](#web-端pve-历练与观战) · [📜 完整指令表](#完整指令速查表) · [🛠️ 安装与部署](#安装与部署)
 
 </div>
 
@@ -72,53 +72,73 @@ AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优
 
 ## 水墨战斗动画演示
 
-> Toy、Web 与 AstrBot 群聊端共用同一套 [`web_animation/battle/`](./web_animation/battle/) 动作编排与特效管线：既可在群聊直接查看水墨打斗 GIF，也能在 Web 端以 60fps 自由暂停、倍速与拖拽回放。
+以下动图由[战报渲染器](./web_battle_renderer.py)生成，招式截图取自 Web 演武台。
 
-### 1. 1v1 实机水墨对决（群聊发送效果）
+### 逍遥无相剑对岳家枪法
 
-<div align="center">
+青衫客以「白虹贯日」开场，踏雪无痕用「蛟龙出水」还击。看最后两手，剑招「逍遥游」之后，长枪如何回身反击？
 
-<img src="./docs/showcase/demo-battle-1v1.gif" alt="1v1 水墨实机对决演示" width="680" />
+<p align="center"><img src="./docs/showcase/ink-duels/sword-and-spear.gif" width="640" alt="青衫客与踏雪无痕六次出招，逍遥游对回马枪的完整战报" /></p>
 
-*▲ 乔北冥（《降龙十八掌》/《擒龙混元功》/《游龙踏步》）vs 青衣剑客（《玄墨剑典》/《太极玄墨功》/《纵云梯》）*
-*完整展示起手蓄势条、招式名浮现、护体真气、纵云步环、暴击飘字与胜负收势*
+### 三式绝技连看
 
-</div>
+烟雨十三楼的「满城烟雨」、醉仙八式的「大梦浮生」、断岳流星锤的「陨星裂地」依次登场。留意伞面翻转、醉拳近身和重锤落地时的动作。
 
-### 2. 宗师绝学水墨特效集锦
+<p align="center"><img src="./docs/showcase/ink-duels/umbrella-fist-hammer.gif" width="640" alt="满城烟雨、大梦浮生、陨星裂地三段战报动图" /></p>
 
-<div align="center">
+### 实机特效与 Web 演武扩展预览
 
-<img src="./docs/showcase/demo-martial-arts.gif" alt="四大宗师绝学水墨特效演示" width="680" />
-
-*▲ 四大招牌绝学连播：《降龙十八掌·亢龙有悔》 · 《白蟒软鞭·白蟒索命》 · 《赤霄断魂刀·赤霄断魂》 · 《玄墨剑典·一剑霜寒》*
-
-</div>
-
-### 3. 画面与界面预览
+下面八张图截自演武台的「Web 增强特效」画面。点击图片可放大查看兵器轨迹和命中瞬间。
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="./docs/showcase/preview-xianglong.png" alt="降龙十八掌绝招水墨巨龙" width="100%" /><br />
-      <sub><b>降龙十八掌 · 亢龙有悔</b>（苍金水墨巨龙贯阵特效）</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="./docs/showcase/preview-baimang.png" alt="白蟒软鞭绝招水墨灵蛇" width="100%" /><br />
-      <sub><b>白蟒软鞭 · 白蟒索命</b>（青白灵蛇鞭影与残影步法）</sub>
-    </td>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/xiaoyao.jpg" alt="逍遥无相剑 · 逍遥游" width="100%" /><br /><b>逍遥无相剑 · 逍遥游</b></td>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/yanyu.jpg" alt="烟雨十三楼 · 满城烟雨" width="100%" /><br /><b>烟雨十三楼 · 满城烟雨</b></td>
   </tr>
   <tr>
-    <td align="center" width="50%">
-      <img src="./docs/showcase/preview-web-ui.jpg" alt="Web 端实时水墨对战回放界面" width="100%" /><br />
-      <sub><b>QQ 旧档演武回放</b>（支持倍速、暂停、进度拖拽与逐回合战报）</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="./docs/showcase/preview-web-overview.jpg" alt="QQ 旧档江湖总览与角色面板" width="100%" /><br />
-      <sub><b>QQ 旧档江湖总览</b>（角色仓库、六维雷达评语、养成与世界 BOSS 状态）</sub>
-    </td>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/duanyue.jpg" alt="断岳流星锤 · 陨星裂地" width="100%" /><br /><b>断岳流星锤 · 陨星裂地</b></td>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/zuixian.jpg" alt="醉仙八式 · 大梦浮生" width="100%" /><br /><b>醉仙八式 · 大梦浮生</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/xianglong.jpg" alt="降龙十八掌 · 亢龙有悔" width="100%" /><br /><b>降龙十八掌 · 亢龙有悔</b></td>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/baimang.jpg" alt="白蟒软鞭 · 白蟒索命" width="100%" /><br /><b>白蟒软鞭 · 白蟒索命</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/ittoryu.jpg" alt="北辰一刀流 · 一之太刀" width="100%" /><br /><b>北辰一刀流 · 一之太刀</b></td>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/yuejia.jpg" alt="岳家枪法 · 回马枪" width="100%" /><br /><b>岳家枪法 · 回马枪</b></td>
   </tr>
 </table>
+
+### 网页版实机界面
+
+[进入名战江湖](https://nfight.trpg.fun/) · [查看玩法图卷](https://nfight.trpg.fun/showcase/)
+
+从三位侠客中选一位，取名后进入侠客录。再到「擂台 → 排位」摆擂，选一位对手发起挑战。离线期间的守擂战报可以在「恩怨录」回看。
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/web-draw.jpg" alt="开卡包 · 三选一看六维与功法" width="100%" /><br /><b>开卡包 · 三选一看六维与功法</b></td>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/web-hero.jpg" alt="侠客录 · 查看招式与出战阵容" width="100%" /><br /><b>侠客录 · 查看招式与出战阵容</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/web-arena.jpg" alt="摆擂 · 选择守将和排位对手" width="100%" /><br /><b>摆擂 · 选择守将和排位对手</b></td>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/web-duel.jpg" alt="排位论剑 · 玉箫剑法对断指离弦琴" width="100%" /><br /><b>排位论剑 · 玉箫剑法对断指离弦琴</b></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>QQ 群旧档 · 江湖总览与战斗回放</b></summary>
+
+从 [QQ 旧档](https://nfight.trpg.fun/qq/) 进入原来的群侠客、背包和世界首领页面。绑定江湖号后，两边的进度仍分别保存。
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/qq-roster.jpg" alt="江湖总览 · 出战侠客与群档资产" width="100%" /><br /><b>江湖总览 · 出战侠客与群档资产</b></td>
+    <td align="center" width="50%"><img src="./docs/showcase/ink-duels/qq-replay.jpg" alt="擂台回放 · 暂停、变速与逐回合战报" width="100%" /><br /><b>擂台回放 · 暂停、变速与逐回合战报</b></td>
+  </tr>
+</table>
+
+</details>
 
 ---
 
