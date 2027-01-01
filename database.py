@@ -422,7 +422,7 @@ class FighterRepository:
     def claim_daily_signin(self, user_id: str, today: str) -> dict[str, Any]:
         with self._connect() as connection:
             row = self._ensure_wallet_row(connection, user_id)
-            if str(row["last_signin_date"] or "") == today:
+            if str(row["last_signin_date"] or "") >= today:
                 raise ValueError("\u4eca\u5929\u5df2\u7ecf\u7b7e\u5230\u8fc7\u4e86")
             points = int(row["points"]) + SIGNIN_POINTS
             connection.execute(
@@ -1695,6 +1695,39 @@ class FighterRepository:
             connection.execute("DELETE FROM fighter_scores WHERE fighter_name = ?", (fighter_name,))
             connection.commit()
 
+    def _battle_rating_change(
+        self,
+        connection: sqlite3.Connection,
+        mode: str,
+        attacker: tuple[str, float, float],
+        defender: tuple[str, float, float],
+        winner: str | None,
+        reward_users: tuple[str, str] | None,
+    ) -> dict[str, dict[str, Any]]:
+        changes = {
+            side: {"name": name, "before": round(before, 2), "after": round(after, 2),
+                   "delta": round(after - before, 2)}
+            for side, (name, before, after) in (("attacker", attacker), ("defender", defender))
+        }
+        if reward_users is None:
+            return changes
+
+        # Award both wallets in the same transaction as the two Elo updates.
+        for side, opponent, user_id in (
+            ("attacker", "defender", reward_users[0]),
+            ("defender", "attacker", reward_users[1]),
+        ):
+            change = changes[side]
+            won = side == winner
+            diff = changes[opponent]["before"] - change["before"]
+            tier = 3 if diff >= 200 else 2 if diff >= 100 else 1 if diff > 0 else 0
+            bonus = tier * (6 if mode == "1v1" else 10) if won else 0
+            base = BATTLE_POINT_REWARDS[f"accepted_{mode}_{'win' if won else 'loss'}"]
+            points = int(self._ensure_wallet_row(connection, user_id)["points"]) + base + bonus
+            connection.execute("UPDATE user_wallets SET points = ? WHERE user_id = ?", (points, user_id))
+            change.update(gain=base + bonus, bonus=bonus, wallet_points=points)
+        return changes
+
     def record_group_battle(
         self,
         group_id: str,
@@ -1702,8 +1735,21 @@ class FighterRepository:
         defender_name: str,
         winner_name: str | None,
         elo_scale: float = 1.0,
-    ) -> dict[str, dict[str, float | str]]:
+        *,
+        ranked_fighters: tuple[tuple[str, int], tuple[str, int]] | None = None,
+    ) -> dict[str, dict[str, Any]]:
         with self._connect() as connection:
+            reward_users = None
+            if ranked_fighters is not None:
+                connection.execute("BEGIN IMMEDIATE")
+                for name, (user_id, fighter_id) in zip((attacker_name, defender_name), ranked_fighters, strict=True):
+                    if not connection.execute(
+                        "SELECT 1 FROM fighters f JOIN user_fighters uf ON f.name = uf.fighter_name "
+                        "WHERE f.id = ? AND f.name = ? AND uf.user_id = ?",
+                        (fighter_id, name, user_id),
+                    ).fetchone():
+                        raise ValueError("挑战双方的角色信息已改变，本次挑战作废。")
+                reward_users = (ranked_fighters[0][0], ranked_fighters[1][0])
             attacker_score = self._ensure_group_score_row(connection, group_id, attacker_name)
             defender_score = self._ensure_group_score_row(connection, group_id, defender_name)
 
@@ -1749,22 +1795,13 @@ class FighterRepository:
                     """,
                     (win_increment, elo_rating, group_id, fighter_name),
                 )
-            connection.commit()
-
-        return {
-            "attacker": {
-                "name": attacker_name,
-                "before": round(attacker_before, 2),
-                "after": round(attacker_elo, 2),
-                "delta": round(attacker_elo - attacker_before, 2),
-            },
-            "defender": {
-                "name": defender_name,
-                "before": round(defender_before, 2),
-                "after": round(defender_elo, 2),
-                "delta": round(defender_elo - defender_before, 2),
-            },
-        }
+            return self._battle_rating_change(
+                connection, "1v1",
+                (attacker_name, attacker_before, attacker_elo),
+                (defender_name, defender_before, defender_elo),
+                "attacker" if winner_name == attacker_name else "defender" if winner_name == defender_name else None,
+                reward_users,
+            )
 
     def _ensure_group_score_row(self, connection: sqlite3.Connection, group_id: str, fighter_name: str) -> sqlite3.Row:
         connection.execute(
@@ -1820,7 +1857,9 @@ class FighterRepository:
         defender_label: str,
         winner_user_id: str | None,
         elo_scale: float = 1.0,
-    ) -> dict[str, dict[str, float | str]]:
+        *,
+        reward_enabled: bool = False,
+    ) -> dict[str, dict[str, Any]]:
         with self._connect() as connection:
             attacker_score = self._ensure_group_team3_score_row(connection, group_id, attacker_user_id, attacker_label)
             defender_score = self._ensure_group_team3_score_row(connection, group_id, defender_user_id, defender_label)
@@ -1856,22 +1895,13 @@ class FighterRepository:
                     """,
                     (display_name, win_increment, elo_rating, group_id, user_id),
                 )
-            connection.commit()
-
-        return {
-            "attacker": {
-                "name": attacker_label,
-                "before": round(attacker_before, 2),
-                "after": round(attacker_elo, 2),
-                "delta": round(attacker_elo - attacker_before, 2),
-            },
-            "defender": {
-                "name": defender_label,
-                "before": round(defender_before, 2),
-                "after": round(defender_elo, 2),
-                "delta": round(defender_elo - defender_before, 2),
-            },
-        }
+            return self._battle_rating_change(
+                connection, "3v3",
+                (attacker_label, attacker_before, attacker_elo),
+                (defender_label, defender_before, defender_elo),
+                "attacker" if winner_user_id == attacker_user_id else "defender" if winner_user_id == defender_user_id else None,
+                (attacker_user_id, defender_user_id) if reward_enabled else None,
+            )
 
     def _ensure_group_team3_score_row(
         self,
@@ -2222,13 +2252,22 @@ class FighterRepository:
         phase2_payload: dict[str, Any],
         created_by: str,
     ) -> dict[str, Any]:
-        if self.get_active_group_boss(group_id) is not None:
-            raise ValueError("\u5f53\u524d\u7fa4\u5df2\u7ecf\u6709\u8fdb\u884c\u4e2d\u7684\u4e16\u754cBOSS\u6d3b\u52a8\u3002")
         phase2_stats = phase2_payload.get("stats", {})
         phase2_max_hp = int(phase2_stats.get("hp", 0))
         if phase2_max_hp <= 0:
             raise ValueError("\u4e16\u754cBOSS\u4e8c\u9636\u6bb5\u8840\u91cf\u914d\u7f6e\u65e0\u6548\u3002")
         with self._connect() as connection:
+            # Keep the check and insert under one writer lock across Bot workers.
+            connection.execute("BEGIN IMMEDIATE")
+            previous = connection.execute(
+                "SELECT boss_id, status FROM group_boss_activities "
+                "WHERE group_id = ? AND status IN ('active', 'closed', 'killed') "
+                "ORDER BY boss_id DESC LIMIT 1", (group_id,),
+            ).fetchone()
+            if previous is not None:
+                if previous["status"] == "active":
+                    raise ValueError("当前群已经有进行中的世界BOSS活动。")
+                raise ValueError(f"上期世界BOSS尚未结算，请先使用 /bosssettle {previous['boss_id']}。")
             cursor = connection.execute(
                 """
                 INSERT INTO group_boss_activities (

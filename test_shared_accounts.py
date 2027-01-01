@@ -70,6 +70,16 @@ class SharedAccountConcurrencyTests(unittest.TestCase):
         self.assertEqual(self.race("points"), ["ok", "ok"])
         self.assertEqual(self.repo.get_user_points("10000001"), 90)
 
+    def test_signin_never_rolls_back_the_reward_date(self):
+        uid = "10000001"
+        reward = self.repo.claim_daily_signin(uid, "2027-01-02")
+        for date in ("2027-01-01", "2027-01-02"):
+            with self.assertRaises(ValueError):
+                self.repo.claim_daily_signin(uid, date)
+        self.assertEqual(self.repo.get_user_points(uid), reward["points"])
+        self.assertEqual(self.repo.get_user_wallet(uid)["last_signin_date"], reward["today"])
+        self.assertEqual(self.repo.claim_daily_signin(uid, "2027-01-03")["points"], 2 * reward["points"])
+
     def test_last_item_is_consumed_once(self):
         with self.repo._connect() as connection:
             connection.execute(
