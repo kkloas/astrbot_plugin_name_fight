@@ -9,7 +9,7 @@ from secrets import randbits, token_hex
 from typing import Any
 
 from database import FighterRepository, ITEM_CATALOG
-from engine import CombatEngine
+from engine import CombatEngine, battle_winner_side
 from pve_late import LatePveBattle
 from pve_switch import PendingSwitch, SwitchDecisions
 
@@ -346,9 +346,10 @@ class PveService:
             player_entry["hp"] = max(0, int(result["state"]["fighter_a_hp"]))
             enemy_entry["hp"] = max(0, int(result["state"]["fighter_b_hp"]))
             winner_name = result["winner"]
+            winner_side = battle_winner_side(result, attacker, defender)
             transition = ""
             effect_delta = 0
-            if winner_name == attacker["name"]:
+            if winner_side == "a":
                 enemy_entry["hp"] = 0
                 enemy_index += 1
                 if enemy_index < len(enemies):
@@ -358,7 +359,7 @@ class PveService:
                         player_index += 1
                     else:
                         transition = f"{attacker['name']} 继续迎战 {enemies[enemy_index]['fighter']['name']}。"
-            elif winner_name == defender["name"]:
+            elif winner_side == "b":
                 player_entry["hp"] = 0
                 player_index += 1
                 if player_index < len(players):
@@ -487,7 +488,7 @@ class PveService:
                     boss["hp"] = max(0, int(result["state"]["fighter_b_hp"]))
                     phase_actions += int(result["state"].get("actions", 0))
                     boundary = bool(result["state"].get("phase_boundary"))
-                    if result["winner"] == defender["name"] or (not boundary and boss["hp"] > floor and player["hp"] > 0):
+                    if battle_winner_side(result, attacker, defender) == "b" or (not boundary and boss["hp"] > floor and player["hp"] > 0):
                         player["hp"] = 0
                     opening = (f"{tactic['name']}:{phase_names[phase_index]}.{phase_effects[phase_index]}{ultimate_event}" if attempts == 1
                                else f"{phase_names[phase_index]}:队友接战.")
@@ -532,8 +533,9 @@ class PveService:
                 result["start_a"], result["start_b"] = start_a, start_b
                 player["hp"] = max(0, int(result["state"]["fighter_a_hp"]))
                 enemy["hp"] = max(0, int(result["state"]["fighter_b_hp"]))
-                player_won = result["winner"] == attacker["name"]
-                enemy_won = result["winner"] == defender["name"]
+                winner_side = battle_winner_side(result, attacker, defender)
+                player_won = winner_side == "a"
+                enemy_won = winner_side == "b"
                 if player_won:
                     enemy["hp"] = 0
                     kills[enemy_index] = active
