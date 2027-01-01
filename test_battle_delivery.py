@@ -132,7 +132,7 @@ class SettlementDeliveryTests(unittest.IsolatedAsyncioTestCase):
                             bot, event, "g", "u1", "A", [], "u2", "B", [], "start"
                         )
                         bot.repo.record_group_team3_battle.assert_called_once_with(
-                            "g", "u1", "A", "u2", "B", "u1", elo_scale=1.0
+                            "g", "u1", "A", "u2", "B", "u1", elo_scale=1.0, reward_enabled=False
                         )
                         bot.repo.record_group_battle.assert_not_called()
                     else:
@@ -145,7 +145,7 @@ class SettlementDeliveryTests(unittest.IsolatedAsyncioTestCase):
                             bot, event, "g", {"name": "A"}, {"name": "B"}, "start"
                         )
                         bot.repo.record_group_battle.assert_called_once_with(
-                            "g", "A", "B", "A", elo_scale=1.0
+                            "g", "A", "B", "A", elo_scale=1.0, ranked_fighters=None
                         )
                         bot.repo.record_group_team3_battle.assert_not_called()
                     self.assertEqual(
@@ -154,9 +154,10 @@ class SettlementDeliveryTests(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertEqual(
                         bot._send_text_safe.await_count,
-                        int(outcome is BattleDeliveryState.UNKNOWN),
+                        1 + int(outcome is BattleDeliveryState.UNKNOWN),
                     )
-                    bot._grant_ranked_battle_points.assert_not_called()
+                    self.assertIn("积分变化", bot._send_text_safe.await_args.args[1])
+                    bot.repo.grant_points.assert_not_called()
                     self.assertEqual(bot._battling_groups, set())
                     event.stop_event.assert_called_once()
 

@@ -4,7 +4,6 @@ import random
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -54,6 +53,9 @@ class WorldBossServiceTests(unittest.TestCase):
         name, a, b = default_boss(self.repo)
         b["stats"]["hp"] = 1000
         self.activity = self.repo.open_group_boss("g", name, a, b, "admin")
+        # Pin the game day so host time zones and midnight cannot split a test.
+        self.day_key = "2026-04-14"
+        self.repo.game_day = lambda: self.day_key
         self.service = WorldBossService(self.repo, FixedEngine)
 
     def challenge(self, user="u1", key="request_0001", **kwargs):
@@ -63,7 +65,7 @@ class WorldBossServiceTests(unittest.TestCase):
 
     def usage(self, user="u1"):
         return self.repo.get_group_boss_attempt_usage(
-            self.activity["boss_id"], "g", user, date.today().isoformat()
+            self.activity["boss_id"], "g", user, self.day_key
         )
 
     def test_retry_is_same_replay_with_single_charge_and_contribution(self):

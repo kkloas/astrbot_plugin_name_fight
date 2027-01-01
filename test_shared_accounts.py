@@ -3,7 +3,9 @@
 import multiprocessing
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from database import FighterRepository
 
@@ -69,6 +71,19 @@ class SharedAccountConcurrencyTests(unittest.TestCase):
         self.assertEqual(self.repo.get_user_points("10000001"), 50)
         self.assertEqual(self.race("points"), ["ok", "ok"])
         self.assertEqual(self.repo.get_user_points("10000001"), 90)
+
+    def test_shared_signin_uses_beijing_time_and_rejects_older_dates(self):
+        uid = "10000001"
+        midnight = datetime(2027, 1, 1, 16, tzinfo=timezone.utc)
+        with patch("database.datetime") as clock:
+            clock.now.side_effect = lambda tz: midnight.astimezone(tz)
+            reward = self.repo.claim_daily_signin(uid)
+        self.assertEqual(reward["today"], "2027-01-02")
+        for date in ("2027-01-01", "2027-01-02"):
+            with self.assertRaises(ValueError):
+                self.repo.claim_daily_signin(uid, date)
+        self.assertEqual(self.repo.get_user_points(uid), reward["points"])
+        self.assertEqual(self.repo.get_user_wallet(uid)["last_signin_date"], reward["today"])
 
     def test_last_item_is_consumed_once(self):
         with self.repo._connect() as connection:

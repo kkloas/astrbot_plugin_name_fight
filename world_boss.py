@@ -7,7 +7,6 @@ import random
 import re
 import time
 from copy import deepcopy
-from datetime import date
 from typing import Any
 
 try:
@@ -276,7 +275,7 @@ class WorldBossService:
                 raise ValueError("当前 BOSS 活动已结束或不存在, 请刷新。")
             activity = self.repo._hydrate_boss_activity(row)
             team = self.team(user_id, slots)
-            day = date.today().isoformat()
+            day = self.repo.game_day()
             usage = connection.execute(
                 "SELECT used_attempts FROM group_boss_attempts WHERE boss_id = ? AND group_id = ? AND user_id = ? AND day_key = ?",
                 (boss_id, group_id, user_id, day),

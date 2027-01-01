@@ -3,13 +3,14 @@
 import importlib
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 from database import FighterRepository
 from fastapi.testclient import TestClient
 from web_auth import WebAuthRepository, WebIdentity
-from world_boss import default_boss
+from world_boss import WorldBossService, default_boss
 
 
 class WorldBossApiTests(unittest.TestCase):
@@ -73,6 +74,39 @@ class WorldBossApiTests(unittest.TestCase):
         self.assertEqual(
             self.client.post("/api/world-boss/challenge", json=data).json(), real.json()
         )
+
+    def test_bot_and_web_share_attempts_until_midnight_in_china(self):
+        bot_repo = FighterRepository(self.repo.db_path)
+        service = WorldBossService(bot_repo)
+        boss_id = self.activity["boss_id"]
+        moment = datetime(2026, 4, 14, 15, 59, 59, tzinfo=timezone.utc)
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return moment.astimezone(tz) if tz else moment.replace(tzinfo=None)
+
+        def remaining():
+            return self.client.get("/api/world-boss").json()["remainingAttempts"]
+
+        def attempt(index):
+            return self.client.post("/api/world-boss/challenge",
+                                    json={"requestId": f"web_request_{index}", "bossId": boss_id})
+
+        with patch("database.datetime", Clock):
+            self.assertEqual(bot_repo.game_day(), "2026-04-14")
+            service.challenge("g1", "u1", "Test player", "bot_request_1", boss_id)
+            self.assertEqual(remaining(), 2)
+            self.assertEqual(attempt(1).status_code, 200)
+            service.challenge("g1", "u1", "Test player", "bot_request_2", boss_id)
+            self.assertEqual(remaining(), 0)
+            self.assertIn("用完", attempt(2).json()["detail"])
+            moment = moment.replace(hour=16, minute=0, second=0)
+            self.assertEqual(bot_repo.game_day(), "2026-04-15")
+            self.assertEqual(remaining(), 3)
+            self.assertEqual(attempt(3).json()["remaining_attempts"], 2)
+            self.assertEqual(bot_repo.get_group_boss_attempt_usage(boss_id, "g1", "u1", "2026-04-14"), 3)
+            self.assertEqual(bot_repo.get_group_boss_attempt_usage(boss_id, "g1", "u1", "2026-04-15"), 1)
 
     def test_auth_origin_group_and_team_validation(self):
         data = {"requestId": "test_request_0001", "bossId": self.activity["boss_id"]}
