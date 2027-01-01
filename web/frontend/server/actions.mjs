@@ -93,17 +93,17 @@ export function apply(player,s,command,lobby){
       const error=p.forge(s,a,{nickname:player.name},b===true)
       requireRule(!error,error);break
     }
-    case 'join':
+    case 'join':{
       requireRule(index(a,p.slots)&&a<=s.heroes.length&&s.choice?.slot!==a)
       requireRule(b===true?s.forged:s.summon?.title&&s.bag.special_summon_token>0)
-      if(s.heroes[a]){
-        p.identifyRoster(s)
-        ;(s.vault??=[]).push(s.heroes[a])
-      }
-      if(b===true){requireRule(s.forged);p.storeForged(s,a)}
-      else{requireRule(s.summon?.title);p.recruitSummon(s,a)}
+      const prior=s.heroes[a]
+      if(prior)p.identifyRoster(s)
+      const error=b===true?p.storeForged(s,a):p.recruitSummon(s,a)
+      requireRule(!error,error)
+      if(prior)(s.vault??=[]).push(prior)
       if(c)journey.leadTeam(s,a)
       break
+    }
     case 'abandon':requireRule(p.consumeSummon(s));message='已放弃候选，消耗 1 枚特殊召唤令';break
     case 'release':delete s.forged;break
     case 'discard':delete s.pending;delete s.hand;break
@@ -122,7 +122,11 @@ export function apply(player,s,command,lobby){
     case 'breakthrough':requireRule(hero);message=p.breakthrough(s);break
     case 'reroll':
       requireRule(['art','inner','step'].includes(a));message=p.reroll(s,a,!!b);break
-    case 'choose':requireRule(Number.isInteger(a));message=p.chooseSkill(s,a);break
+    case 'choose':
+      requireRule(Number.isInteger(a))
+      message=p.chooseSkill(s,a)
+      requireRule(message,'候选已失效，请刷新后继续',409)
+      break
     case 'dropChoice':delete s.choice;break
     case 'previewMirror':
       requireRule(index(a,s.heroes.length))

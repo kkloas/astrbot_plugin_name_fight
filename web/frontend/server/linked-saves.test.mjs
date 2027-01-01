@@ -9,6 +9,7 @@ import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {accounts} from './accounts.mjs'
 import {seedRoster} from './qq-roster.mjs'
+import {needsCredit} from '../toy/progress.ts'
 import {code,decode,fighter,power,replayDuel} from '../toy/game.ts'
 import {publicCard,challengeText} from '../toy/letters.ts'
 import {start} from './web.mjs'
@@ -232,6 +233,121 @@ test('Web ranks native QQ fighters using private roster verification and immutab
  const defense=await arena(b,{op:'challenge',...identity(rival),ticket:guard.ticket,request:'qq-defense-0001'})
  assert.deepEqual(replayDuel(defense.match).defender.stats,fighter(hero).stats)
  assert.equal(replayDuel(defense.match).victor,defense.match.victor)
+})
+
+test('a QQ reroll retires only the offer for the changed skill, including after a Web refresh',async t=>{
+ const {state,web,qq,python,req,sql}=setup(t)
+ const a=await qq()
+ for(const [skill,category] of [['art','martial_art'],['inner','neigong'],['step','qinggong']]){
+  const item=skill==='art'?'martial_token_basic':'martial_token_type'
+  await web(a,'command',{command:['buy','martial_token_choice']})
+  const {save,rev}=await web(a,'command',{command:['reroll',skill,true]})
+  python(`repo.buy_item(uid,'${item}')
+hero=repo.get_user_fighters(uid)[0]
+repo.reroll_loadout_random(uid,hero['name'],'${category}','${item}')`)
+  const submit=(rev,index)=>req('command',a.cookie,{account:a.id,rev,command:['choose',index]})
+  await assert.rejects(()=>submit(rev,save.choice.options[0]),/更新/)
+  const current=await state(a)
+  const h=current.save.heroes[0]
+  assert.equal(h.heroId,save.heroes[0].heroId)
+  assert.notEqual(h[skill],save.heroes[0][skill])
+  assert.equal(current.save.choice,undefined)
+  assert.equal(current.save.bag.martial_token_choice,save.bag.martial_token_choice)
+  const pick=save.choice.options.find(k=>k!==h[skill])
+  await assert.rejects(()=>submit(current.rev,pick),e=>e.status===409&&/候选已失效/.test(e.message))
+  const result=await state(a)
+  assert.equal(result.save.choice,undefined)
+  assert.equal(result.save.heroes[0][skill],h[skill])
+  assert.deepEqual(result.save.bag,current.save.bag)
+  assert.equal(sql.prepare(`SELECT ${category}_id AS skill FROM fighters WHERE id=?`).get(h.qqFighter.id).skill,
+   fighter(h)[{art:'martialArt',inner:'neigong',step:'qinggong'}[skill]].id)
+ }
+ assert.equal((await state(await qq())).save.choice,undefined)
+})
+
+test('rejecting a stale command persists the retired offer even if QQ changes back before refresh',async t=>{
+ const {state,web,qq,req,sql}=setup(t)
+ const a=await qq()
+ await web(a,'command',{command:['buy','martial_token_choice']})
+ const {save,rev}=await web(a,'command',{command:['reroll','art',true]})
+ const hero=save.heroes[save.choice.slot]
+ const change=sql.prepare('UPDATE fighters SET martial_art_id=? WHERE id=?')
+ change.run(fighter({...hero,art:save.choice.options[0]}).martialArt.id,hero.qqFighter.id)
+ await assert.rejects(()=>req('command',a.cookie,{account:a.id,rev,command:['choose',save.choice.options[1]]}),/更新/)
+ change.run(fighter(hero).martialArt.id,hero.qqFighter.id)
+ const refreshed=await state(a)
+ assert.equal(refreshed.save.choice,undefined)
+ assert.equal(refreshed.save.heroes[0].art,hero.art)
+ assert.equal(refreshed.save.bag.martial_token_choice,save.bag.martial_token_choice)
+})
+
+test('a Bot replacement retires the pending Web skill choice without locking the account',async t=>{
+ const {state,web,bot,qq,python,req}=setup(t)
+ const a=await qq()
+ await web(a,'command',{command:['buy','martial_token_choice']})
+ const {save,rev}=await web(a,'command',{command:['reroll','art',true]})
+ assert.equal(save.choice.slot,0)
+ python("repo.replace_fighter_for_user(uid,1,'杨清风')")
+ const after=await state(a)
+ assert.equal(after.save.choice,undefined)
+ assert.equal(after.save.bag.martial_token_choice,save.bag.martial_token_choice)
+ assert.notEqual(after.save.heroes[0].heroId,save.heroes[0].heroId)
+ assert.equal(after.save.heroes[0].qqFighter.name,'杨清风')
+ await assert.rejects(()=>req('command',a.cookie,{account:a.id,rev,command:['choose',save.choice.options[0]]}),/更新/)
+ assert.equal(bot('status').heroes,5)
+ const next=await qq()
+ assert.equal((await state(next)).save.choice,undefined)
+ await web(next,'command',{command:['select',1]})
+})
+
+test('a defense on a different save credits the returning fighter once',async t=>{
+ const {state,web,create,qq,python}=setup(t)
+ const a=await qq(),b=await create()
+ const first=await state(a),guard=first.save.heroes[0]
+ const identity=h=>({heroId:h.heroId,card:code(h)})
+ const {ticket}=(await web(a,'arena',{action:{op:'publish',...identity(guard)}})).lobby.stand
+ for(const command of [['open','trio'],['name',0,false],['forge',['@'],false]])await web(b,'command',{command})
+ const rival=(await state(b)).save.heroes[0]
+ async function use(id){
+  const {proof}=await web(a,'save-inspect',{id})
+  await web(a,'save-apply',{proof,mode:'use'})
+ }
+ await use((await web(a,'save-list')).others[0].id)
+ const {match}=await web(b,'arena',{action:{op:'challenge',ticket,...identity(rival),request:'away-defense-01'}})
+ const {lobby}=await web(a,'arena',{action:{op:'lobby'}})
+ const away=await web(a,'command',{command:['credit']})
+ assert.equal(needsCredit(away.save,lobby),false)
+ await use(first.account.saveId)
+ const home=await state(a)
+ assert.equal(needsCredit(home.save,lobby),true)
+ for(let i=0;i<2;i++){
+  const {save}=await web(a,'command',{command:['credit']})
+  assert.equal(save.coins,home.save.coins)
+  assert.equal(save.heroes[0].fights,guard.fights+1)
+  assert.equal(save.heroes[0].wins,guard.wins+Number(match.victor==='b'))
+  assert.equal(needsCredit(save,lobby),false)
+ }
+ python("assert repo.get_active_fighter(uid)['battles']=="+(guard.fights+1))
+})
+
+test('an inactive QQ save keeps its score without taking an empty leaderboard prize',async t=>{
+ const {state,web,bot,qq,python}=setup(t)
+ const a=await qq()
+ python(`
+repo.create_fighter_for_user('20000002','王大侠')
+repo.record_group_battle('g','沈照月','王大侠','沈照月')
+assert repo.get_group_leaderboard('g',1)[0]['user_id']==uid
+`)
+ const active=(await state(a)).account.saveId
+ const use=id=>bot('apply',{mode:'use',proof:bot('inspect',{id}).proof})
+ use((await web(a,'save-list')).others[0].id)
+ python(`
+assert repo.get_group_leaderboard('g',1)[0]['user_id']=='20000002'
+rewards=repo.settle_daily_leaderboard('g','1v1','2027-01-01')['rewards']
+assert [(r['rank'],r['user_id']) for r in rewards]==[(1,'20000002')]
+`)
+ use(active)
+ python("assert repo.get_group_leaderboard('g',1)[0]['user_id']==uid")
 })
 
 test('a first time player with no progress uses one slot from sign-in onward',async t=>{

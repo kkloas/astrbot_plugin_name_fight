@@ -155,8 +155,12 @@ export function linkedSaves(ctx,file){
   player:(token,read=p=>p)=>open(current(token),'web',read),
   manage:(token,path,input,saves)=>open(current(token),'web',p=>saves.manage(path,token,input,p)),
   request:(token,path,input)=>open(current(token),'web',(_,c)=>c.request(path,token,input)),
-  command:(token,input,arena)=>open(current(token),'web',(p,c)=>{
-   check(p.rev===input.rev,'存档已更新，请刷新后继续',409)
-   return c.command(token,p,input.command,arena)
-  })}
+  command:(token,input,arena)=>{
+   // Commit the authoritative QQ refresh (including retired offers) even
+   // when its newer revision prevents the Web command from running.
+   const result=open(current(token),'web',(p,c)=>
+    p.rev===input.rev?c.command(token,p,input.command,arena):null)
+   check(result,'存档已更新，请刷新后继续',409)
+   return result
+  }}
 }

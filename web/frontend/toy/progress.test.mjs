@@ -206,6 +206,32 @@ test('shop, half-star thresholds, breakthrough and special summon preview', () =
   assert.equal(s.bag.special_summon_token,0);
 });
 
+test('a scroll cannot teach a new occupant or overwrite a changed skill, even with an old slot', () => {
+  const s = fresh();
+  s.heroes = [{...hero,heroId:'first'}, {...hero,heroId:'other'}];
+  s.bag.martial_token_choice = 1;
+  reroll(s,'art',true);
+  const [original,other] = s.heroes;
+  const [a,b] = s.choice.options;
+  s.heroes.reverse();
+  chooseSkill(s,a);
+  assert.equal(original.art,a);
+  assert.equal(other.art,undefined);
+  s.bag.martial_token_choice = 1;
+  reroll(s,'art',true);
+  const index = s.choice.options.find(i=>i!==b);
+  const replaced = structuredClone(s);
+  replaced.heroes[0] = {...other,heroId:'different'};
+  chooseSkill(replaced,index);
+  assert.equal(replaced.heroes[0].art,undefined);
+  assert.equal(replaced.choice,undefined);
+  other.art = b;
+  chooseSkill(s,index);
+  assert.equal(other.art,b);
+  assert.equal(s.choice,undefined);
+  assert.equal(s.bag.martial_token_choice,0);
+});
+
 test('skill selection and rerolls update portable challenge snapshots for all three skill types', () => {
   const s = fresh();
   s.heroes.push({ ...hero, rating: 4.5 });

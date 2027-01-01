@@ -1,5 +1,6 @@
 import {createHash,randomBytes} from 'node:crypto'
-import {fresh,identifyRoster,slots} from '../toy/progress.ts'
+import {fresh,hasNamesake,identifyRoster,slots} from '../toy/progress.ts'
+import {fillLineup} from './save-merge.mjs'
 import {requireRule as check} from './actions.mjs'
 
 // An import is a cutover, never a recurring balance top-up. The original
@@ -13,7 +14,8 @@ function importSave(web,old){
  check(old.heroes.length<=slots,'旧队伍超出栏位，请先核对存档',409)
  const stars={...web.stars}
  for(const [key,n] of Object.entries(old.stars))stars[key]=Math.max(n,stars[key]||0)
- return {...web,heroes:all.slice(0,slots),vault:all.slice(slots),stars,
+ const {heroes,vault}=old.heroes.length?fillLineup(old.heroes,web.heroes):{heroes:web.heroes,vault:[]}
+ return {...web,heroes,vault:[...vault,...web.vault??[]],stars,
    active:old.heroes.length?old.active:web.active,team:old.heroes.length?old.team:web.team,
    coins:old.coins,bag:{...fresh().bag,...old.bag},
    chests:[...new Set([...web.chests,...old.chests])],
@@ -109,6 +111,7 @@ export function continuity({db,one,run,links,user,current,create,link,session,ro
        const i=s.vault?.findIndex(h=>h.heroId===heroId)??-1
        check(typeof heroId==='string'&&i>=0&&Number.isInteger(slot)&&slot>=0&&slot<slots&&slot<=s.heroes.length,'请选择有效的侠客和栏位')
        check(!s.choice,'请先处理待选武学')
+       check(!hasNamesake(s.heroes,s.vault[i],slot),'同名侠客不能同时出战，请调换同名侠客')
        delete s.mirrorPreview
        const prior=s.heroes[slot]
        s.heroes[slot]=s.vault.splice(i,1)[0]

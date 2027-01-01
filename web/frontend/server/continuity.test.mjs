@@ -135,6 +135,54 @@ test('failed cutover rolls back login, binding, old wallet, roster and archive r
  assert.equal((await state(current)).account.archives.length,0)
 })
 
+test('a name stays reserved in the vault for both normal and special recruitment',()=>{
+ const s=fresh(), player={name:'柳随风'}
+ s.vault=[{heroId:'old',title:{final_name:player.name}}]
+ s.level=10
+ s.bag.special_summon_token=1
+ for(const special of [false,true]){
+   apply(player,s,['open',special?'special':'trio'])
+   apply(player,s,['name',0,special])
+   const before=structuredClone(s)
+   assert.throws(()=>apply(player,s,['forge',['@'],special]),/已有此侠客/)
+   assert.deepEqual(s,{...before,last:s.last})
+ }
+})
+
+test('a vaulted namesake may replace its counterpart, but cannot join beside it',async t=>{
+ const unit=(heroId,name)=>({seed:1,alias:1,hp:0,atk:0,spd:0,rating:3,fights:7,wins:3,heroId,title:{final_name:name}})
+ const seed={...fresh(),team:[0,1],heroes:[unit('a','柳随风'),unit('b','江彤')],vault:[unit('c','柳随风')]}
+ const {req,state}=client(t,undefined,{guest:()=>structuredClone(seed),close(){}})
+ const u=await req('guest','',{})
+ const before=await state(u)
+ const swap=slot=>req('swap',u.cookie,{account:u.id,rev:before.rev,heroId:'c',slot})
+ for(const slot of [1,2])await assert.rejects(()=>swap(slot),/同名/)
+ const unchanged=await state(u)
+ assert.equal(unchanged.rev,before.rev)
+ assert.deepEqual(unchanged.save,{...before.save,last:unchanged.save.last})
+ await swap(0)
+ const {save}=await state(u)
+ assert.deepEqual(save.heroes.map(h=>h.heroId),['c','b'])
+ assert.deepEqual(save.vault.map(h=>h.heroId),['a'])
+})
+
+test('pending recruitment rechecks the lineup before spending a token or moving an incumbent',()=>{
+ for(const ordinary of [true,false]){
+   const s=fresh()
+   const unit={seed:77,alias:2,hp:0,atk:0,spd:0,rating:3,fights:7,wins:3,title:{final_name:'叶秋'}}
+   s.heroes=[{...unit,heroId:'first'},{...unit,heroId:'second',title:{final_name:'柳白'}}]
+   s.bag.special_summon_token=1
+   s[ordinary?'forged':'summon']={...unit}
+   assert.throws(()=>apply({},s,['join',1,ordinary]),/同名/)
+   assert.equal(s.bag.special_summon_token,1)
+   assert.equal(s.vault,undefined)
+   assert.deepEqual(s.heroes.map(h=>h.heroId),['first','second'])
+   apply({},s,['join',0,ordinary])
+   assert.equal(s.vault[0].heroId,'first')
+   assert.equal(s.bag.special_summon_token,ordinary?1:0)
+ }
+})
+
 test('normal recruitment keeps the displaced hero, and an invalid summon cannot duplicate a hero',()=>{
  const s=fresh()
  const unit={seed:77,alias:2,hp:0,atk:0,spd:0,rating:3,fights:7,wins:3}
@@ -148,6 +196,23 @@ test('normal recruitment keeps the displaced hero, and an invalid summon cannot 
  assert.equal(s.vault[0].wins,3)
  assert.equal(s.heroes.length,5)
  assert.equal(s.heroes[1].alias,7)
+})
+
+test('QQ cutover keeps a conflicting web hero in the vault even with a free slot',async t=>{
+ const unit={seed:0,alias:1,hp:0,atk:0,spd:0,rating:3,fights:0,wins:0}
+ const name='秋水客'
+ const native={...unit,heroId:'original',title:{final_name:name}}
+ const qqSave={...fresh(),history:{},team:[0],heroes:[native]}
+ const roster={read:()=>structuredClone(qqSave),close(){}}
+ const {req,command,enter,state}=client(t,undefined,roster)
+ const u=await req('register','',{name,password:'local-test-pass'})
+ await command(u,0,'open','trio')
+ await command(u,1,'name',0,false)
+ const start=await command(u,2,'forge',['@'],false)
+ const main=await enter(u,{userId:'existing'})
+ const {save}=await state(main)
+ assert.deepEqual(save.heroes,[native])
+ assert.deepEqual(save.vault,start.save.heroes)
 })
 
 test('existing Web heroes survive full QQ roster, assets are not added or lost on re-login',async t=>{

@@ -2,6 +2,7 @@ import { blocked, compose, deal, restoreHand, ID, validTiles, type Profile } fro
 import config from '../../../configs/pve_chapters.json' with { type: 'json' };
 import rules from './rules.json' with { type: 'json' };
 import type { Lobby, RecordLine } from './ladder.ts';
+import { beijingDay as day } from './day.ts';
 import { newId, catalogs, code, decode, draw, editions, fivePoints, displayName, fighter, fullName, isPortraitId, pack, pinOriginalPortrait, portraitCount, type Edition, type Stats, validHero, validCard, type Card, type Hero, type Skill } from './game.ts';
 
 export const items = {
@@ -27,7 +28,7 @@ export const packPrice = 20;
 export const supportPacks = 5;
 export const supportTasks = { like:'点赞视频', coin:'投币支持', follow:'关注作者' };
 export type SupportTask = keyof typeof supportTasks;
-export const day = () => new Date().toLocaleDateString('sv-SE');
+export { day };
 export const storageKey = 'name-fight:toy:v2';
 export const oldStorageKey = 'name-fight:toy:v1';
 export const tick = config.energy.recovery_seconds * 1000;
@@ -53,7 +54,8 @@ export type Save = {
   hand?: string[]; forged?: Hero;
   pending?: { kind?: Edition; focus?: keyof Stats; cards: Card[]; xp: number; bonus: number; selected?: number };
   summonHand?: string[];
-  summon?: Card; choice?: { slot: number; options: number[]; skill: Skill };
+  summon?: Card;
+  choice?: { slot: number; options: number[]; skill: Skill; heroId?: string; originalId?: string };
 };
 export type Commit = (fn: (next: Save) => string | void) => void;
 export function canOpen(s: Save, kind: PackMode) {
@@ -130,6 +132,7 @@ export function parseSave(text: string, legacy = false): Save {
   if (save.hand && !save.pending) { delete save.hand; save.packs++; }
   if (save.pending && (!save.hand || !save.pending.cards[save.pending.selected!])) delete save.pending.selected;
   if (!save.summon) delete save.summonHand;
+  reconcileSkillChoice(save);
   refresh(save);
   return save;
 }
@@ -172,9 +175,10 @@ export function gain(s: Save, xp: number) {
 }
 
 export function sign(s: Save) {
-  visit(s);
-  if (s.signed >= day()) return;
-  s.signed = day();
+  const today = day();
+  visit(s, today);
+  if (s.signed >= today) return;
+  s.signed = today;
   s.coins += rules.SIGNIN_POINTS;
   s.packs += 2;
   return '签到成功 · 50 积分 · 侠客包 ×2';
@@ -222,6 +226,12 @@ export function beginNaming(s: Save, index: number, special = false) {
   }
 }
 
+// Compare full names, never the abbreviated nicknames displayed on cards.
+export function hasNamesake(heroes: Hero[], candidate: Card, exceptSlot = -1) {
+  const name = fullName(candidate);
+  return heroes.some((hero,slot) => slot !== exceptSlot && fullName(hero) === name);
+}
+
 export function forge(s: Save, parts: string[], profile?: Profile, special = false) {
   const hand = special ? s.summonHand : s.hand;
   const card = special ? s.summon : s.pending?.cards[s.pending.selected!];
@@ -232,7 +242,8 @@ export function forge(s: Save, parts: string[], profile?: Profile, special = fal
   if (!hasUserId && blocked(name)) return '此名因果过重，请换字重铸';
   if (special && s.forged && fullName(s.forged) === name) return '待入库侠客已用此名，请换个组合';
   if (!special && s.summon?.title?.final_name===name) return '特殊召唤候选已用此名，请换个组合';
-  if (s.heroes.some(h => fullName(h) === name)) return '仓库中已有此侠客，请换个组合';
+  if (s.heroes.some(h => fullName(h) === name) || s.vault?.some(h => fullName(h) === name))
+    return '仓库中已有此侠客，请换个组合';
   card.title = { final_name: name, hasUserId, ...(hasUserId ? {nickname: profile!.nickname} : {}) };
   if (special) {
     if (s.heroes.length < slots) recruitSummon(s,s.heroes.length);
@@ -246,12 +257,14 @@ export function forge(s: Save, parts: string[], profile?: Profile, special = fal
 
 export function storeForged(s: Save, slot: number) {
   if (!s.forged || slot < 0 || slot > s.heroes.length || slot >= slots || s.choice?.slot === slot) return;
+  if (hasNamesake(s.heroes,s.forged,slot)) return '同名侠客不能同时出战，请调换同名侠客';
   enlist(s, s.forged, slot);
   delete s.forged;
 }
 
 export function recruitSummon(s: Save, slot: number) {
   if (!s.summon?.title || slot < 0 || slot > s.heroes.length || slot >= slots || s.choice?.slot === slot) return;
+  if (hasNamesake(s.heroes,s.summon,slot)) return '同名侠客不能同时出战，请调换同名侠客';
   const candidate=consumeSummon(s);
   if (candidate) enlist(s, { ...candidate, fights: 0, wins: 0, exp: 0 }, slot);
 }
@@ -351,6 +364,28 @@ export function restore(s: Save) {
   return '已服行气丹 · 当前体力 ' + s.energy;
 }
 
+function equippedId(hero: Hero, skill: Skill) {
+  const f = fighter(hero);
+  return { art: f.martialArt, inner: f.neigong, step: f.qinggong }[skill]?.id;
+}
+
+// Older offers only stored a slot. Resolve it against the last saved roster,
+// never the incoming occupant. Switching slots or training another skill is OK.
+export function reconcileSkillChoice(s: Save, prior: Save = s) {
+  const offer = s.choice;
+  if (!offer) return;
+  const previous = prior.heroes[offer.slot];
+  if (s === prior && previous && !offer.heroId && !previous.heroId) identifyRoster(s);
+  const heroId = offer.heroId ?? previous?.heroId;
+  const originalId = offer.originalId ?? (previous && equippedId(previous, offer.skill));
+  const slot = s.heroes.findIndex(h => h.heroId === heroId);
+  if (!heroId || !originalId || slot < 0 || equippedId(s.heroes[slot], offer.skill) !== originalId) {
+    delete s.choice;
+    return;
+  }
+  s.choice = { ...offer, slot, heroId, originalId };
+}
+
 export function reroll(s: Save, skill: Skill, choice = false) {
   const hero = s.heroes[s.active];
   const id = choice ? 'martial_token_choice' : skill === 'art' ? 'martial_token_basic' : 'martial_token_type';
@@ -361,7 +396,8 @@ export function reroll(s: Save, skill: Skill, choice = false) {
   const one = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
   s.bag[id]--;
   if (choice) {
-    s.choice = { slot: s.active, options: [one(), one(), one()], skill };
+    identifyRoster(s);
+    s.choice = { slot: s.active, options: [one(), one(), one()], skill, heroId: hero.heroId, originalId: current.id };
     return '请选择一门武学';
   }
   promote(s, hero, f.stars);
@@ -370,6 +406,7 @@ export function reroll(s: Save, skill: Skill, choice = false) {
 }
 
 export function chooseSkill(s: Save, index: number) {
+  reconcileSkillChoice(s);
   if (!s.choice?.options.includes(index)) return;
   const h = s.heroes[s.choice.slot];
   promote(s, h, fighter(h).stars);
@@ -394,28 +431,41 @@ export function settleDuel(s: Save, win: boolean, h = s.heroes[s.active]) {
 
 const awardKeys=['packs','focus','special','fate'] as const;
 // The arena server returns cumulative totals, including rewards earned while away.
-function sameFighter(a:ArenaLedger['fighters'][number], b:ArenaLedger['fighters'][number]) {
-  return a.card===b.card && (a.heroId??null)===(b.heroId??null);
+type ArenaStats = ArenaLedger['fighters'][number];
+const fighterKey = (f: ArenaStats) => (f.heroId ?? '') + ':' + f.card;
+function creditedFighters(ledger?: ArenaLedger) {
+  return new Map(ledger?.fighters?.map(f => [fighterKey(f), f]));
+}
+function creditedHero(s: Save, stats: ArenaStats) {
+  const id = stats.heroId || s.arenaAliases?.[stats.card];
+  const matches = (h: Hero) => id ? h.heroId === id : code(h) === stats.card;
+  return s.heroes.find(matches) ?? s.vault?.find(matches);
 }
 
 export function needsCredit(s: Save, totals: ArenaLedger) {
   const prev = s.arenaLedger?.uid === totals.uid ? s.arenaLedger : undefined;
+  const credited = creditedFighters(prev);
   return totals.coins > (prev?.coins ?? 0) || totals.xp > (prev?.xp ?? 0)
     || awardKeys.some(k=>(totals.awards?.[k] ?? 0)>(prev?.awards?.[k] ?? 0))
-    || totals.fighters.some(f=>f.fights > (prev?.fighters?.find(p=>sameFighter(p,f))?.fights ?? 0));
+    || totals.fighters.some(f => f.fights > (credited.get(fighterKey(f))?.fights ?? 0) && !!creditedHero(s, f));
 }
 
 export function creditArena(s: Save, totals: ArenaLedger) {
   const prev = s.arenaLedger?.uid === totals.uid ? s.arenaLedger : undefined;
   const coins = Math.max(0,totals.coins - (prev?.coins ?? 0));
   const xp = Math.max(0,totals.xp - (prev?.xp ?? 0));
+  // Balances belong to the platform. Only advance a fighter's counters when
+  // that fighter is available, as an offline guard can be on another save.
+  const credited = creditedFighters(prev);
   for (const stats of totals.fighters) {
-    const id = stats.heroId || s.arenaAliases?.[stats.card];
-    const hero = s.heroes.find(h=>id ? h.heroId===id : code(h)===stats.card);
+    const key = fighterKey(stats);
+    const before = credited.get(key);
+    if (before && stats.fights <= before.fights) continue;
+    const hero = creditedHero(s, stats);
     if (!hero) continue;
-    const before = prev?.fighters?.find(f=>sameFighter(f,stats));
     hero.fights += Math.max(0,stats.fights - (before?.fights ?? 0));
     hero.wins += Math.max(0,stats.wins - (before?.wins ?? 0));
+    credited.set(key, {...stats});
   }
   s.coins += coins;
   gain(s,xp);
@@ -429,7 +479,7 @@ export function creditArena(s: Save, totals: ArenaLedger) {
   s.bag.focus_token+=delta[1];
   s.bag.special_summon_token+=delta[2];
   s.fatePacks+=delta[3];
-  s.arenaLedger = {awards,uid:totals.uid,fighters:totals.fighters,coins:(prev?.coins ?? 0)+coins,xp:(prev?.xp ?? 0)+xp};
+  s.arenaLedger = {awards,uid:totals.uid,fighters:[...credited.values()],coins:(prev?.coins ?? 0)+coins,xp:(prev?.xp ?? 0)+xp};
   if (!coins && !xp && !delta.some(Boolean)) return;
   return ['擂台奖励',coins?'积分 +'+coins:'',xp?'阅历 +'+xp:'',
     ...delta.map((n,i)=>n?['侠客包','定向召唤令','特殊召唤令','天命包'][i]+' ×'+n:'')].filter(Boolean).join(' · ');

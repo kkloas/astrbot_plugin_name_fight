@@ -7,7 +7,17 @@ import {accounts} from './accounts.mjs'
 import {apply,initHonor} from './actions.mjs'
 import {beijingDay,honorInfo,progress} from '../realm/honor.ts'
 import {code,draw} from '../toy/game.ts'
-import {fresh} from '../toy/progress.ts'
+import {day,fresh,sign} from '../toy/progress.ts'
+
+test('sign-in uses Beijing midnight and never goes back to an earlier day',()=>{
+ const midnight=Date.parse('2027-01-01T16:00:00Z')
+ assert.equal(day(midnight-1),'2027-01-01')
+ assert.equal(day(midnight),'2027-01-02')
+ const save={...fresh(),signed:'9999-12-31'}
+ assert.equal(sign(save),undefined)
+ assert.equal(save.signed,'9999-12-31')
+ assert.equal(save.coins,0)
+})
 
 function fixture(t){
   const dir=mkdtempSync(join(tmpdir(),'nf-honors-'))

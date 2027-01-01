@@ -338,6 +338,31 @@ test('nearby humans rotate before repeating and recently fought opponents yield 
   assert.ok(lobby(s,'user0').opponents.every(r=>r.ticket!==row[1]));
 });
 
+test('a guard on another save never credits a lookalike, catches up in the vault, and ignores stale totals',()=>{
+  const player=fresh();
+  const guard={...decode(b),heroId:crypto.randomUUID(),wins:0,fights:0};
+  const lookalike={...guard,heroId:crypto.randomUUID()};
+  const totals=n=>({uid:42,coins:5*n,xp:0,fighters:[{card:b,heroId:guard.heroId,fights:n,wins:n}]});
+  player.heroes=[guard];
+  creditArena(player,totals(1));
+  player.heroes=[lookalike];
+  creditArena(player,totals(2));
+  assert.equal(needsCredit(player,totals(2)),false);
+  assert.equal(player.coins,10);
+  assert.equal(lookalike.fights,0);
+  assert.equal(guard.fights,1);
+  player.vault=[guard];
+  assert.equal(needsCredit(player,totals(2)),true);
+  creditArena(player,totals(2));
+  creditArena(player,totals(1));
+  creditArena(player,totals(2));
+  assert.equal(needsCredit(player,totals(2)),false);
+  assert.equal(player.coins,10);
+  assert.equal(guard.fights,2);
+  assert.equal(guard.wins,2);
+  assert.equal(lookalike.fights,0);
+});
+
 test('guard snapshots still credit the same hero after training, old cards cannot credit a replacement',t=>{
   for(const legacy of [false,true]) {
     const s=createArena(':memory:',Date.now,()=>0);t.after(()=>s.close());

@@ -1,9 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
-import {mkdtempSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {dirname,join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {draw,fighter,newId} from '../toy/game.ts'
 import {fresh} from '../toy/progress.ts'
@@ -47,6 +47,47 @@ function webHero(name){
  return {...draw(3.5,()=>.29),heroId:newId(),fights:13,wins:3,exp:40,portraitId:17,
    title:{hasUserId:true,nickname:name,final_name:name}}
 }
+test('legacy skill offers follow a moved fighter and survive changes to other skills',t=>{
+ const {db,live,write,viaBot}=fixture(t)
+ const start=live.read(uid,null),s=structuredClone(start)
+ apply({},s,['buy','martial_token_choice'])
+ apply({},s,['reroll','art',true])
+ write(start,s)
+ const {slot,skill,options}=s.choice
+ const prior=s.heroes[slot]
+ s.choice={slot,skill,options}
+ viaBot(`r.buy_item(uid,'martial_token_type')
+r.reroll_loadout_random(uid,'沈照月','neigong','martial_token_type')`)
+ db.exec("UPDATE bot.user_fighters SET slot_index=-slot_index WHERE slot_index IN (1,2);UPDATE bot.user_fighters SET slot_index=3+slot_index WHERE slot_index<0")
+ const moved=live.read(uid,s)
+ assert.equal(moved.choice.slot,1)
+ assert.equal(moved.heroes[1].heroId,prior.heroId)
+ assert.notEqual(moved.heroes[1].inner,prior.inner)
+ assert.deepEqual(moved.choice.options,options)
+ const chosen=structuredClone(moved)
+ apply({},chosen,['choose',options[0]])
+ assert.equal(chosen.heroes[1].art,options[0])
+ assert.equal(chosen.heroes[1].inner,moved.heroes[1].inner)
+ viaBot("r.reroll_martial_random(uid,'沈照月','martial_token_basic')")
+ assert.equal(live.read(uid,s).choice,undefined)
+ assert.equal(live.read(uid,moved).choice,undefined)
+})
+
+test('write-back cannot reintroduce a retired offer after normalization',t=>{
+ const {live,write}=fixture(t)
+ const start=live.read(uid,null),s=structuredClone(start)
+ apply({},s,['buy','martial_token_choice'])
+ apply({},s,['reroll','art',true])
+ write(start,s)
+ const changed=structuredClone(s)
+ changed.heroes[0].art=changed.choice.options[0]
+ const stale=structuredClone(changed)
+ assert.throws(()=>apply({},stale,['choose',stale.choice.options[1]]),e=>e.status===409&&/候选已失效/.test(e.message))
+ assert.equal(stale.heroes[0].art,changed.heroes[0].art)
+ write(s,changed)
+ assert.equal(changed.choice,undefined)
+})
+
 test('live QQ and Web exchange exact roster, wallet, purchases, skills, progression and teams',t=>{
  const {db,live,write,viaBot}=fixture(t)
  db.exec(`INSERT INTO bot.user_items VALUES('${uid}','future_item',88); INSERT INTO bot.user_wallets VALUES('other',172,'');
@@ -156,6 +197,30 @@ r.feed_fighter_star_exp(uid,'周怀远','star_exp_pill_s')
  assert.equal(db.prepare("SELECT avatar_path FROM bot.fighters WHERE name='周怀远'").get().avatar_path,
   'web-111111111111111111111111.img')
 })
+test('a new upload at the same Bot path supersedes the Web mirror',t=>{
+ const {db,live,write}=fixture(t)
+ const avatars=join(dirname(db.location('bot')),'avatars')
+ mkdirSync(avatars)
+ const filename='111111111111111111111111.img'
+ const path=join(avatars,filename)
+ writeFileSync(path,'first')
+ db.prepare('UPDATE bot.fighters SET avatar_path=? WHERE id=1').run(path)
+ const before=live.read(uid,null)
+ const original=before.heroes[0].qqFighter.portraitRevision
+ assert.ok(original)
+ const after=structuredClone(before)
+ apply({},after,['buy','portrait_mirror'])
+ apply({},after,['previewMirror',0])
+ apply({},after,['mirror',0,after.mirrorPreview.options[0]])
+ write(before,after)
+ assert.equal(after.heroes[0].qqFighter.portrait,undefined)
+ writeFileSync(path,'replacement')
+ const current=live.read(uid,after)
+ assert.equal(current.heroes[0].qqFighter.portrait,filename)
+ assert.notEqual(current.heroes[0].qqFighter.portraitRevision,original)
+ assert.equal(current.heroes[0].hiddenAvatar,undefined)
+})
+
 test('pending Bot decisions and incomplete adventures block writes and any partial updates roll back',t=>{
  const {db,live,write}=fixture(t)
  assert.equal(live.read('new',null),null)

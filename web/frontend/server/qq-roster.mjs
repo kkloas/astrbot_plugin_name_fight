@@ -1,8 +1,8 @@
 import {DatabaseSync} from 'node:sqlite'
 import {createHash} from 'node:crypto'
-import {writeFileSync} from 'node:fs'
+import {lstatSync,writeFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
-import {resolve} from 'node:path'
+import {dirname,resolve} from 'node:path'
 import {catalogs,portraitCount,validHero} from '../toy/game.ts'
 import {itemKeys,maxEnergy,slots} from '../toy/progress.ts'
 import {chapters,stages} from '../toy/pve.ts'
@@ -22,7 +22,19 @@ function rawStats(row,{art,inner,step}){
     crt:div(row.crt,m.crt),eva:div(row.eva-(q.eva_bonus??0),m.eva)}
 }
 
-function hero(row){
+// Both uploaders reuse the same basename for every portrait of a fighter.
+// Check the local avatar directory only, never a path supplied by a save.
+function portraitVersion(database,filename){
+  if(!database||!filename)return
+  try{
+    const file=lstatSync(resolve(dirname(database),'avatars',filename),{bigint:true})
+    if(file.isFile())return digest([file.ino,file.size,file.mtimeNs,file.ctimeNs].join(':')).slice(0,16)
+  }catch{
+    // Old or relocated saves can outlive their images.
+  }
+}
+
+function hero(row,database){
   check(row.id&&row.name,'QQ 侠客资料缺失，请先核对原档',409)
   const id=String(row.id)
   const hash=digest('name-fight/qq/fighters/'+id)
@@ -38,8 +50,9 @@ function hero(row){
   check(validHero(h)&&keys.every(k=>Number.isFinite(stats[k])&&stats[k]>0),'QQ 侠客的属性或武学无法对应，已暂停迁移',409)
   const filename=row.avatar_path?.split(/[\\/]/).pop()
   const portrait=/^(?:web-)?[a-f0-9]{24}\.img$/.test(filename)?filename:undefined
+  const portraitRevision=portraitVersion(database,portrait)
   h.portraitId=1+parseInt(hash.slice(8,16),16)%portraitCount
-  h.qqFighter={id,name:row.name,stats,raw:rawStats(row,loadout),...loadout,portrait,
+  h.qqFighter={id,name:row.name,stats,raw:rawStats(row,loadout),...loadout,portrait,portraitRevision,
     baseRating:row.base_star_rating,level:row.level,exp:row.exp,rerolls:row.martial_reroll_count,
     weapon:row.weapon_id,slot:row.slot_index}
   return h
@@ -69,7 +82,8 @@ export function rosterSnapshot(db,subject,live=false){
     check(rows.length<=slots&&sum(rows,'is_active')<=1&&rows.every(r=>
       Number.isInteger(r.slot_index)&&r.slot_index>=1&&r.slot_index<=slots&&[0,1].includes(r.is_active)),
       'QQ 阵容异常，请先核对原档',409)
-    const heroes=rows.map(hero)
+    const database=db.location(schema)
+    const heroes=rows.map(row=>hero(row,database))
     const active=Math.max(0,rows.findIndex(r=>r.is_active))
     const team=[...new Set([pve?.team_slot1,pve?.team_slot2,pve?.team_slot3]
       .map(slot=>rows.findIndex(r=>r.slot_index===slot)).filter(i=>i>=0))]
