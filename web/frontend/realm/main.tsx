@@ -10,7 +10,7 @@ import { Pack, PackOdds, Reveal } from '../toy/Opening';
 import { burst, watchBursts } from '../toy/drawBursts';
 import { useArena, deltaText } from '../toy/arenaClient';
 import type { RecordLine } from '../toy/ladder';
-import { challengeText, readLetter, reportText } from '../toy/letters';
+import { challengeText, ownsLetter, readLetter, reportText } from '../toy/letters';
 import { useWeekly } from '../toy/WeeklyBoard';
 import { useHuman } from '../toy/useHuman';
 import { HumanDialog,HumanEnd,invitedTag } from '../toy/HumanArena';
@@ -56,6 +56,10 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
   </dialog>;
 }
 
+function trackShareCopy() {
+  void call('share').catch(()=>{});
+}
+
 function Share({ hero, openArena, ticket }: { hero: Hero; openArena?: ()=>void; ticket?: string }) {
   const [status, setStatus] = useState('');
   const [manual,setManual]=useState('');
@@ -76,7 +80,7 @@ function Share({ hero, openArena, ticket }: { hero: Hero; openArena?: ()=>void; 
     try {
       const value=link ? location.origin+'/?challenge='+(ticket||code(hero)) : short ? localText : text;
       await navigator.clipboard.writeText(value);
-      void call('share').catch(()=>{});
+      trackShareCopy();
       setStatus(link ? '已复制本服链接' : short ? '已复制，六位码仅限同一擂台' : '战书可在 Web、虎扑和 B 站使用');
     } catch { setManual(link?location.origin+'/?challenge='+(ticket||code(hero)):short?localText:text); setStatus('请长按选中文字，手动复制'); }
   }
@@ -254,7 +258,7 @@ function App({ save:initial, account, rev }: World) {
       if(posts?.length===1){human.watch(posts[0]);return;}
       if(shared.get('watch')==='1' && shared.get('challenge')===body){watchLetter(body);return;}
     }
-    if (received && heroes.some(h=>code(h)===r.a)) r={...r,side:'a'};
+    if (received && ownsLetter(save,r.a)) r={...r,side:'a'};
     const mine = r.side==='a'?r.a:r.b;
     let match;
     try {
@@ -462,7 +466,7 @@ function App({ save:initial, account, rev }: World) {
         setInvitation(ticket);commit('invite',ticket);go('pack');
       }}/>}
       {screen === 'duel' && hero && <TriadSwitch heroes={heroes} active={active} transport={action=>call('triad',{account:account.id,action})}>
-        <Arena league={WebLeague} trackLetter={trackLetter} weekly={weekly} human={human} heroes={heroes} active={active} client={arena}
+        <Arena league={WebLeague} trackLetter={trackLetter} onShareCopied={trackShareCopy} weekly={weekly} human={human} heroes={heroes} vault={save.vault} active={active} client={arena}
         offline={save.offlineReports} invitation={invitation} clearInvitation={()=>setInvitation('')}
         select={i=>commit('select',i)} start={start} simulate={simulate} share={share} play={playMatch} /></TriadSwitch>}
       {screen === 'journey' && <Journey {...props} stage={stage} select={setStage} start={run} summon={summon}

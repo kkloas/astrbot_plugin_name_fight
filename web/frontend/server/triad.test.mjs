@@ -54,10 +54,12 @@ test('two Web sessions: roster checks, invitations, concurrent retries, independ
  assert.match(ticket,/^[1-9]\d{5}$/)
  await assert.rejects(b.play({op:'lookup',ticket}),/自己/)
  assert.deepEqual((await a.play({op:'lookup',ticket})).found.cards,b.cards)
- const fight={op:'fight',ticket,cards:a.cards,heroIds:a.heroIds,request:'dual-test-1',seed:-1,delta:999}
+ const fight={op:'fight',ticket,cards:a.cards,heroIds:a.heroIds,targetCards:b.cards,request:'dual-test-1',seed:-1,delta:999}
  const [first,retry]=await Promise.all([a.play(fight),a.play(fight)])
  assert.deepEqual(first,retry)
  const {result,me,remaining}=first
+ assert(Number.isSafeInteger(result.id)&&result.id>0)
+ assert.equal(retry.result.id,result.id)
  assert.equal(me.games,1)
  assert.equal(remaining,9)
  assert.equal(me.rating,1200+result.delta)
@@ -87,17 +89,47 @@ test('two Web sessions: roster checks, invitations, concurrent retries, independ
  for(const key of ['remaining','rating','games','wins','recent'])assert.deepEqual(unchanged[key],before[key])
 })
 
+test('a stable team ticket cannot settle a different lineup or charge for a stale confirmation',t=>{
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ const triad=createTriad(db),a=roster(1),b=roster(2)
+ const stand=heroes=>triad('B',b,{op:'stand',...team(heroes)}).me
+ const send=action=>triad('A',a,action)
+ const {ticket}=stand(b)
+ const seen=send({op:'lookup',ticket}).found
+ const current=stand(b.toReversed())
+ assert.equal(current.ticket,ticket)
+ const before=send({op:'lobby'})
+ const fight={op:'fight',ticket,...team(a),request:'confirmation-1'}
+ for(const targetCards of [undefined,seen.cards,current.cards.slice(1)]){
+   assert.throws(()=>send({...fight,targetCards}),e=>e.status===409&&/重新确认/.test(e.message))
+ }
+ assert.deepEqual(send({op:'lobby'}),before)
+ assert.equal(triad('B',b,{op:'lobby'}).me.games,0)
+ const confirmed={...fight,targetCards:current.cards}
+ const first=send(confirmed)
+ assert.deepEqual(first.result.b,current.cards)
+ assert.equal(first.remaining,9)
+ stand(b)
+ assert.deepEqual(send(confirmed).result,first.result)
+ assert.deepEqual(send(fight).result,first.result)
+ assert.throws(()=>send({...fight,targetCards:seen.cards}),/已用于/)
+ const second=send({...fight,targetCards:seen.cards,request:'confirmation-2'})
+ assert.notEqual(first.result.id,second.result.id)
+ assert.equal(second.remaining,8)
+})
+
 test('three per opponent, ten outgoing per Beijing day, no replay double charge, titles retained',t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  let now=Date.parse('2026-12-31T15:59:59Z')
  const triad=createTriad(db,()=>now)
- const tickets=[1,2,3,4].map(n=>{
+ const teams=[1,2,3,4].map(n=>{
    const other=roster(n)
-   return triad('defense'+n,other,{op:'stand',...team(other)}).me.ticket
+   return triad('defense'+n,other,{op:'stand',...team(other)}).me
  })
  const heroes=roster(0)
- const fight=(n,k)=>triad('attacker',heroes,{op:'fight',...team(heroes),ticket:tickets[n],request:'request-'+k})
+ const fight=(n,k)=>triad('attacker',heroes,{op:'fight',...team(heroes),ticket:teams[n].ticket,targetCards:teams[n].cards,request:'request-'+k})
  let last=fight(0,0)
  const titles=new Set(last.titles)
  for(let k=1;k<10;k++){
@@ -105,7 +137,7 @@ test('three per opponent, ten outgoing per Beijing day, no replay double charge,
    for(const title of titles)assert(last.titles.includes(title))
    last.titles.forEach(title=>titles.add(title))
    if(k===2){
-     assert(last.rivals.every(row=>row.ticket!==tickets[0]))
+     assert(last.rivals.every(row=>row.ticket!==teams[0].ticket))
      assert.throws(()=>fight(0,'retry'),/三次/)
    }
  }
@@ -140,8 +172,8 @@ test('linked QQ teams use original six stats and anonymous snapshots through a r
  assert.deepEqual(publicTeam.cards.map(c=>fighter(decode(c)).stats),heroes.map(h=>fighter(h).stats))
  assert.doesNotMatch(JSON.stringify(publicTeam),/三侠私密名|沈照月|陆听泉|顾惊鸿|portrait/)
  await assert.rejects(play(guest,{op:'stand',...team(heroes)}),/当前存档/)
- const a=await play(guest,{op:'fight',request:'web-vs-qq',ticket:publicTeam.ticket,...team((await state(guest)).heroes)})
- const b=await play(qq,{op:'fight',request:'qq-vs-web',ticket:a.me.ticket,...team(heroes)})
+ const a=await play(guest,{op:'fight',request:'web-vs-qq',ticket:publicTeam.ticket,targetCards:publicTeam.cards,...team((await state(guest)).heroes)})
+ const b=await play(qq,{op:'fight',request:'qq-vs-web',ticket:a.me.ticket,targetCards:a.me.cards,...team(heroes)})
  assert.equal(b.history[1].side,'b')
  assert.equal(b.history[0].side,'a')
  assert.equal(b.me.games,2)
@@ -161,7 +193,7 @@ test('failed second team settlement rolls back both scores, automatic guard and 
  const triad=createTriad(db),a=roster(1),b=roster(2)
  const guard=triad('defense',b,{op:'stand',...team(b)})
  const before=triad('attacker',a,{op:'lobby'})
- const challenge={op:'fight',ticket:guard.me.ticket,request:'retry-after-rollback',...team(a)}
+ const challenge={op:'fight',ticket:guard.me.ticket,targetCards:guard.me.cards,request:'retry-after-rollback',...team(a)}
  db.exec(`CREATE TEMP TRIGGER fail_defense BEFORE UPDATE OF games ON triad_players
    WHEN NEW.owner='defense' BEGIN SELECT RAISE(ABORT,'settlement error'); END`)
  assert.throws(()=>triad('attacker',a,challenge),/settlement error/)

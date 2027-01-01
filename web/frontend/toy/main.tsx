@@ -10,7 +10,7 @@ import { Pack, PackOdds, Reveal } from './Opening';
 import { burst, watchBursts } from './drawBursts';
 import { useArena, deltaText } from './arenaClient';
 import type { RecordLine } from './ladder';
-import { challengeText, readLetter, reportText } from './letters';
+import { challengeText, ownsLetter, readLetter, reportText } from './letters';
 import { useWeekly } from './WeeklyBoard';
 import { useHuman } from './useHuman';
 import { HumanDialog,HumanEnd,invitedTag } from './HumanArena';
@@ -230,7 +230,7 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
       if(posts?.length===1){human.watch(posts[0]);return;}
       if(shared.get('watch')==='1' && shared.get('challenge')===body){watchLetter(body);return;}
     }
-    if (received && heroes.some(h=>code(h)===r.a)) r={...r,side:'a'};
+    if (received && ownsLetter(save,r.a)) r={...r,side:'a'};
     const mine = r.side==='a'?r.a:r.b;
     let match;
     try {
@@ -296,9 +296,9 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
     go('battle');
   }
   function start(opponent: Card, practice=false) {
-    const training=practice || heroes.some(h=>code(h)===code(opponent));
     const seed=newBattleSeed(), result=duel(hero,opponent,battleVersion,seed);
     commit(s => {
+      const training=practice || ownsLetter(s,opponent);
       const text = training ? '自我练习 · 不计战绩，不消耗奖励次数' : settleDuel(s,result.victor === 'a');
       const at=Date.now();
       const record:RecordLine={id:-at,at,seed,rules:battleVersion,a:code(hero),b:code(opponent),side:'a',
@@ -446,7 +446,7 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
         setInvitation(ticket);commit(s=>{s.invitation=ticket;});go('pack');
       }}/>}
       {screen === 'duel' && hero && <TriadSwitch heroes={heroes} active={active} friendly transport={action=>biliTriad(action,save.cloudSlot)}>
-        <Arena weekly={weekly} human={human} heroes={heroes} active={active} client={arena}
+        <Arena weekly={weekly} human={human} heroes={heroes} vault={save.vault} active={active} client={arena}
         offline={save.offlineReports} invitation={invitation} clearInvitation={()=>setInvitation('')}
         select={i=>commit(s=>{s.active=i;})} start={start} simulate={simulate} share={share} play={playMatch} /></TriadSwitch>}
       {screen === 'journey' && <Journey {...props} stage={stage} select={setStage} start={run} summon={summon}

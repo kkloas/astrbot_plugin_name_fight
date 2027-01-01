@@ -1,10 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {code,decode,duel,fighter,replayDuel,draw,catalogs} from './game.ts';
-import {challengeText,readReport,readLetter,reportText} from './letters.ts';
+import {challengeText,ownsLetter,readReport,readLetter,reportText} from './letters.ts';
 
 const privateCard={...draw(6),ascended:true,seed:8,title:{hasUserId:true,nickname:'不公开昵称',final_name:'不公开昵称'}};
 const opponent=decode('0748131800113403');
+
+test('a public challenge from a roster or vault hero is a practice round',()=>{
+  const publicCopy=decode(readLetter(challengeText(privateCard)));
+  assert.equal(ownsLetter({heroes:[opponent,privateCard]},publicCopy),true);
+  assert.equal(ownsLetter({heroes:[privateCard,opponent]},publicCopy),true);
+  assert.equal(ownsLetter({heroes:[opponent],vault:[privateCard]},publicCopy),true);
+  assert.equal(ownsLetter({heroes:[opponent]},publicCopy),false);
+  assert.equal(ownsLetter({heroes:[],vault:[opponent]},publicCopy),false);
+});
+
+test('the original attacker of a pasted NF3 report is still owned after moving to the vault',()=>{
+  const seed=37, {victor}=duel(privateCard,opponent,3,seed);
+  const text=reportText({offline:true,a:code(privateCard),b:code(opponent),seed,rules:3,victor});
+  const report=readReport(readLetter(text));
+  const save={heroes:[privateCard],vault:[]};
+  assert.equal(ownsLetter(save,report.a),true);
+  save.vault.push(save.heroes.pop());
+  assert.equal(ownsLetter(save,report.a),true);
+  assert.equal(ownsLetter(save,report.b),false);
+});
 
 test('the offline invitation retains every skill combination, stars and training without exposing a profile',()=>{
   for (const art of catalogs.art.keys()) for (const inner of catalogs.inner.keys()) for (const step of catalogs.step.keys()) {

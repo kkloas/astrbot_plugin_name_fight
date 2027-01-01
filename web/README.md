@@ -4,6 +4,8 @@
 
 ## Web 2.2 三侠论剑
 
+挑战前请核对守擂阵容。守擂方在你确认前换阵时，页面会要求重新确认，不扣次数。升级前打开的页面请先刷新，以便提交确认时看到的对手阵容。
+
 进入「擂台 → 三侠论剑」，从当前账号选三位侠客，按先锋、中坚、压阵的顺序出战。支持已接入 Web 的 QQ 侠客。胜者携剩余气血接战，平局双方退场，双方全部退场则整场平局。最多五场，回放不重复结算。
 
 首次出战自动保存守擂快照，也可先摆擂并分享六位队码。换人或养成后，点「更新守擂」或再次出战即可更新快照。主动出战每天 10 次，对同一队最多 3 次，按北京时间零点刷新。三侠分初始 1200，与单人排位、历练阵容、群内三排榜分别记录。
@@ -103,8 +105,10 @@ npm run start:world
 | --- | --- |
 | visits / guests / entered | 到访浏览器数、成功创建游客的浏览器数、会话确认已进入游戏的浏览器数（含已登录）。若游客创建后浏览器未能保留 Cookie，仍停留在入口，则只计入前两项。 |
 | opened / first / second | 成功开包、主动完成至少一场或两场不同擂台对战的浏览器数 |
-| ranked / friends / drafts | 首场对战分别为排位、约战（含长码、复仇与再战）、同包论剑 |
-| copied | 在战书面板成功复制战书、擂台码或邀请链接的浏览器数，无法据此确认已发送 |
+| ranked / friends / drafts / triads | 首场对战分别为排位、约战（含长码、复仇与再战）、同包论剑、主动发起的三侠论剑 |
+| copied | 在擂台战书页或分享弹窗成功复制战书、擂台码或邀请链接的浏览器数。复制失败、仅展示手动复制文本不计入，无法据此确认已发送 |
+
+三侠论剑以整场结算为一次，按独立的比赛编号去重。小局、守擂、查看历史和回放都不增加首战或次战人数。旧记录不回填三侠场次。
 
 新增的 `human_rank` 与 `bot_rank` 分别记录首战排位对手为真人和人机的人数。升级前已有的排位不回填对手类型，故两者之和可低于 ranked。
 
@@ -129,6 +133,8 @@ npm run start:world
 联动版运行 `npm run test:saves`、`node server/qq-check.mjs --linked` 和 `node server/linked-browser.mjs`。浏览器脚本需先构建 Web，依赖与下文相同。根目录运行 `python -m unittest test_bot_saves test_web_auth`。测试均使用临时身份，不向 QQ 发消息。
 
 在 `web/frontend` 运行 `node --test server/*.test.mjs toy/*.test.mjs` 和 `node server/qq-check.mjs`。安装 Chrome，并让 `PLAYWRIGHT_MODULE` 指向 Playwright 后，可运行 `node server/browser.mjs`。截图写入 `qa/`。在 Linux 完成双构建并安装 httpx 后，从仓库根目录运行 `python web/backend/check_world.py` 验证私有套接字、绑定和会话轮换。测试使用临时库。
+
+在同一环境运行 `node server/arena-browser.mjs`，可复测战书查询、复制统计和三侠挑战。可用 `PLAYWRIGHT_EXECUTABLE_PATH` 指定本地 Chromium。
 
 ## QQ account access
 

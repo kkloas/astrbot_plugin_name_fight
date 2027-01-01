@@ -13,7 +13,7 @@ function guard({ticket,cards,rating,wins,games,rank}){
 
 function record(row,id){
  const attacking=row.attacker===id
- return {a:JSON.parse(row.a),b:JSON.parse(row.b),seed:row.seed,at:row.at,victor:row.victor,
+  return {id:row.id,a:JSON.parse(row.a),b:JSON.parse(row.b),seed:row.seed,at:row.at,victor:row.victor,
    side:attacking?'a':'b',ticket:attacking?row.target:row.sender,
    delta:attacking?row.delta:-row.delta}
 }
@@ -74,11 +74,15 @@ export function createTriad(db,clock=Date.now){
    check(typeof q.request==='string'&&/^[a-zA-Z0-9_-]{8,80}$/.test(q.request),'缺少有效的三侠挑战编号')
    const previous=one('SELECT * FROM triad_matches WHERE attacker=? AND request=?',p.id,q.request)
    if(previous){
-     check(previous.target===q.ticket&&previous.a===JSON.stringify(q.cards),'挑战编号已用于另一场对战',409)
+     check(previous.target===q.ticket&&previous.a===JSON.stringify(q.cards)&&
+       (q.targetCards===undefined||previous.b===JSON.stringify(q.targetCards)),'挑战编号已用于另一场对战',409)
      return record(previous,p.id)
    }
    const a=team(heroes,q)
    const other=opponent(p,q.ticket)
+   // A team keeps its ticket across changes. Charge only for the lineup the player confirmed.
+   check(Array.isArray(q.targetCards)&&other.cards===JSON.stringify(q.targetCards),
+     '对方阵容已变更，请刷新后重新确认',409)
    check(used(p.id,day)<daily,'今日三侠挑战次数已用完')
    check(one('SELECT count(*) n FROM triad_matches WHERE attacker=? AND day=? AND defender=?',
      p.id,day,other.id).n<pairLimit,'今日对同一支队伍最多挑战三次')

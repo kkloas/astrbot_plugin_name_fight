@@ -50,10 +50,11 @@ export function funnel(directory,clock=Date.now){
    }
    if(route==='command' && command?.[0]==='open')update('opened=1')
    const letter=route==='command' && command?.[0]==='letter' && result.save?.offlineReports?.[0]
-   const match=route==='arena'?result.match:letter
+   const triad=route==='triad' && action?.op==='fight' && result.result?.side==='a'
+   const match=triad?result.result:route==='arena'?result.match:letter
    if(match && !match.practice && match.id!=null){
-    const kind=match.ranked?'rank':match.draft?'draft':'friend'
-    const id=digest((letter?'letter:':'arena:')+match.id)
+    const kind=triad?'triad':match.ranked?'rank':match.draft?'draft':'friend'
+    const id=digest((triad?'triad:':letter?'letter:':'arena:')+match.id)
     if(letter)update('long_done=1')
     if(route==='arena'&&action?.op==='challenge'&&kind==='friend')update('short_done=1')
     update(`first_bot=CASE WHEN first_kind IS NULL THEN ? ELSE first_bot END,
@@ -74,6 +75,7 @@ export function report(directory,hours=72,now=Date.now()){
   return db.prepare(`SELECT source, count(*) AS visits, sum(guest) AS guests, sum(entered) AS entered,
    sum(opened) AS opened, count(first_kind) AS first, count(*) FILTER(WHERE first_kind='rank') AS ranked,
    count(*) FILTER(WHERE first_kind='friend') AS friends, count(*) FILTER(WHERE first_kind='draft') AS drafts,
+   count(*) FILTER(WHERE first_kind='triad') AS triads,
    sum(again) AS second, sum(copied) AS copied,
    count(*) FILTER(WHERE first_kind='rank' AND first_bot=0) AS human_rank,
    count(*) FILTER(WHERE first_kind='rank' AND first_bot=1) AS bot_rank,
