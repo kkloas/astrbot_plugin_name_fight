@@ -37,6 +37,7 @@ function Triad({heroes,active,transport,friendly,play}:Props & {play:(r:Report)=
   const [editing,setEditing]=useState(false)
   const [tab,setTab]=useState('约战')
   const [ticket,setTicket]=useState('')
+  const lookupVersion=useRef(0)
   const [target,setTarget]=useState<TriadGuard>()
   const prompt=useRef<HTMLDivElement>(null)
   useEffect(()=>{if(target)prompt.current?.scrollIntoView({block:'nearest'})},[target])
@@ -76,6 +77,7 @@ function Triad({heroes,active,transport,friendly,play}:Props & {play:(r:Report)=
 
   async function send(op:TriadAction['op'],key?:string){
     if(lock.current)return
+    const version=lookupVersion.current
     lock.current=true;setBusy(true);setError('');setNotice('')
     try{
       const action:TriadAction={op,ticket:key}
@@ -85,11 +87,14 @@ function Triad({heroes,active,transport,friendly,play}:Props & {play:(r:Report)=
         action.heroIds=selected.map(h=>h.heroId??'')
       }
       if(op==='fight'){
+        if(!target||key!==target.ticket)throw Error('请重新确认对手')
+        if(!friendly)action.targetCards=target.cards
         const fingerprint=JSON.stringify(action)
         if(retry.current?.key!==fingerprint)retry.current={key:fingerprint,id:newId()}
         action.request=retry.current.id
       }
       const next=await transport(action)
+      if(op==='lookup'&&version!==lookupVersion.current)return
       if(op==='fight')retry.current=undefined
       setLobby(next)
       if(!initialized.current){
@@ -103,6 +108,8 @@ function Triad({heroes,active,transport,friendly,play}:Props & {play:(r:Report)=
       if(op==='withdraw')setNotice('已收擂，保留三侠积分与战绩。')
       if(op==='fight'&&next.result)watch(next.result)
     }catch(e){
+      if(op==='lookup'&&version!==lookupVersion.current)return
+      if(op==='fight'&&e instanceof Error&&'status' in e&&e.status===409)setTarget(undefined)
       setError(e instanceof TypeError?'暂未连上三侠擂台，请重试':e instanceof Error?e.message:'暂未连上三侠擂台，请重试')
     }
     finally{lock.current=false;setBusy(false)}
@@ -136,7 +143,7 @@ function Triad({heroes,active,transport,friendly,play}:Props & {play:(r:Report)=
     </div>}
     {!ready&&<p role="status">{heroes.length<3?'还差 '+(3-heroes.length)+' 位侠客，去开包招募后即可参战。':'选齐三名不同的侠客后即可出战。'}</p>}
     <div className="arenaTabs">{options.map(name=><button key={name} aria-pressed={tab===name} onClick={()=>{
-      setTab(name);setTarget(undefined);setNotice('');setError('')
+      lookupVersion.current++;setTab(name);setTarget(undefined);setNotice('');setError('')
     }}>{name}</button>)}</div>
     {error&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
@@ -151,12 +158,12 @@ function Triad({heroes,active,transport,friendly,play}:Props & {play:(r:Report)=
       </div>
       {guarding&&friendly&&<textarea aria-label="我的三侠战书" readOnly value={lobby!.me.ticket} onFocus={e=>e.target.select()}/>}
       <form className="triadLookup" onSubmit={e=>{e.preventDefault();void send('lookup',ticket.trim())}}>
-        <input value={ticket} maxLength={friendly?1024:12} aria-label="对方战书" placeholder={friendly?'粘贴好友的三侠战书':'输入好友的三侠队码'} onChange={e=>{setTicket(e.target.value);setTarget(undefined)}}/>
+        <input value={ticket} maxLength={friendly?1024:12} aria-label="对方战书" placeholder={friendly?'粘贴好友的三侠战书':'输入好友的三侠队码'} onChange={e=>{lookupVersion.current++;setTicket(e.target.value);setTarget(undefined);setError('')}}/>
         <button disabled={!ticket.trim()||busy||!lobby}>查看对手</button>
       </form>
     </>}
     {target&&(tab==='约战'||tab==='三侠榜')?<div className="triadConfirm" ref={prompt}>
-      <strong>对阵 · {label(target)}</strong>
+      <strong>对阵 · {label(target)}{!friendly&&' · 队码 '+target.ticket}</strong>
       <div>{triadCards(target.cards).map((c,i)=><span key={i}><Portrait card={c}/><b>{displayName(c)}</b><small>{fighter(c).martialArt.name}</small></span>)}</div>
       <p>{friendly?'战书切磋不改变排位分。':'出战消耗 1 次，将同时公开本次阵容守擂，可随时收擂。'}</p>
       <button disabled={busy} onClick={()=>setTarget(undefined)}>返回</button>

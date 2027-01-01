@@ -4,7 +4,7 @@ import {mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {accounts} from './accounts.mjs'
-import {code,decode} from '../toy/game.ts'
+import {code,decode,draw} from '../toy/game.ts'
 import {readReport} from '../toy/letters.ts'
 import {apply} from './actions.mjs'
 import {fresh} from '../toy/progress.ts'
@@ -74,6 +74,31 @@ test('long codes and NF3 replays interoperate without contributing to ranked sta
  assert.equal(record.victor,r.report.rounds[0].victor)
  assert.equal((await a.arena({op:'lobby'})).lobby.games,0)
  await assert.rejects(()=>a.run('letter','1234'),/战书/)
+})
+test('replacing a hero keeps its long code practice-only in the vault',()=>{
+ const s=fresh()
+ const hero=i=>({...draw(4,()=>i*.1),heroId:'hero-'+i,fights:0,wins:0})
+ s.heroes=[1,2,3,4,5].map(hero)
+ const own=code(s.heroes[1])
+ const progress=()=>[s.heroes[0].fights,s.heroes[0].wins,s.duelsToday,s.coins,s.xp]
+ const before=progress()
+ function practice(){
+  const {report}=apply({},s,['letter',own,false])
+  assert.equal(report.title,'自我练习')
+  assert.equal(s.offlineReports[0].practice,true)
+  assert.deepEqual(progress(),before)
+ }
+ practice()
+ s.forged=hero(6)
+ apply({},s,['join',1,true,false])
+ apply({},s,['select',0])
+ assert.equal(code(s.vault[0]),own)
+ assert.ok(!s.heroes.some(h=>code(h)===own))
+ practice()
+ apply({},s,['letter',code(hero(7)),false])
+ assert.equal(s.offlineReports[0].practice,false)
+ assert.equal(s.heroes[0].fights,1)
+ assert.equal(s.duelsToday,1)
 })
 test('QQ verification binds once, conflicts never replace another save',async t=>{
  const req=fixture(t),a=await player(req),b=await player(req)
@@ -231,7 +256,7 @@ test('72h first-touch cohorts count settlements once, never practice, replays or
  event('arena',{match:{id:1,ranked:true}})
  event('arena',{match:{id:1,ranked:true}})
  event('share')
- assert.deepEqual({...report(directory,72,now)[0]},{source:'bili1',visits:1,guests:1,entered:1,opened:1,first:1,ranked:1,friends:0,drafts:0,second:0,copied:1,human_rank:0,bot_rank:0,short_found:0,short_accept:0,short_done:0,long_found:0,long_accept:0,long_done:0})
+ assert.deepEqual({...report(directory,72,now)[0]},{source:'bili1',visits:1,guests:1,entered:1,opened:1,first:1,ranked:1,friends:0,drafts:0,triads:0,second:0,copied:1,human_rank:0,bot_rank:0,short_found:0,short_accept:0,short_done:0,long_found:0,long_accept:0,long_done:0})
  event('command',{save:{offlineReports:[{id:-2,practice:false}]}},['letter'])
  assert.equal(report(directory,72,now)[0].second,1)
  now+=73*3600_000
@@ -244,6 +269,28 @@ test('72h first-touch cohorts count settlements once, never practice, replays or
  visit.id='00000000-0000-4000-8000-000000000003'
  event('session')
  assert.equal(report(directory,24*40,now)[0].visits,1)
+})
+
+test('one active triad settlement per match, independent of single-player IDs',async t=>{
+ const {funnel,report}=await import('./funnel.mjs')
+ const {rmSync}=await import('node:fs')
+ const directory=mkdtempSync(join(tmpdir(),'nf-stat-triad-'))
+ const now=Date.now(),tracker=funnel(directory,()=>now)
+ t.after(()=>{tracker.close();rmSync(directory,{recursive:true,force:true})})
+ const visit={id:'677615a3-c528-42c8-9757-a9f421ea9782',source:'share'}
+ const track=(op,result)=>tracker.record('triad',{visit,action:{op}},{result})
+ const stats=()=>report(directory,72,now)[0]
+ tracker.record('session',{visit},{account:{}})
+ track('lobby',{id:1,side:'a'})
+ track('fight',{id:1,side:'b'})
+ track('fight',{side:'a'})
+ assert.equal(stats().first,0)
+ track('fight',{id:1,side:'a'})
+ track('fight',{id:1,side:'a'})
+ const row=stats()
+ assert.deepEqual([row.first,row.triads,row.ranked,row.friends,row.drafts,row.second],[1,1,0,0,0,0])
+ tracker.record('arena',{visit},{match:{id:1,ranked:true}})
+ assert.equal(stats().second,1)
 })
 
 test('legacy visits migrate once, guest invitations count by format, ranked humans and bots stay distinct',async t=>{

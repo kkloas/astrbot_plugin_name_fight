@@ -1,6 +1,12 @@
 import { battleVersion, code, decode, fighter, validCard, type Card } from './game.ts';
 import { extractTicket, type RecordLine } from './ladder.ts';
 
+export function ownsLetter({heroes,vault}: {heroes:Card[];vault?:Card[]},opponent:Card|string) {
+  const digits=typeof opponent==='string'?opponent:code(opponent);
+  const matches=(hero:Card)=>code(hero)===digits;
+  return heroes.some(matches) || (vault?.some(matches) ?? false);
+}
+
 // Only the public battle codes cross devices. No localHero, nickname, URL or rewards.
 export function challengeText(hero:Card) {
   if(hero.qqFighter)return '';

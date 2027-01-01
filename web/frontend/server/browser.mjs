@@ -140,7 +140,7 @@ try{
  const stats=report(directory)
  const invited=stats.find(r=>r.source==='share')
  assert.deepEqual([invited.friends,invited.long_found,invited.long_accept,invited.long_done],[1,1,1,1])
- assert.deepEqual({...stats.find(r=>r.source==='bili1')},{source:'bili1',visits:1,guests:1,entered:1,opened:1,first:1,ranked:1,friends:0,drafts:0,second:1,copied:0,human_rank:1,bot_rank:0,short_found:1,short_accept:1,short_done:1,long_found:1,long_accept:1,long_done:1})
+ assert.deepEqual({...stats.find(r=>r.source==='bili1')},{source:'bili1',visits:1,guests:1,entered:1,opened:1,first:1,ranked:1,friends:0,drafts:0,triads:0,second:1,copied:0,human_rank:1,bot_rank:0,short_found:1,short_accept:1,short_done:1,long_found:1,long_accept:1,long_done:1})
  assert.equal(stats.find(r=>r.source==='direct').first,0)
  current=b;await b.bringToFront()
  await b.goto(base)

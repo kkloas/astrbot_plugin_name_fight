@@ -4,7 +4,7 @@ import { code, newId, decode, displayName, fighter, oldFriends, rankedOpponent, 
 import { boards, defenseLimit, preferredRange, rankRange, rankedLimit, titleFor, tier, tasks, milestones, placements, rivalry, eloPair, type Rival, type Lobby, type RecordLine, type Stand } from './ladder';
 import { type ArenaClient, arenaTabs, deltaText, resultText } from './arenaClient';
 import { WeeklyBoard, type useWeekly } from './WeeklyBoard';
-import { challengeText, readLetter, readReport, reportText } from './letters';
+import { challengeText, ownsLetter, readLetter, readReport, reportText } from './letters';
 import { Portrait, power, Stars, Stats } from './CardView';
 import { SkillBook } from './SkillBook';
 import './arena.css';
@@ -13,7 +13,7 @@ import type { Human } from './useHuman';
 
 type Props = {
   invitation:string; clearInvitation:()=>void; offline?:RecordLine[];
-  heroes: Hero[]; active: number; select: (i:number)=>void;
+  heroes: Hero[]; vault?: Hero[]; active: number; select: (i:number)=>void;
   simulate: (opponent: Card)=>void;
   client: ArenaClient; start: (opponent: Card,practice?:boolean)=>void;
   play: (match: RecordLine, replay: boolean, received?:boolean)=>void; share: ()=>void;
@@ -21,6 +21,7 @@ type Props = {
   human:Human;
   league?: ComponentType<LeagueProps>;
   trackLetter?: (step:'found'|'accept',kind:'short'|'long')=>void;
+  onShareCopied?: ()=>void;
 };
 export type LeagueProps = Pick<Props,'client'|'heroes'|'play'|'simulate'> & {lobby:Lobby;hero:Hero};
 const labels = ['赛季排位分','本周最长守擂连胜','本周击败的不同玩家','本周来战的不同玩家','历史最高 Elo','守擂侠客战力'];
@@ -76,11 +77,12 @@ function Draft({client}:{client:ArenaClient}) {
   </details>;
 }
 
-function Letter({client,hero,start,play,share,invitation,clearInvitation,trackLetter}:Pick<Props,'invitation'|'clearInvitation'|'client'|'start'|'play'|'share'|'trackLetter'> & {hero:Hero}) {
+function Letter({client,hero,heroes,vault,start,play,share,invitation,clearInvitation,trackLetter,onShareCopied}:Pick<Props,'invitation'|'clearInvitation'|'client'|'heroes'|'vault'|'start'|'play'|'share'|'trackLetter'|'onShareCopied'> & {hero:Hero}) {
   const {send,lobby,busy,setError} = client;
   const [digits,setDigits] = useState(invitation);
   useEffect(()=>{ if (invitation) clearInvitation(); },[]);
   const [target,setTarget] = useState<Stand>();
+  const [lookup,setLookup] = useState<{ticket:string;signal:AbortSignal}>();
   const [hint,setHint] = useState('');
   const [reply,setReply] = useState('');
   const self = lobby?.stand;
@@ -90,7 +92,8 @@ function Letter({client,hero,start,play,share,invitation,clearInvitation,trackLe
   const short = digits.length===6 && /^\d+$/.test(digits);
   const opponent = short ? (target?.ticket===digits ? decode(target.card) : null) : /^\d+$/.test(digits) ? decode(digits) : null;
   const kind=short?'short':'long';
-  const isInvite=!!opponent && !received && (short || digits!==code(hero));
+  const practice=!!opponent && !short && ownsLetter({heroes,vault},opponent);
+  const isInvite=!!opponent && !received && !practice;
   useEffect(()=>{
     if (isInvite) trackLetter?.('found',kind);
   },[isInvite,digits,kind,trackLetter]);
@@ -119,37 +122,43 @@ function Letter({client,hero,start,play,share,invitation,clearInvitation,trackLe
     return ()=>{window.removeEventListener('keydown',press);window.removeEventListener('paste',paste);};
   },[]);
   useEffect(()=>{
-    setError(''); setTarget(undefined);
+    setError(''); setTarget(undefined); setLookup(undefined);
     if (!short || !client.online) return;
-    let live = true;
-    const timer=setTimeout(async ()=>{
-      const response=await send({op:'lookup',ticket:digits});
-      if (live) setTarget(response?.target);
-    },350);
-    return ()=>{live=false;clearTimeout(timer);};
-  },[digits,send,short,setError,client.online]);
+    const controller=new AbortController();
+    const timer=setTimeout(()=>setLookup({ticket:digits,signal:controller.signal}),350);
+    return ()=>{controller.abort();clearTimeout(timer);};
+  },[digits,short,setError,client.online]);
+  // A different arena action may own the request slot when the debounce expires.
+  useEffect(()=>{
+    if (!lookup || busy || lookup.signal.aborted) return;
+    setLookup(undefined);
+    void send({op:'lookup',ticket:lookup.ticket},false,lookup.signal).then(response=>{
+      if (!lookup.signal.aborted) setTarget(response?.target);
+    });
+  },[lookup,busy,send]);
   async function copy() {
     if (!self) return;
     const f = fighter(decode(self.card)!);
     const text = '《名战江湖》'+f.stars+' 星「'+f.name+'」摆下擂台，一手'+f.martialArt.name+'，战力 '+power(decode(self.card)!)+'，谁来破招？擂台码【'+self.ticket+'】';
-    try { await navigator.clipboard.writeText(text); setReply('已复制 · 六位码仅限连接此擂台的玩家'); }
-    catch { setReply(text); }
+    await copyLetter(text,'已复制 · 六位码仅限连接此擂台的玩家');
+  }
+  async function copyLetter(text:string,message:string) {
+    try { await navigator.clipboard.writeText(text); }
+    catch { setReply(text); return; }
+    setReply(message);
+    onShareCopied?.();
   }
   async function accept() {
     if (!opponent || busy) return;
     if (isInvite) trackLetter?.('accept',kind);
-    if (!short) return start(opponent,code(hero)===digits);
+    if (!short) return start(opponent,practice);
     const response=await send({op:'challenge',ticket:digits,card:code(hero),request:newId()});
     if (response?.match) play(response.match,false);
   }
   return <>
     {!hero.qqFighter && !client.online && !received && !opponent && <div className="post offlinePost">
       <span>我的战力 <strong>{power(hero)}</strong></span>
-      <button onClick={async()=>{
-        const text=challengeText(hero);
-        try {await navigator.clipboard.writeText(text);setReply('已复制战书，发给好友即可切磋');}
-        catch {setReply(text);}
-      }}>复制我的战书</button>
+      <button onClick={()=>copyLetter(challengeText(hero),'已复制战书，发给好友即可切磋')}>复制我的战书</button>
     </div>}
     {client.online && lobby && <div className="post">
       {self ? <><span>{current?'我的擂台':displayName(decode(self.card)!)} <strong>{self.ticket}</strong></span>
@@ -178,7 +187,7 @@ function Letter({client,hero,start,play,share,invitation,clearInvitation,trackLe
         <button className="primary" onClick={()=>play(received,true,true)}>观看战报</button>
       </> : <>
         <div className="opponent" role="status">{opponent ? <><Name card={opponent}/>
-          <small>战力 {power(opponent)} · {short?'约战':digits===code(hero)?'练习':'离线切磋'}</small></> :
+          <small>战力 {power(opponent)} · {short?'约战':practice?'练习':'离线切磋'}</small></> :
           hint || (short ? client.online ? client.error ? '请核对六位码或继续输入长码' : '正在寻访擂主…' : '六位码仅限在线擂台，请粘贴完整战书' :
             digits?'战书或战报不完整，请核对内容':'识别后可查看对手的六维、武学和战力')}</div>
         {opponent && <Stats card={opponent}/>}
@@ -252,7 +261,7 @@ export function Confirm({row,lobby,busy,cancel,mode,confirm,joining=false}:{row:
   </div>;
 }
 
-export default function Arena({weekly,human,invitation,clearInvitation,offline=[],heroes,active,select,client,start,simulate,play,share,league:League,trackLetter}:Props) {
+export default function Arena({weekly,human,invitation,clearInvitation,offline=[],heroes,vault,active,select,client,start,simulate,play,share,league:League,trackLetter,onShareCopied}:Props) {
   const {lobby,send,tab,setTab,busy,error,setError} = client;
   const [board,setBoard] = useState(0);
   const [showTraining,setTraining]=useState(false);
@@ -344,7 +353,7 @@ export default function Arena({weekly,human,invitation,clearInvitation,offline=[
         {heroes.map((h,i)=><option key={i} value={i}>{displayName(h)} · {fighter(h).stars} 星</option>)}
       </select></label></div>
     {error && <p role="alert" className="arenaError">{error}</p>}
-    {tab==='战书' && <Letter {...{client,hero,start,play,share,invitation,clearInvitation,trackLetter}}/>}
+    {tab==='战书' && <Letter {...{client,hero,heroes,vault,start,play,share,invitation,clearInvitation,trackLetter,onShareCopied}}/>}
     {tab==='英雄榜' && !lobby && <WeeklyBoard weekly={weekly} simulate={simulate}/>}
     {tab!=='战书' && tab!=='恩怨录' && !lobby && !(tab==='英雄榜' && window.toy?.getRankList) && <div className="arenaEmpty">
       <h2>静候开擂</h2>

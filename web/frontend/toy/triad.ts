@@ -2,14 +2,14 @@ import { battleRandom, decode, fight, fighter } from './game.ts'
 
 export type TriadAction = {
   op:'lobby'|'stand'|'withdraw'|'fight'|'lookup'
-  ticket?:string; request?:string; cards?:string[]; heroIds?:string[]
+  ticket?:string; request?:string; cards?:string[]; heroIds?:string[]; targetCards?:string[]
 }
 export type TriadGuard = {
   ticket:string; cards:string[]; rating:number; wins:number; games:number; name?:string; rank?:number
 }
 type Side='a'|'b'
 export type TriadRecord = {
-  a:string[]; b:string[]; seed:number; side:Side; victor:Side|null; at:number; delta:number; ticket?:string
+  id?:number; a:string[]; b:string[]; seed:number; side:Side; victor:Side|null; at:number; delta:number; ticket?:string
 }
 export type TriadLobby = {
   me:TriadGuard; board:TriadGuard[]; rivals:TriadGuard[]; remaining:number; history:TriadRecord[]

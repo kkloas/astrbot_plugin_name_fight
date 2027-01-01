@@ -30,10 +30,12 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit?:Co
   const retry=useRef<{key:string;request:string}>();
   const working = useRef(false);
   const pending = useRef<AbortController>();
-  const send = useCallback(async (action: Action, quiet=false) => {
-    if (!(remote || local) || working.current || (quiet && pending.current)) return;
+  const send = useCallback(async (action: Action, quiet=false, signal?:AbortSignal) => {
+    if (signal?.aborted || !(remote || local) || working.current || (quiet && pending.current)) return;
     pending.current?.abort();
     const controller = new AbortController();
+    const cancel=()=>controller.abort();
+    signal?.addEventListener('abort',cancel,{once:true});
     pending.current = controller;
     if (!quiet) { working.current = true; setBusy(true); setError(''); }
     const timer = setTimeout(()=>controller.abort(),5000);
@@ -68,6 +70,7 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit?:Co
         body:JSON.stringify(webId?{account:webId,visit,arenaVersion:2,action:{...action,heroId}}:{...action,heroId})
       });
       const data: Reply = await res.json();
+      if (signal?.aborted) return;
       if ('request' in action && res.status<500) retry.current=undefined;
       if (!res.ok || data.error) {
         if (action.op==='lobby') setOffline(true);
@@ -81,12 +84,13 @@ export function useArena(ready: boolean, inArena: boolean, save:Save, commit?:Co
       }
       return data;
     } catch {
-      if (pending.current===controller) {
+      if (!signal?.aborted && pending.current===controller) {
         if (action.op==='lobby') setOffline(true);
         if (!quiet) setError('未连上擂台，请重试或使用长码切磋');
       }
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort',cancel);
       if (!quiet) { working.current = false; setBusy(false); }
       if (pending.current===controller) pending.current = undefined;
     }

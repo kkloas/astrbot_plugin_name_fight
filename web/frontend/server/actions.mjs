@@ -2,7 +2,7 @@ import {medals,tasks,beijingDay,freshDay,progress} from '../realm/honor.ts'
 import * as game from '../toy/game.ts'
 import * as p from '../toy/progress.ts'
 import * as journey from '../toy/pve.ts'
-import {readLetter,reportText,publicCard} from '../toy/letters.ts'
+import {readLetter,reportText,publicCard,ownsLetter} from '../toy/letters.ts'
 
 export class Refusal extends Error {
   constructor(message,status=400){super(message);this.status=status}
@@ -154,7 +154,7 @@ export function apply(player,s,command,lobby){
     case 'letter':{
       const opponent=typeof a==='string'&&a.length<=26&&publicCard(a)
       requireRule(hero&&opponent,'无法识别战书')
-      const training=b===true||s.heroes.some(h=>game.code(h)===game.code(opponent))
+      const training=b===true||ownsLetter(s,opponent)
       const seed=game.newBattleSeed(),rules=game.battleVersion,result=game.duel(hero,opponent,rules,seed)
       const text=training?'自我练习 · 不计战绩，不消耗奖励次数':p.settleDuel(s,result.victor==='a')
       const at=Date.now(),record={id:-at,at,seed,rules,a:game.code(hero),b:a,side:'a',victor:result.victor,
