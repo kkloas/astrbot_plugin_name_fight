@@ -1,24 +1,57 @@
 <div align="center">
 
-<img src="./logo.png" alt="名战江湖 · 三牌化剑" width="160" />
+<img src="./logo.png" alt="名战江湖 · 三牌化剑" width="120" />
 
 # 名战江湖 · Name Fight
 
-**开包选侠客，取名闯江湖。选一位对手，试一试你的武功。**
+**给侠客取个名字，看他能不能一人连破三阵。**
+
+[**立即试玩**](https://nfight.trpg.fun/)　·　[实机图卷](https://nfight.trpg.fun/showcase/)　·　[安装 QQ 群插件](https://github.com/kkloas/astrbot_plugin_name_fight/tree/release-plugin-1-4-2#安装与插件配置)　·　[Web 源码](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main)　·　[分支与贡献](#分支与贡献)
 
 [![AstrBot Plugin](https://img.shields.io/badge/AstrBot-Plugin-7c3aed?style=flat-square)](https://github.com/AstrBotDevs/AstrBot)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![Web Stack](https://img.shields.io/badge/Web-Node.js%20%2B%20FastAPI%20%2B%20React-0f766e?style=flat-square)](./web)
-[![Martial Arts](https://img.shields.io/badge/武学体系-27武学%20·%2018内功%20·%2015轻功-991b1b?style=flat-square)](#武学图鉴一览)
 [![License](https://img.shields.io/badge/License-MIT-4b5563?style=flat-square)](./LICENSE)
 
-### [进入名战江湖](https://nfight.trpg.fun/)　·　[玩法图卷](https://nfight.trpg.fun/showcase/)　·　[QQ 群旧档](https://nfight.trpg.fun/qq/)
+[<img src="./docs/showcase/ink-duels/sword-and-spear.gif" alt="逍遥无相剑对岳家枪法，点击进入网页版" width="640" />](https://nfight.trpg.fun/)
 
-<a href="https://nfight.trpg.fun/showcase/"><img width="29%" src="./docs/showcase/realm-medals.jpg" alt="成就图鉴与称号" /> <img width="29%" src="./docs/showcase/realm-battle.jpg" alt="真人排位对决" /> <img width="29%" src="./docs/showcase/realm-rank.jpg" alt="直接挑选真人或人机对手" /></a>
-
-[🎬 动画演示](#水墨战斗动画演示) · [演武特效](#实机特效与-web-演武扩展预览) · [网页版实机](#网页版实机界面) · [✨ 核心特色](#核心特色) · [🚀 一分钟上手](#新手一分钟上手) · [📖 养成与玩法教程](#完整玩法与养成教程) · [🌐 Web 端与观战](#web-端pve-历练与观战) · [📜 完整指令表](#完整指令速查表) · [🛠️ 安装与部署](#安装与部署)
+*整合版实战回放 · 青衫客的逍遥游，能躲过踏雪无痕的回马枪吗？*
 
 </div>
+
+| 想怎么玩 | 第一局怎么开始 |
+| --- | --- |
+| [浏览器试玩](https://nfight.trpg.fun/) | 点「游客试玩」，开包三选一，取名后去擂台找对手。手机和电脑都能玩。 |
+| [QQ 群切磋](#新手一分钟上手) | 在装有插件的群里发 `/创建角色 青衫客`，再用 `/排位挑战 对方角色名` 下战书。战报会发回群里。 |
+| [接着玩群侠客](https://nfight.trpg.fun/qq/) | 官方联动服玩家可验证本人 QQ 后核对存档。自行搭建的群服独立保存进度。 |
+
+## 三侠论剑 · Web 3V3
+
+把最强的侠客放在先锋，还是留到最后压阵？在 **擂台 → 三侠论剑** 选三人，排好出场顺序，再挑战实力相近的队伍，或发六位队码约好友。
+
+<p align="center">
+  <img src="./docs/showcase/triad-party.png" width="30%" alt="先锋、中坚、压阵与好友队码" />
+  <img src="./docs/showcase/triad-fight.png" width="30%" alt="胜者携剩余气血接战" />
+  <img src="./docs/showcase/triad-result.png" width="30%" alt="战报中的击败数和逐场回看" />
+</p>
+
+胜者带着剩余气血接战，平局双方退场。最多五场分出结果。三侠分与单人分分开计算，战报能逐场回放。
+
+## 分支与贡献
+
+当前是 **main 整合版**。要在 AstrBot 安装独立插件，请使用下方商店分支。
+
+| 分支 | 用途 |
+| --- | --- |
+| [`main`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/main) | Web、联动版机器人和 Toy 共享代码。查看 [部署指南](https://github.com/kkloas/astrbot_plugin_name_fight/blob/main/web/README.md) 和 [平台分包](https://github.com/kkloas/astrbot_plugin_name_fight/blob/main/docs/PLATFORMS.md)。 |
+| [`release-plugin-1-4-2`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/release-plugin-1-4-2) | 独立群聊插件。AstrBot 插件管理中直接填[仓库地址](https://github.com/kkloas/astrbot_plugin_name_fight)即可安装。 |
+| [`dev-web`](https://github.com/kkloas/astrbot_plugin_name_fight/tree/dev-web) | 早期 Web 上游，保留供开发比对。新功能从 `main` 开分支。 |
+
+早期 Bot 基线、群聊观战、Web 演武和水墨特效文档已用 [`archive/` 标签](https://github.com/kkloas/astrbot_plugin_name_fight/tags) 保留，可按提交回查。
+
+欢迎[反馈问题](https://github.com/kkloas/astrbot_plugin_name_fight/issues)，请附上平台、复现步骤和预期结果，并遮住账号和迁移码。提交 PR 时请选对应分支，附上测试方法。跨版本修复请分开提交。感谢 [@yue4569](https://github.com/yue4569) 对存档、战斗结算与跨端确认的修复，也感谢[所有贡献者](https://github.com/kkloas/astrbot_plugin_name_fight/graphs/contributors)。
+
+[水墨战报](#水墨战斗动画演示) · [网页版截图](#网页版实机界面) · [群聊指令](#完整指令速查表) · [武学图鉴](#武学图鉴一览) · [MIT 许可](./LICENSE)
 
 ## 名战江湖网页版
 
@@ -29,15 +62,7 @@
 1. **选侠取名**　开卡包，三选一，取名后去侠客录查看六维、武学、内功和轻功。
 2. **天下论剑**　取名后点「去打擂台」，选对手，首次确认后自动守擂七天，可随时撤擂。优先推荐真人，人数不足时明确标注人机。主动打满三场定段，论剑榜比排位分，战力榜比守将六维，两个榜都只列真人。每日主动排位首胜额外得 20 积分，上周参赛者本周按段位获 20 至 80 积分。
 3. **江湖成就**　从顶部「成就」进入图鉴。开出五星、同包双五星、突破六星或战胜真人，都有机会解锁称号。领取成就后可佩戴称号，每日任务和全勤奖励合计可拿 70 积分。
-4. **好友约战**　同服 Web 玩家用六位码切磋。Web、虎扑和哔哩哔哩 Toy 可互发战书长码与 NF3 战报。长码使用分享时的侠客阵容，战报只供回看。各端的账号、积分与排行榜仍独立。
-
-5. **三侠论剑 3V3**　进入「擂台 → 三侠论剑」，选三名侠客，排好先锋、中坚和压阵。胜者带着剩余气血迎战下一人，平局双方退场。最多五场决出胜负。可以挑战相近队伍，也可以发六位队码约战。三侠分与单人排位分独立，战报可逐场回看。
-
-<p align="center">
-  <img src="./docs/showcase/triad-party.png" width="30%" alt="三侠论剑组队与约战" />
-  <img src="./docs/showcase/triad-fight.png" width="30%" alt="三侠轮流接战" />
-  <img src="./docs/showcase/triad-result.png" width="30%" alt="三侠结算与逐场回放" />
-</p>
+4. **好友约战**　同服 Web 玩家用六位码切磋。Web、虎扑和哔哩哔哩 Toy 可互发战书长码与 NF3 战报。长码使用分享时的侠客阵容，战报只供回看。Web、虎扑与 Toy 的排位分别计算。
 
 | 想做什么 | 去哪里 |
 | --- | --- |
@@ -55,7 +80,7 @@
 
 AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优先生成有声 MP4，普通战斗沿用 GIF。需要支持 Video 组件的 AstrBot 适配器及支持 H.264 和 AAC 的 FFmpeg。优先使用系统的 FFmpeg，找不到时使用依赖包 imageio-ffmpeg。缺少视频组件、编码器或视频编码失败时，继续生成无声 GIF。只想使用 GIF 时可在插件配置中将 `enable_battle_video` 设为 false。请保留仓库中的 web/frontend/src/audio/cues.json 和 effects.mp3，它们也是机器人回放使用的资源。
 
-## 从哪里开始
+## 整合版开发入口
 
 [判官笔与神照经的素材、制作记录和演武入口](./web_animation/battle/INK_VFX_V3_ASSETS.md)
 
@@ -67,29 +92,9 @@ AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优
 
 三端共用[战斗动画](./SHARED_ANIMATION.md)和[水墨特效 V3 规范](./web_animation/battle/INK_VFX_REFERENCE.md)。江湖号与 Toy 复用 TypeScript 战斗规则，Web 排位由 Node.js 服务端结算。QQ 旧档和 Bot 共用 Python 后端规则与群存档。
 
-### 分支用途
-
-- `main` 汇集三端。新功能从这里开分支，按对应客户端测试后再合入。
-- `dev-web` 是早期 Web 开发来源。`codex/web-practice-update`、`codex/live-bot-spectator` 的改动已并入主线。历史 Bot 基线保留作比对。
-- [独立 Bot 发行分支](https://github.com/kkloas/astrbot_plugin_name_fight/tree/release-plugin-1-4-2) 面向插件安装，目录与存储方式独立。同步修复时按功能移植，避免删除 Web 或覆盖共享账号逻辑。
-
----
-
-**Name Fight（名字武林）** 是一款将**传统名字大作战**与**水墨武侠养成、群聊实时动画战报、Web 端演武历练**深度融合的开源项目。
-
-输入任意名字即可通过确定性哈希生成专属侠客，在 QQ 群聊中一键发起 **1v1 排位**、**3v3 车轮战** 与 **全群共享世界 BOSS 共斗**；每次交锋都会由三端同源的 **水墨 Canvas 引擎** 实时渲染为招式分明、带血条与蓄势条的**高清动图 GIF** 发回群内，并同步生成 **48 小时可交互 Web 观战链接**。
-
----
-
 ## 水墨战斗动画演示
 
 以下动图由[战报渲染器](./web_battle_renderer.py)生成，招式截图取自 Web 演武台。
-
-### 逍遥无相剑对岳家枪法
-
-青衫客以「白虹贯日」开场，踏雪无痕用「蛟龙出水」还击。看最后两手，剑招「逍遥游」之后，长枪如何回身反击？
-
-<p align="center"><img src="./docs/showcase/ink-duels/sword-and-spear.gif" width="640" alt="青衫客与踏雪无痕六次出招，逍遥游对回马枪的完整战报" /></p>
 
 ### 三式绝技连看
 
@@ -186,6 +191,9 @@ AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优
 
 ## 完整玩法与养成教程
 
+<details>
+<summary>展开完整玩法与养成教程</summary>
+
 ### 1. 角色管理、头像与替换
 
 - **持卡上限**：每位玩家最多持有 **5 名角色**。
@@ -261,6 +269,8 @@ AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优
 
 ---
 
+</details>
+
 ## Web 端、PVE 历练与观战
 
 以下功能属于 [QQ 旧档](https://nfight.trpg.fun/qq/)，与对应群机器人共用一份 SQLite 账户、角色与道具数据。
@@ -279,7 +289,7 @@ AstrBot 保留自带的动画总开关。包含这三门武学的单场战斗优
 
 > 支持 `/` 触发，以下同时列出常用中文指令与英文别名（以 `main.py` 实际注册为准）。
 
-<details open>
+<details>
 <summary><b>📋 点击展开 / 收起完整群聊指令列表</b></summary>
 
 | 分类 | 指令（中文 / 英文） | 说明 |
@@ -337,7 +347,7 @@ pip install -r requirements.txt
 
 ### 2. 启动 Web 端（可选）
 
-使用 Node.js 24.13.1 或兼容的新版本。安装 [后端依赖](./web/backend/requirements.txt) 后，在 `web/frontend` 依次执行 `npm ci`、`npm run build`、`npm run build:world` 和 `npm run start:world`，打开 <http://127.0.0.1:8410/>。本地库与正式库隔离。
+请先用 `git clone --branch main https://github.com/kkloas/astrbot_plugin_name_fight.git` 获取整合版。使用 Node.js 24.13.1 或兼容的新版本。安装 [后端依赖](./web/backend/requirements.txt) 后，在 `web/frontend` 依次执行 `npm ci`、`npm run build`、`npm run build:world` 和 `npm run start:world`，打开 <http://127.0.0.1:8410/>。本地库与正式库隔离。
 
 生产环境请按 [Web 部署说明](./web/README.md) 配置 HTTPS、私有套接字、持久化存档和 QQ 服务。旧的 `web/dev.bat` 只用于 QQ 前端开发。
 
