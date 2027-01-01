@@ -326,16 +326,17 @@ class GifImportFallbackTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_path_lookup_failure_falls_back_before_import(self):
         bot = self.make_bot()
-        with patch.dict(
-            BOT,
-            {"get_astrbot_temp_path": Mock(side_effect=OSError("temp unavailable"))},
-        ):
-            with patch("builtins.__import__") as importer:
+        lookup = Mock(side_effect=OSError("temp unavailable"))
+        with patch.dict(BOT, {"get_astrbot_temp_path": lookup}):
+            # AstrBot's logger can import time while reporting the fallback.
+            with patch("builtins.__import__", wraps=__import__) as importer:
                 result = await BOT["_send_battle_animation_safe"](
                     bot, object(), {}, {}, {}
                 )
         self.assertFalse(result)
-        importer.assert_not_called()
+        lookup.assert_called_once_with()
+        modules = [call.args[0].rsplit(".", 1)[-1] for call in importer.call_args_list]
+        self.assertNotIn("web_battle_renderer", modules)
         bot._render_and_send_battle.assert_not_awaited()
 
     async def test_available_renderer_is_used_in_both_import_modes(self):
@@ -436,6 +437,18 @@ class ResourceTests(unittest.IsolatedAsyncioTestCase):
             )
             await BOT["_save_fighter_avatar"](bot, "u2", "hero", "unused")
             self.assertFalse(shared.exists())
+
+    async def test_avatar_file_uri_uses_native_path_and_respects_roots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "侠客 #1.png"
+            target = root / "avatar.img"
+            Image.new("RGB", (24, 24), "blue").save(source)
+            await save_avatar(source.as_uri(), target, allowed_roots=[root], maximum_bytes=10000)
+            with Image.open(target) as image:
+                self.assertEqual(image.format, "JPEG")
+            with self.assertRaises(ValueError):
+                await save_avatar(source.as_uri(), target, allowed_roots=[root / "other"], maximum_bytes=10000)
 
     async def test_avatar_local_limits_and_normalization(self):
         with tempfile.TemporaryDirectory() as directory:

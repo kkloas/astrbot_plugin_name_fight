@@ -6,7 +6,8 @@ import os
 import tempfile
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 import aiohttp
 from aiohttp.resolver import DefaultResolver
@@ -105,9 +106,12 @@ async def save_avatar(
         finally:
             await resolver.close()
     else:
-        if parsed.scheme not in {"", "file"} or parsed.netloc:
+        # urlsplit treats the drive letter of a native Windows path as a scheme.
+        native = Path(reference)
+        drive_path = native.is_absolute() and len(native.drive) == 2 and native.drive[1] == ":"
+        if not drive_path and (parsed.scheme not in {"", "file"} or parsed.netloc):
             raise ValueError("Unsupported local avatar reference")
-        path = Path(unquote(parsed.path) if parsed.scheme else reference).resolve()
+        path = (Path(url2pathname(parsed.path)) if parsed.scheme == "file" else native).resolve()
         if not any(path.is_relative_to(root.resolve()) for root in allowed_roots):
             raise ValueError(
                 "Avatar files must come from the AstrBot temporary directory"
