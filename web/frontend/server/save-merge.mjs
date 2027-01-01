@@ -1,5 +1,5 @@
 import {medals} from '../realm/honor.ts'
-import {itemKeys,slots} from '../toy/progress.ts'
+import {hasNamesake,itemKeys,slots} from '../toy/progress.ts'
 import {initHonor,requireRule as check} from './actions.mjs'
 
 const union=(a,b)=>[...new Set([...a,...b])]
@@ -48,6 +48,16 @@ function mergeHonors(s,other){
   if(!h.title&&ownsTitle(h,b.title))h.title=b.title
 }
 
+// Never drop a second hero just because two independent saves chose the same name.
+export function fillLineup(primary,incoming){
+  const heroes=[...primary],vault=[]
+  for(const h of incoming){
+    if(heroes.length>=slots||hasNamesake(heroes,h))vault.push(h)
+    else heroes.push(h)
+  }
+  return {heroes,vault}
+}
+
 // Caller verifies ownership and retires the source in the same transaction.
 // Never add a balance from an unverified file or a second revision of a save.
 export function mergeSaves(main,incoming){
@@ -58,9 +68,9 @@ export function mergeSaves(main,incoming){
   roster(other)
   mergeHonors(s,other)
   const isNew=h=>!own.has(h.heroId)
-  const lineup=[...s.heroes,...other.heroes.filter(isNew)]
-  s.heroes=lineup.slice(0,slots)
-  s.vault=[...(s.vault??[]),...lineup.slice(slots),...(other.vault??[]).filter(isNew)]
+  const lineup=fillLineup(s.heroes,other.heroes.filter(isNew))
+  s.heroes=lineup.heroes
+  s.vault=[...(s.vault??[]),...lineup.vault,...(other.vault??[]).filter(isNew)]
   if(!main.heroes.length)matchFormation(s,other)
   // Preview offers cost nothing, and their slot numbers can become stale.
   delete s.mirrorPreview
@@ -98,7 +108,7 @@ export function restoreFormation(current,backup){
   settled(current)
   const s=structuredClone(current)
   const own=roster(s),history=roster(backup)
-  const first=backup.heroes.map(h=>own.get(h.heroId)).filter(Boolean)
+  const {heroes:first}=fillLineup([],backup.heroes.map(h=>own.get(h.heroId)).filter(Boolean))
   check(first.length||!s.heroes.length,'历史阵容中已没有可用的出战侠客',409)
   s.heroes=first
   for(const h of first)own.delete(h.heroId)

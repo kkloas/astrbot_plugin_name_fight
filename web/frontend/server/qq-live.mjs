@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {isDeepStrictEqual} from 'node:util'
 import {fighter,fullName,validHero} from '../toy/game.ts'
-import {fresh,itemKeys,maxEnergy,slots} from '../toy/progress.ts'
+import {fresh,itemKeys,maxEnergy,reconcileSkillChoice,slots} from '../toy/progress.ts'
 import {chapters,stages} from '../toy/pve.ts'
 import {requireRule as check} from './actions.mjs'
 import {rosterSnapshot} from './qq-roster.mjs'
@@ -31,12 +31,18 @@ function baseRolls(h){
  return [[110,190],[42,96],[32,88],[22,64],[6,26],[6,24]].map(([a,b])=>a+Math.floor(roll()*(b-a+1)))
 }
 
+function portraitKey({portrait,portraitRevision}){
+ return portrait&&portrait+'@'+(portraitRevision??'missing')
+}
+
 function combine(h,known,native){
  if(!known)return h
  // A Web mirror selects built-in art without deleting the user's original
  // Bot image. Only suppress that exact image until the next avatar change.
- if(known.hiddenAvatar&&known.hiddenAvatar===h.qqFighter.portrait){
-  h.hiddenAvatar=known.hiddenAvatar
+ const current=portraitKey(h.qqFighter)
+ if(known.hiddenAvatar&&(known.hiddenAvatar===current||known.hiddenAvatar===h.qqFighter.portrait)){
+  // Upgrade a legacy filename-only marker on the first read.
+  h.hiddenAvatar=current
   delete h.qqFighter.portrait
  }
  if(native)return {...h,portraitId:known.portraitId??h.portraitId}
@@ -44,7 +50,8 @@ function combine(h,known,native){
  const card={...known,fights:h.fights,wins:h.wins,exp:h.exp}
  const f=fighter(known),actual=fighter(h)
  delete card.qqFighter
- if(!h.hiddenAvatar)delete card.hiddenAvatar
+ if(h.hiddenAvatar)card.hiddenAvatar=h.hiddenAvatar
+ else delete card.hiddenAvatar
  if(f.stars!==h.rating||!!known.ascended!==h.ascended){
   if(known.rating===undefined)card.legacy=true
   card.rating=h.rating
@@ -93,11 +100,8 @@ export function qqLive(db){
   })
   const ids=new Set(s.heroes.map(h=>h.heroId))
   if(s.vault)s.vault=s.vault.filter(h=>!ids.has(h.heroId))
-  if(s.choice&&prior?.heroes[s.choice.slot]){
-   const index=s.heroes.findIndex(h=>h.heroId===prior.heroes[s.choice.slot].heroId)
-   check(index>=0,'待选武学对应的侠客已变更，请先核对存档',409)
-   s.choice={...s.choice,slot:index}
-  }
+  // A retired offer stays spent, just like one dropped by the player.
+  reconcileSkillChoice(s,prior)
   return JSON.parse(JSON.stringify(s))
  }
  function mapCard(subject,id,h){
@@ -174,7 +178,7 @@ export function qqLive(db){
   for(const h of after.heroes){
    const old=before?.heroes.find(hero=>hero.heroId===h.heroId)
    if(old?.qqFighter?.portrait&&!h.qqFighter?.portrait&&old.portraitId!==h.portraitId)
-     h.hiddenAvatar=old.qqFighter.portrait
+     h.hiddenAvatar=portraitKey(old.qqFighter)
   }
   const team=syncRoster(subject,q,after)
   run(`INSERT INTO bot.user_wallets(user_id,points,last_signin_date) VALUES(?,?,?)
@@ -204,6 +208,7 @@ export function qqLive(db){
   }
   const normalized=read(subject,after)
   delete after.qqPending
+  delete after.choice
   Object.assign(after,normalized)
   return after
  }

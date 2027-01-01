@@ -142,7 +142,7 @@ export function Training({ save, commit, shop, mirror }: Props & { shop: () => v
 export function Shop({ save, commit, summon, train, mirror, open }: Props & { mirror: () => void; open: (kind?: Edition) => void; summon: () => void; train: () => void }) {
   const [tab,setTab]=useState('积分商店');
   const bag=tab==='我的背包';
-  const signed = save.signed === day();
+  const signed = save.signed >= day();
   return <section className="shop">
     <div className="pair checkin"><span><b>每日签到</b><small>50 积分 · 侠客包 ×2</small></span>
       <button disabled={signed} onClick={() => commit('sign')}>{signed ? '今日已领' : '领取补给'}</button></div>

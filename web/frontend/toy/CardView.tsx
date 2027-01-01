@@ -30,7 +30,8 @@ export function portraitSrc(id: number) {
 
 export function Portrait({ card }: { card: Card }) {
   const fallback=portraitSrc(fighter(card).portrait);
-  const src=card.qqFighter?.portrait ? '/api/fighters/'+encodeURIComponent(card.qqFighter.name)+'/avatar' : fallback;
+  const revision=card.qqFighter?.portraitRevision;
+  const src=card.qqFighter?.portrait ? '/api/fighters/'+encodeURIComponent(card.qqFighter.name)+'/avatar'+(revision?'?v='+encodeURIComponent(revision):'') : fallback;
   return <img key={src} className="portrait" src={src} alt="" draggable={false} decoding="async"
     onError={event=>{if(event.currentTarget.getAttribute('src')!==fallback)event.currentTarget.src=fallback}}
     onLoad={event=>{

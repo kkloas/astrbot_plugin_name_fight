@@ -275,12 +275,14 @@ function App({ initial, warning }: { initial: Save; warning: string }) {
   }
   function join(slot: number, destination: Destination) {
     if (save.choice?.slot === slot) return;
+    let joined = false;
     commit(s=>{
-      if (screen==='result') storeForged(s,slot);
-      else recruitSummon(s,slot);
+      const error = screen==='result' ? storeForged(s,slot) : recruitSummon(s,slot);
+      if (error) return error;
       if (destination==='journey') leadTeam(s,slot);
+      joined = true;
     });
-    depart(destination);
+    if (joined) depart(destination);
   }
   function store(destination: Destination) {
     if (heroes.length === slots) {

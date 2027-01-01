@@ -13,7 +13,7 @@ export const catalogs = { art: arts, inner, step: steps };
 export type Skill = keyof typeof catalogs;
 export type Card = {
   publicName?: string;
-  qqFighter?: {id:string; name:string; stats:Stats; raw?:Stats; portrait?:string; rating:number; art:number; inner:number; step:number; ascended?:boolean};
+  qqFighter?: {id:string; name:string; stats:Stats; raw?:Stats; portrait?:string; portraitRevision?:string; rating:number; art:number; inner:number; step:number; ascended?:boolean};
   seed: number; alias: number; hp: number; atk: number; spd: number;
   imprint?: Imprint; // Pre-draft saves generated from a name.
   title?: Pick<Imprint, 'final_name' | 'hasUserId' | 'nickname'>;

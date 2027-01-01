@@ -1,4 +1,5 @@
 import type {Save} from '../toy/progress.ts'
+import {beijingDay} from '../toy/day.ts'
 
 export const medals=[
  ['first','初入江湖','首次开启侠客包',10,'pack',1],
@@ -25,7 +26,7 @@ export type Honor={
   daily:Record<Task,number>; paid:string[]
 }
 
-export const beijingDay=(now=Date.now())=>new Date(now+8*3600_000).toISOString().slice(0,10)
+export {beijingDay}
 export function freshDay(day:string) {
   return {day,daily:{open:0,journey:0,fight:0,train:0},paid:[] as string[]}
 }

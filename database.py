@@ -1904,7 +1904,8 @@ class FighterRepository:
                 """
                 SELECT fs.fighter_name, fs.wins, fs.battles, fs.elo_rating, uf.user_id
                 FROM fighter_scores fs
-                LEFT JOIN user_fighters uf ON uf.fighter_name = fs.fighter_name
+                -- A switched-out fighter keeps its score, but takes no prize slot.
+                JOIN user_fighters uf ON uf.fighter_name = fs.fighter_name
                 WHERE fs.group_id = ?
                 ORDER BY fs.elo_rating DESC,
                          fs.battles DESC,

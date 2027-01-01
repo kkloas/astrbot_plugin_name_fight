@@ -6,7 +6,7 @@ import {apply,initHonor} from './actions.mjs'
 import {beijingDay} from '../realm/honor.ts'
 import {mergeSaves,restoreFormation} from './save-merge.mjs'
 
-const hero=heroId=>({...draw(4,()=>0.25),heroId,wins:1,fights:3,exp:13})
+const hero=heroId=>({...draw(4,()=>0.25),heroId,title:{final_name:'侠客'+heroId},wins:1,fights:3,exp:13})
 const save=(active,reserve=[])=>({...fresh(),heroes:active.map(hero),vault:reserve.map(hero),
   active:0,team:active.slice(0,3).map((_,i)=>i)})
 const ids=heroes=>heroes.map(h=>h.heroId)
@@ -16,6 +16,7 @@ test('same names survive across four independent saves, duplicate IDs keep the p
   main.active=3
   main.team=[3,0,2]
   const source=save(['c','f','g','h'])
+  for(const h of [...main.heroes,...source.heroes])h.title={final_name:'同名侠客'}
   source.heroes[0].exp=99
   const inputs=structuredClone([main,source])
   const merged=mergeSaves(mergeSaves(mergeSaves(main,source),save(['i','j'])),save(['k']))
@@ -40,6 +41,22 @@ test('fill vacant slots without displacing the primary reserves or losing old sk
   assert.equal(merged.active,2)
   assert.deepEqual(merged.team,[3,2])
   assert.deepEqual(merged.heroes[2].qqFighter,source.heroes[3].qqFighter)
+})
+
+test('merge and formation recovery retain conflicting fighters in the vault and remap team indices',()=>{
+  const a=save(['a']),b=save(['b','c'])
+  a.heroes[0].title=b.heroes[0].title={final_name:'木青'}
+  b.heroes[1].title={final_name:'柳青'}
+  const merged=mergeSaves(a,b)
+  assert.deepEqual(ids(merged.heroes),['a','c'])
+  assert.deepEqual(ids(merged.vault),['b'])
+  const old=save(['b','a','c'])
+  old.active=2
+  const restored=restoreFormation(merged,old)
+  assert.deepEqual(ids(restored.heroes),['b','c'])
+  assert.deepEqual(ids(restored.vault),['a'])
+  assert.deepEqual(restored.team,[0,1])
+  assert.equal(restored.active,1)
 })
 
 test('combine independent inventories, never re-award a quest, chest, title or sign-in',()=>{

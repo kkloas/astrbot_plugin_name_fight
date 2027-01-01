@@ -2,7 +2,7 @@ import {useState,useEffect,type ReactNode} from 'react'
 import {call,RemoteError,type Archive,type Identity,type QQPreview,type World} from './client'
 import {Portrait} from '../toy/CardView'
 import {displayName,fighter,rankedOpponent,type Hero} from '../toy/game'
-import {slots,type Save} from '../toy/progress'
+import {hasNamesake,slots,type Save} from '../toy/progress'
 import type {ArenaClient} from '../toy/arenaClient'
 import {LoginView} from '../src/auth/LoginView'
 import {api} from '../src/api'
@@ -136,6 +136,8 @@ export function Account({account:a,save,rev}:{account:Identity;save:Save;rev:num
  const vault=save.vault||[]
  const history=a.qqHistory
  const full=save.heroes.length>=slots
+ const namesake=transfer?.action==='swap'&&hasNamesake(save.heroes,transfer.hero)
+ const replace=full||namesake
  const tabs=a.unified?['存档','收藏仓库','历史备份','账号设置']:['存档','收藏仓库',a.portable?'历史备份':'账号设置']
  const ownerLabel=a.portable?platformName(a.platform)+' · 模拟':a.parked?'已托管':a.guest?'游客':a.botActive?'与 Bot 同步':a.linked.includes('qq')?'QQ 已关联':'江湖号'
  function change(page:string,transfer?:Transfer){
@@ -145,7 +147,7 @@ export function Account({account:a,save,rev}:{account:Identity;save:Save;rev:num
    if(busy||!transfer)return
    wait(true);notify('')
    try{
-     const target=transfer.action==='swap'?{heroId:transfer.hero.heroId,slot:full?slot:save.heroes.length}:{source:transfer.source.id,sourceRev:transfer.source.rev}
+     const target=transfer.action==='swap'?{heroId:transfer.hero.heroId,slot:replace?slot:save.heroes.length}:{source:transfer.source.id,sourceRev:transfer.source.rev}
      await call(transfer.action,{account:a.id,rev,...target})
      location.reload()
    }catch(e){notify(e instanceof Error?e.message:'操作失败，请刷新后重试');wait(false)}
@@ -180,14 +182,14 @@ export function Account({account:a,save,rev}:{account:Identity;save:Save;rev:num
  <div key={transfer?.action||page} className="fileBody">
  {transfer ? <div className="fileTransfer">
    {transfer.action==='swap'?<>
-     <h3>{full?'调换出战侠客':'加入出战阵容'}</h3>
+     <h3>{replace?'调换出战侠客':'加入出战阵容'}</h3>
      <FighterLine hero={transfer.hero}/>
      {transfer.hero.qqFighter&&<p>群侠客可参加 Web 排位，摆擂后可用六位码约战。</p>}
-     {full&&<><p>请选择一位侠客换回收藏仓库。两位侠客的培养进度都会保留。</p>
-       <div className="swapGrid">{save.heroes.map((hero,i)=><button key={hero.heroId} aria-pressed={slot===i} disabled={busy} onClick={()=>pick(i)}>
+     {replace&&<><p>{namesake?'同名侠客不能同时出战，请调换阵容中的同名侠客。':'请选择一位侠客换回收藏仓库。'}两位侠客的培养进度都会保留。</p>
+       <div className="swapGrid">{save.heroes.map((hero,i)=><button key={hero.heroId} aria-pressed={slot===i} disabled={busy||hasNamesake(save.heroes,transfer.hero,i)} onClick={()=>pick(i)}>
         <Portrait card={hero}/><span>{displayName(hero)}</span>
        </button>)}</div></>}
-     <button className="primary" disabled={busy||full&&slot<0} onClick={confirmTransfer}>{full?'确认调换':'确认加入阵容'}</button>
+     <button className="primary" disabled={busy||replace&&slot<0} onClick={confirmTransfer}>{replace?'确认调换':'确认加入阵容'}</button>
    </>:<>
      <h3>{transfer.action==='collect'?'将侠客收入收藏仓库？':'切回游客档？'}</h3>
      <strong>{transfer.source.name}</strong>
@@ -223,7 +225,7 @@ export function Account({account:a,save,rev}:{account:Identity;save:Save;rev:num
  </>:page==='收藏仓库'?<>
    <p>出战阵容最多 {slots} 位，调换侠客时保留培养进度。</p>
    {vault.map(hero=><div key={hero.heroId} className="fileReserve"><FighterLine hero={hero}/>
-     <button onClick={()=>change(page,{action:'swap',hero})}>{full?'调换':'加入阵容'}</button></div>)}
+     <button onClick={()=>change(page,{action:'swap',hero})}>{full||hasNamesake(save.heroes,hero)?'调换':'加入阵容'}</button></div>)}
    {!vault.length&&<div className="emptyReserve"><i>藏</i>仓库暂无侠客
     {a.archives?.some(s=>s.heroes.length>0)&&<button className="link" onClick={()=>change('存档')}>查看保留的游客档 ›</button>}</div>}
  </>:<>
