@@ -21,7 +21,7 @@ from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, register
 
 try:
-    from .database import BATTLE_POINT_REWARDS, FighterRepository, MAX_FIGHTERS_PER_USER, TEAM3_TEAM_SIZE
+    from .database import FighterRepository, MAX_FIGHTERS_PER_USER, StalePreviewError, TEAM3_TEAM_SIZE
     from .boss_resources import (
         boss_fight_result_message,
         boss_help_message,
@@ -51,7 +51,7 @@ try:
         wallet_message,
     )
 except ImportError:
-    from database import BATTLE_POINT_REWARDS, FighterRepository, MAX_FIGHTERS_PER_USER, TEAM3_TEAM_SIZE
+    from database import FighterRepository, MAX_FIGHTERS_PER_USER, StalePreviewError, TEAM3_TEAM_SIZE
     from boss_resources import (
         boss_fight_result_message,
         boss_help_message,
@@ -426,6 +426,29 @@ class Main(Star):
             return None
         return pending
 
+    async def _has_paid_candidate(self, event: AstrMessageEvent, user_id: str, rename_to: str | None = None) -> bool:
+        pending = self._consume_pending_creation(user_id)
+        if not pending or pending["fighter"].get("summon_item_id") != "special_summon_token":
+            return False
+        fighter = pending["fighter"]
+        if not rename_to or self.repo.get_fighter_by_name(fighter["name"]) is None:
+            await self._send_text_safe(event, "特殊召唤候选仍有效，请先使用 /选择角色 序号 确认，或等候过期。")
+        elif self.repo.get_fighter_by_name(rename_to) is not None:
+            await self._send_text_safe(event, f"角色名已存在: {rename_to}。请用 /特殊召唤令 新角色名 为原候选改名。")
+        else:
+            # Only the name changes. The player has already paid for this exact roll.
+            fighter = pending["fighter"] = {**fighter, "name": rename_to}
+            pending["expires_at"] = time.monotonic() + PENDING_CREATE_TIMEOUT
+            roster = self.repo.get_user_fighters(user_id)
+            pending["slots"] = {f["slot_index"]: f["id"] for f in roster}
+            await self._send_fighter_summary_safe(
+                event, fighter, True,
+                prefix_lines=["【特殊召唤】候选已改名，资质与武学保留，未再次消耗召唤令。"],
+                suffix_lines=[pending_replace_message(rename_to, roster, int(PENDING_CREATE_TIMEOUT))],
+            )
+        event.stop_event()
+        return True
+
     def _consume_pending_martial_choice(self, user_id: str) -> dict[str, Any] | None:
         pending = self.pending_martial_choices.get(user_id)
         if pending is None:
@@ -434,6 +457,42 @@ class Main(Star):
             self.pending_martial_choices.pop(user_id, None)
             return None
         return pending
+
+    async def _start_martial_choice(self, event: AstrMessageEvent, fighter_name: str, category: str | None) -> None:
+        user_id = await self._require_user_id(event)
+        if user_id is None:
+            return
+        # Check, charge and publish before yielding to another command for this account.
+        pending = self._consume_pending_martial_choice(user_id)
+        if pending is not None:
+            message = "请先完成当前选择，本次未扣除天机残卷。\n" + martial_choice_message(pending)
+        else:
+            # Only /天机残卷 accepts an optional category before the full role name.
+            if category is None:
+                category = 'martial_art'
+                prefix = fighter_name.split(maxsplit=1)
+                categories = {'武功': 'martial_art', '内功': 'neigong', '轻功': 'qinggong'}
+                if len(prefix) == 2 and prefix[0] in categories:
+                    if not self.repo.user_owns_fighter(user_id, fighter_name):
+                        category, fighter_name = categories[prefix[0]], prefix[1]
+                    elif self.repo.user_owns_fighter(user_id, prefix[1]):
+                        await self._send_text_safe(
+                            event, f"角色名有歧义，未扣除天机残卷。请用 /自选换武学 {fighter_name} "
+                            f"或 /天机残卷自选 {prefix[0]} {prefix[1]}。"
+                        )
+                        event.stop_event()
+                        return
+            try:
+                payload = self.repo.create_loadout_choice_options(user_id, fighter_name, category)
+            except ValueError as exc:
+                message = str(exc)
+            else:
+                self.pending_martial_choices[user_id] = {
+                    **payload, "expires_at": time.monotonic() + MARTIAL_CHOICE_TIMEOUT,
+                }
+                message = martial_choice_message(payload)
+        await self._send_text_safe(event, message)
+        event.stop_event()
 
 
     def _consume_pending_avatar_upload(self, user_id: str, *, consume: bool = True) -> dict[str, Any] | None:
@@ -1674,7 +1733,7 @@ class Main(Star):
             preview = self.repo.generate_preview_fighter(new_name)
             key = self._challenge_key(group_id, bot_id)
             self.pending_bot_replacements[key] = {
-                'old_name': old_name, 'slot_index': int(old['slot_index']),
+                'old_name': old_name, 'slot_index': int(old['slot_index']), 'old_id': old['id'],
                 'fighter': preview, 'expires_at': time.monotonic() + 300,
             }
             await event.send(event.plain_result(
@@ -1715,7 +1774,8 @@ class Main(Star):
                     self.pending_bot_replacements.pop(key, None)
                     return "原角色栏位已改变，预览作废；未替换任何角色。"
                 replaced_name, fighter = self.repo.replace_fighter_for_user(
-                    bot_id, pending['slot_index'], prepared_fighter=pending['fighter']
+                    bot_id, pending['slot_index'], prepared_fighter=pending['fighter'],
+                    expected_fighter_id=pending['old_id'],
                 )
             self.pending_bot_replacements.pop(key, None)
             await event.send(event.plain_result(
@@ -1803,7 +1863,10 @@ class Main(Star):
                 choice = self.repo.create_web_loadout_choice(bot_id, fighter_name, category_id)
                 message = martial_choice_message(choice) + "\n候选已保存，请用 namefight_bot_choose_item_option 选择。"
             elif item_id == 'special_summon_token':
-                preview = self.repo.create_web_summon_preview(bot_id, fighter_name)
+                current = self.repo.get_web_summon_preview(bot_id)
+                preview = self.repo.create_web_summon_preview(
+                    bot_id, fighter_name, preview_id=current["preview_id"] if current else None,
+                )
                 await self._send_fighter_summary_safe(event, preview, True)
                 return (f"召唤预览【{preview['name']}】{preview['star_rating']}星，尚未消耗召唤令或替换角色。"
                         "确认后用 namefight_bot_commit_summon 保存；满员时须指定要替换的旧角色。")
@@ -1833,7 +1896,10 @@ class Main(Star):
             index = int(choice) - 1
             if index < 0 or index >= len(pending['options']):
                 return "候选序号超出范围。"
-            result = self.repo.apply_web_loadout_choice(bot_id, pending['fighter_name'], pending['category'], pending['options'][index]['id'])
+            result = self.repo.apply_web_loadout_choice(
+                bot_id, pending['fighter_name'], pending['category'], pending['options'][index]['id'],
+                offer_id=pending['offer_id'],
+            )
             message = f"【机器人选择完成】{pending['fighter_name']} 已将{result['target_label']}更换为【{result['new_entry']['name']}】。"
             await self._send_text_safe(event, message)
             return message
@@ -1864,7 +1930,10 @@ class Main(Star):
                     slot = int(old['slot_index'])
                 elif replace_name.strip():
                     return "角色栏未满，无需替换旧角色；未消耗道具。"
-                replaced, fighter = self.repo.commit_web_summon_preview(bot_id, slot)
+                replaced, fighter = self.repo.commit_web_summon_preview(
+                    bot_id, slot, preview_id=pending["preview_id"],
+                    expected_fighter_id=old["id"] if slot is not None else None,
+                )
             message = f"【机器人召唤成功】获得【{fighter['name']}】{fighter['star_rating']}星，消耗 1 个特殊召唤令。"
             if replaced:
                 message += f"已替换【{replaced}】及其角色排行榜记录。"
@@ -2129,7 +2198,8 @@ class Main(Star):
         if user_id is None:
             return
         fighter_name = parts[1].strip()
-        self.pending_creations.pop(user_id, None)
+        if await self._has_paid_candidate(event, user_id):
+            return
         roster = self.repo.get_user_fighters(user_id)
         if len(roster) >= MAX_FIGHTERS_PER_USER:
             try:
@@ -2140,6 +2210,7 @@ class Main(Star):
                 return
             self.pending_creations[user_id] = {
                 'fighter': fighter,
+                'slots': {f["slot_index"]: f["id"] for f in roster},
                 'expires_at': time.monotonic() + PENDING_CREATE_TIMEOUT,
             }
             await self._send_fighter_summary_safe(
@@ -2161,7 +2232,7 @@ class Main(Star):
     async def choose_command(self, event: AstrMessageEvent):
         text = str(getattr(event, 'message_str', '') or '').strip()
         parts = text.split(maxsplit=1)
-        if len(parts) != 2 or not parts[1].strip().isdigit():
+        if len(parts) != 2 or len(parts[1]) != 1 or not parts[1].isdecimal():
             await event.send(event.plain_result('\u7528\u6cd5: /\u9009\u62e9\u89d2\u8272 \u5e8f\u53f7'))
             event.stop_event()
             return
@@ -2179,9 +2250,27 @@ class Main(Star):
             event.stop_event()
             return
         try:
-            old_name, fighter = self.repo.replace_fighter_for_user(user_id, slot_index, prepared_fighter=pending['fighter'])
+            old_name, fighter = self.repo.replace_fighter_for_user(
+                user_id, slot_index, prepared_fighter=pending['fighter'],
+                expected_fighter_id=pending['slots'].get(slot_index, -1),
+            )
+        except StalePreviewError:
+            roster = self.repo.get_user_fighters(user_id)
+            pending["slots"] = {f["slot_index"]: f["id"] for f in roster}
+            pending["expires_at"] = time.monotonic() + PENDING_CREATE_TIMEOUT
+            await event.send(event.plain_result(
+                "该栏位的角色已变化，未替换任何角色。请核对最新列表后重新选择。\n"
+                + pending_replace_message(pending["fighter"]["name"], roster, int(PENDING_CREATE_TIMEOUT))
+            ))
+            event.stop_event()
+            return
         except ValueError as exc:
-            await event.send(event.plain_result(str(exc)))
+            message = str(exc)
+            preview = pending["fighter"]
+            if preview.get("summon_item_id") == "special_summon_token" and self.repo.get_fighter_by_name(preview["name"]):
+                pending["expires_at"] = time.monotonic() + PENDING_CREATE_TIMEOUT
+                message += f"。请在 {int(PENDING_CREATE_TIMEOUT)} 秒内用 /特殊召唤令 新角色名 改名，保留原候选且不再扣令。"
+            await event.send(event.plain_result(message))
             event.stop_event()
             return
         self.pending_creations.pop(user_id, None)
@@ -2439,21 +2528,26 @@ class Main(Star):
     @filter.command('feed', alias={'\u5582\u517b'})
     async def feed_command(self, event: AstrMessageEvent):
         text = str(getattr(event, 'message_str', '') or '').strip()
-        parts = text.split()
-        if len(parts) < 3:
+        parts = text.split(maxsplit=1)
+        # Item keys are single tokens. Parse from the right to preserve spaces in names.
+        target = parts[1].rsplit(maxsplit=1) if len(parts) == 2 else []
+        quantity = 1
+        if len(target) == 2:
+            try:
+                quantity = int(target[1])
+            except ValueError:
+                pass
+            else:
+                target = target[0].rsplit(maxsplit=1)
+        if len(target) != 2:
             await event.send(event.plain_result('\u7528\u6cd5: /\u5582\u517b \u89d2\u8272\u540d \u9053\u5177\u540d [\u6570\u91cf]'))
             event.stop_event()
             return
-        fighter_name = parts[1].strip()
-        quantity = 1
-        if len(parts) >= 4:
-            try:
-                quantity = int(parts[-1])
-                item_name = ' '.join(parts[2:-1]).strip()
-            except ValueError:
-                item_name = ' '.join(parts[2:]).strip()
-        else:
-            item_name = ' '.join(parts[2:]).strip()
+        fighter_name, item_name = target
+        if item_name == '星尘丹':
+            await event.send(event.plain_result('请选择具体道具：小星尘丹或中星尘丹。'))
+            event.stop_event()
+            return
         user_id = await self._require_user_id(event)
         if user_id is None:
             return
@@ -2569,7 +2663,7 @@ class Main(Star):
     @filter.command('secttoken', alias={'换宗令'})
     async def sect_token_command(self, event: AstrMessageEvent):
         text = str(getattr(event, 'message_str', '') or '').strip()
-        parts = text.split()
+        parts = text.split(maxsplit=2)
         if len(parts) != 3:
             await event.send(event.plain_result('用法: /换宗令 内功|轻功|武功 角色名'))
             event.stop_event()
@@ -2592,17 +2686,16 @@ class Main(Star):
         await self._send_text_safe(event, loadout_reroll_message(result))
         event.stop_event()
 
-    @filter.command('reroll', alias={'高级洗武学'})
     @filter.command('reroll', alias={'洗武学'})
     async def reroll_command(self, event: AstrMessageEvent):
         text = str(getattr(event, 'message_str', '') or '').strip()
-        parts = text.split()
-        if len(parts) != 3:
+        parts = text.split(maxsplit=1)
+        target = parts[1].rsplit(maxsplit=1) if len(parts) == 2 else []
+        if len(target) != 2:
             await event.send(event.plain_result('\u7528\u6cd5: /\u6d17\u6b66\u5b66 \u89d2\u8272\u540d \u521d\u7ea7|\u4e2d\u7ea7'))
             event.stop_event()
             return
-        fighter_name = parts[1].strip()
-        mode = parts[2].strip()
+        fighter_name, mode = target
         item_name = '\u6d17\u9ad3\u7b26' if mode == '\u521d\u7ea7' else '\u6362\u5b97\u4ee4' if mode == '\u4e2d\u7ea7' else ''
         if not item_name:
             await event.send(event.plain_result('\u6d17\u7ec3\u7b49\u7ea7\u53ea\u80fd\u662f \u521d\u7ea7 \u6216 \u4e2d\u7ea7'))
@@ -2623,41 +2716,14 @@ class Main(Star):
     @filter.command('reroll3', alias={'\u9ad8\u7ea7\u6d17\u6b66\u5b66', '\u81ea\u9009\u6362\u6b66\u5b66', '\u5929\u673a\u6b8b\u5377'})
     async def reroll3_command(self, event: AstrMessageEvent):
         text = str(getattr(event, 'message_str', '') or '').strip()
-        parts = text.split(maxsplit=2)
-        if len(parts) not in (2, 3):
+        parts = text.split(maxsplit=1)
+        if len(parts) != 2:
             await event.send(event.plain_result('\u7528\u6cd5: /\u9ad8\u7ea7\u6d17\u6b66\u5b66 \u89d2\u8272\u540d  \u6216 /\u5929\u673a\u6b8b\u5377 \u6b66\u529f|\u5185\u529f|\u8f7b\u529f \u89d2\u8272\u540d'))
             event.stop_event()
             return
-        category = 'martial_art'
-        fighter_name = ''
-        command_name = parts[0].lstrip('/!?\uFF1F').strip().lower()
-        if len(parts) == 2 or command_name != '\u5929\u673a\u6b8b\u5377':
-            fighter_name = ' '.join(parts[1:]).strip()
-        else:
-            category_map = {'\u6b66\u529f': 'martial_art', '\u5185\u529f': 'neigong', '\u8f7b\u529f': 'qinggong'}
-            category = category_map.get(parts[1].strip(), '')
-            fighter_name = parts[2].strip()
-            if not category:
-                await event.send(event.plain_result('\u6307\u5b9a\u7c7b\u578b\u53ea\u80fd\u662f \u6b66\u529f\u3001\u5185\u529f \u6216 \u8f7b\u529f\u3002'))
-                event.stop_event()
-                return
-        user_id = await self._require_user_id(event)
-        if user_id is None:
-            return
-        try:
-            payload = self.repo.create_loadout_choice_options(user_id, fighter_name, category)
-        except ValueError as exc:
-            await event.send(event.plain_result(str(exc)))
-            event.stop_event()
-            return
-        self.pending_martial_choices[user_id] = {
-            'fighter_name': payload['fighter_name'],
-            'category': payload['category'],
-            'options': payload['options'],
-            'expires_at': time.monotonic() + MARTIAL_CHOICE_TIMEOUT,
-        }
-        await self._send_text_safe(event, martial_choice_message(payload))
-        event.stop_event()
+        command_name = parts[0].lstrip('/!?？')
+        category = None if command_name == '天机残卷' else 'martial_art'
+        await self._start_martial_choice(event, parts[1], category)
 
     @filter.command('rerollneigong3', alias={'\u9ad8\u7ea7\u6d17\u5185\u529f', '\u81ea\u9009\u6362\u5185\u529f'})
     async def reroll_neigong3_command(self, event: AstrMessageEvent):
@@ -2667,23 +2733,7 @@ class Main(Star):
             await event.send(event.plain_result('\u7528\u6cd5: /\u9ad8\u7ea7\u6d17\u5185\u529f \u89d2\u8272\u540d'))
             event.stop_event()
             return
-        user_id = await self._require_user_id(event)
-        if user_id is None:
-            return
-        try:
-            payload = self.repo.create_loadout_choice_options(user_id, parts[1].strip(), 'neigong')
-        except ValueError as exc:
-            await event.send(event.plain_result(str(exc)))
-            event.stop_event()
-            return
-        self.pending_martial_choices[user_id] = {
-            'fighter_name': payload['fighter_name'],
-            'category': payload['category'],
-            'options': payload['options'],
-            'expires_at': time.monotonic() + MARTIAL_CHOICE_TIMEOUT,
-        }
-        await self._send_text_safe(event, martial_choice_message(payload))
-        event.stop_event()
+        await self._start_martial_choice(event, parts[1].strip(), 'neigong')
 
     @filter.command('rerollqinggong3', alias={'\u9ad8\u7ea7\u6d17\u8f7b\u529f', '\u81ea\u9009\u6362\u8f7b\u529f'})
     async def reroll_qinggong3_command(self, event: AstrMessageEvent):
@@ -2693,28 +2743,12 @@ class Main(Star):
             await event.send(event.plain_result('\u7528\u6cd5: /\u9ad8\u7ea7\u6d17\u8f7b\u529f \u89d2\u8272\u540d'))
             event.stop_event()
             return
-        user_id = await self._require_user_id(event)
-        if user_id is None:
-            return
-        try:
-            payload = self.repo.create_loadout_choice_options(user_id, parts[1].strip(), 'qinggong')
-        except ValueError as exc:
-            await event.send(event.plain_result(str(exc)))
-            event.stop_event()
-            return
-        self.pending_martial_choices[user_id] = {
-            'fighter_name': payload['fighter_name'],
-            'category': payload['category'],
-            'options': payload['options'],
-            'expires_at': time.monotonic() + MARTIAL_CHOICE_TIMEOUT,
-        }
-        await self._send_text_safe(event, martial_choice_message(payload))
-        event.stop_event()
+        await self._start_martial_choice(event, parts[1].strip(), 'qinggong')
 
     @filter.command('choicecroll', alias={'\u5929\u673a\u6b8b\u5377\u81ea\u9009'})
     async def choice_scroll_command(self, event: AstrMessageEvent):
         text = str(getattr(event, 'message_str', '') or '').strip()
-        parts = text.split()
+        parts = text.split(maxsplit=2)
         if len(parts) != 3:
             await event.send(event.plain_result('\u7528\u6cd5: /\u5929\u673a\u6b8b\u5377\u81ea\u9009 \u6b66\u529f|\u5185\u529f|\u8f7b\u529f \u89d2\u8272\u540d'))
             event.stop_event()
@@ -2725,29 +2759,13 @@ class Main(Star):
             await event.send(event.plain_result('\u6307\u5b9a\u7c7b\u578b\u53ea\u80fd\u662f \u6b66\u529f\u3001\u5185\u529f \u6216 \u8f7b\u529f\u3002'))
             event.stop_event()
             return
-        user_id = await self._require_user_id(event)
-        if user_id is None:
-            return
-        try:
-            payload = self.repo.create_loadout_choice_options(user_id, parts[2].strip(), category)
-        except ValueError as exc:
-            await event.send(event.plain_result(str(exc)))
-            event.stop_event()
-            return
-        self.pending_martial_choices[user_id] = {
-            'fighter_name': payload['fighter_name'],
-            'category': payload['category'],
-            'options': payload['options'],
-            'expires_at': time.monotonic() + MARTIAL_CHOICE_TIMEOUT,
-        }
-        await self._send_text_safe(event, martial_choice_message(payload))
-        event.stop_event()
+        await self._start_martial_choice(event, parts[2].strip(), category)
 
     @filter.command('pick', alias={'\u9009\u62e9\u6b66\u5b66'})
     async def pick_command(self, event: AstrMessageEvent):
         text = str(getattr(event, 'message_str', '') or '').strip()
         parts = text.split(maxsplit=1)
-        if len(parts) != 2 or not parts[1].strip().isdigit():
+        if len(parts) != 2 or len(parts[1]) != 1 or not parts[1].isdecimal():
             await event.send(event.plain_result('\u7528\u6cd5: /\u9009\u62e9\u6b66\u5b66 1|2|3'))
             event.stop_event()
             return
@@ -2766,8 +2784,12 @@ class Main(Star):
             return
         selected_entry = pending['options'][choice - 1]
         try:
-            result = self.repo.apply_loadout_choice(user_id, pending['fighter_name'], pending.get('category', 'martial_art'), selected_entry['id'])
+            result = self.repo.apply_loadout_choice(
+                user_id, pending['fighter_name'], pending['category'], selected_entry['id'],
+                expected_fighter_id=pending['fighter_id'], expected_entry_id=pending['old_entry']['id'],
+            )
         except ValueError as exc:
+            self.pending_martial_choices.pop(user_id, None)
             await event.send(event.plain_result(str(exc)))
             event.stop_event()
             return
@@ -3196,10 +3218,10 @@ class Main(Star):
         if user_id is None:
             return
         fighter_name = parts[1].strip()
-        self.pending_creations.pop(user_id, None)
-        roster = self.repo.get_user_fighters(user_id)
+        if await self._has_paid_candidate(event, user_id, rename_to=fighter_name):
+            return
         try:
-            fighter = self.repo.special_summon_preview_fighter(user_id, fighter_name)
+            fighter = self.repo.special_summon_preview_fighter(user_id, fighter_name, bind_if_room=True)
         except ValueError as exc:
             await event.send(event.plain_result(str(exc)))
             event.stop_event()
@@ -3209,9 +3231,11 @@ class Main(Star):
             f"【特殊召唤】已消耗 1 个【{fighter['summon_item_name']}】。"
             f"本次基础资质为 {base_star:.1f} 星。"
         )
-        if len(roster) >= MAX_FIGHTERS_PER_USER:
+        if not fighter.get("slot_index"):
+            roster = self.repo.get_user_fighters(user_id)
             self.pending_creations[user_id] = {
                 'fighter': fighter,
+                'slots': {f["slot_index"]: f["id"] for f in roster},
                 'expires_at': time.monotonic() + PENDING_CREATE_TIMEOUT,
             }
             await self._send_fighter_summary_safe(
@@ -3221,12 +3245,6 @@ class Main(Star):
                 prefix_lines=[prefix],
                 suffix_lines=[pending_replace_message(fighter_name, roster, int(PENDING_CREATE_TIMEOUT))],
             )
-            event.stop_event()
-            return
-        try:
-            fighter = self.repo.bind_prepared_fighter_for_user(user_id, fighter)
-        except ValueError as exc:
-            await event.send(event.plain_result(str(exc)))
             event.stop_event()
             return
         await self._send_fighter_summary_safe(event, fighter, True, prefix_lines=[prefix])

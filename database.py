@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 import hashlib
 import random
 import shutil
@@ -254,6 +255,10 @@ class _ClosingConnection(sqlite3.Connection):
             return super().__exit__(exc_type, exc_value, traceback)
         finally:
             self.close()
+
+
+class StalePreviewError(ValueError):
+    """A request targets an outdated candidate or roster slot."""
 
 
 class FighterRepository:
@@ -955,6 +960,8 @@ class FighterRepository:
 
     def _init_db(self) -> None:
         with self._connect() as connection:
+            # A bot and a web worker may open the same pre-upgrade save.
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS fighters (
@@ -1085,8 +1092,26 @@ class FighterRepository:
                     category TEXT NOT NULL,
                     old_entry_id TEXT NOT NULL,
                     option_ids_json TEXT NOT NULL,
-                    created_at INTEGER NOT NULL
+                    created_at INTEGER NOT NULL,
+                    offer_id TEXT NOT NULL DEFAULT ''
                 )
+                """
+            )
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(web_loadout_choices)")}
+            if "offer_id" not in columns:
+                connection.execute("ALTER TABLE web_loadout_choices ADD COLUMN offer_id TEXT NOT NULL DEFAULT ''")
+            connection.execute(
+                "UPDATE web_loadout_choices SET offer_id = lower(hex(randomblob(16))) WHERE offer_id = ''"
+            )
+            # Clear a legacy name-bound choice in the same transaction as
+            # deletion, so it cannot pass to a later fighter of the same name.
+            connection.execute(
+                """
+                CREATE TRIGGER IF NOT EXISTS clear_deleted_fighter_choice
+                AFTER DELETE ON fighters
+                BEGIN
+                    DELETE FROM web_loadout_choices WHERE fighter_name = OLD.name;
+                END
                 """
             )
             connection.execute(
@@ -1510,22 +1535,16 @@ class FighterRepository:
         if len(roster) >= MAX_FIGHTERS_PER_USER:
             raise ValueError(f"\u6bcf\u540d\u7528\u6237\u6700\u591a\u4fdd\u7559 {MAX_FIGHTERS_PER_USER} \u4e2a\u89d2\u8272\u3002")
         fighter = self.generate_preview_fighter(fighter_name, forced_base_star=forced_base_star)
-        self._insert_generated_fighter(fighter)
-        slot_index = self._next_slot_index(roster)
         with self._connect() as connection:
-            connection.execute("UPDATE user_fighters SET is_active = 0 WHERE user_id = ?", (user_id,))
-            connection.execute(
-                """
-                INSERT INTO user_fighters (user_id, fighter_name, slot_index, is_active)
-                VALUES (?, ?, ?, 1)
-                """,
-                (user_id, fighter_name, slot_index),
-            )
-            connection.commit()
+            self._bind_generated_fighter(connection, user_id, fighter, self._next_slot_index(roster))
         bound = self.get_user_fighter_by_name(user_id, fighter_name)
         if bound is None:
             raise RuntimeError("fighter binding failed")
         return bound
+
+    def generate_training_shadow(self, attacker_name: str) -> dict[str, Any]:
+        """Create a transient opponent without reserving or resolving a player's name."""
+        return self._build_generated_fighter(f"试炼影身-{attacker_name}")
 
     def generate_preview_fighter(
         self,
@@ -1543,12 +1562,20 @@ class FighterRepository:
         slot_index: int,
         fighter_name: str | None = None,
         prepared_fighter: dict[str, Any] | None = None,
+        *,
+        expected_fighter_id: int | None = None,
     ) -> tuple[str, dict[str, Any]]:
         with self._connect() as connection:
+            # Keep the name check and slot replacement in the same write transaction.
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT fighter_name FROM user_fighters WHERE user_id = ? AND slot_index = ?",
+                """SELECT uf.fighter_name, f.id
+                   FROM user_fighters uf JOIN fighters f ON f.name = uf.fighter_name
+                   WHERE uf.user_id = ? AND uf.slot_index = ?""",
                 (user_id, slot_index),
             ).fetchone()
+            if expected_fighter_id is not None and (row is None or row["id"] != expected_fighter_id):
+                raise StalePreviewError("该栏位的角色已变化，请刷新角色列表后重新选择。")
             if row is None:
                 raise ValueError("\u672a\u627e\u5230\u8981\u66ff\u6362\u7684\u89d2\u8272\u680f\u4f4d\u3002")
             old_name = str(row["fighter_name"])
@@ -1558,7 +1585,7 @@ class FighterRepository:
                 prepared_fighter = self.generate_preview_fighter(fighter_name)
             else:
                 preview_name = str(prepared_fighter["name"])
-                existing = self.get_fighter_by_name(preview_name)
+                existing = connection.execute("SELECT 1 FROM fighters WHERE name = ?", (preview_name,)).fetchone()
                 if existing is not None and preview_name != old_name:
                     raise ValueError("\u89d2\u8272\u540d\u5df2\u5b58\u5728: " + preview_name)
 
@@ -2398,44 +2425,36 @@ class FighterRepository:
             "qinggong": qinggong,
         }
 
-    def _insert_generated_fighter(self, fighter: dict[str, Any]) -> None:
+    def _bind_generated_fighter(
+        self, connection: sqlite3.Connection, user_id: str, fighter: dict[str, Any], slot_index: int,
+    ) -> None:
+        """Insert the fighter and its active slot within the caller's transaction."""
+        name = str(fighter["name"])
         raw_stats = fighter["raw_stats"]
-        with self._connect() as connection:
-            connection.execute(
-                """
-                INSERT INTO fighters (
-                    name, hp, atk, def, spd, crt, eva,
-                    martial_art_id, neigong_id, qinggong_id, star_rating,
-                    base_star_rating, star_exp, breakthrough_stage, martial_reroll_count,
-                    raw_hp, raw_atk, raw_def, raw_spd, raw_crt, raw_eva, avatar_path
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    fighter["name"],
-                    fighter["stats"]["hp"],
-                    fighter["stats"]["atk"],
-                    fighter["stats"]["def"],
-                    fighter["stats"]["spd"],
-                    fighter["stats"]["crt"],
-                    fighter["stats"]["eva"],
-                    fighter["martial_art_id"],
-                    fighter["neigong_id"],
-                    fighter["qinggong_id"],
-                    fighter["star_rating"],
-                    fighter["base_star_rating"],
-                    fighter["star_exp"],
-                    fighter["breakthrough_stage"],
-                    fighter["martial_reroll_count"],
-                    raw_stats["hp"],
-                    raw_stats["atk"],
-                    raw_stats["def"],
-                    raw_stats["spd"],
-                    raw_stats["crt"],
-                    raw_stats["eva"],
-                    fighter.get("avatar_path"),
-                ),
-            )
-            connection.commit()
+        connection.execute(
+            """
+            INSERT INTO fighters (
+                name, hp, atk, def, spd, crt, eva,
+                martial_art_id, neigong_id, qinggong_id, star_rating,
+                base_star_rating, star_exp, breakthrough_stage, martial_reroll_count,
+                raw_hp, raw_atk, raw_def, raw_spd, raw_crt, raw_eva, avatar_path
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                name, fighter["stats"]["hp"], fighter["stats"]["atk"], fighter["stats"]["def"],
+                fighter["stats"]["spd"], fighter["stats"]["crt"], fighter["stats"]["eva"],
+                fighter["martial_art_id"], fighter["neigong_id"], fighter["qinggong_id"],
+                fighter["star_rating"], fighter["base_star_rating"], fighter["star_exp"],
+                fighter["breakthrough_stage"], fighter["martial_reroll_count"],
+                raw_stats["hp"], raw_stats["atk"], raw_stats["def"], raw_stats["spd"],
+                raw_stats["crt"], raw_stats["eva"], fighter.get("avatar_path"),
+            ),
+        )
+        connection.execute("UPDATE user_fighters SET is_active = 0 WHERE user_id = ?", (user_id,))
+        connection.execute(
+            "INSERT INTO user_fighters (user_id, fighter_name, slot_index, is_active) VALUES (?, ?, ?, 1)",
+            (user_id, name, slot_index),
+        )
 
     def _rng_for_name(self, name: str) -> random.Random:
         normalized = name.strip().casefold().encode("utf-8")
@@ -2558,6 +2577,7 @@ class FighterRepository:
 
     def _persist_fighter_progression(
         self,
+        user_id: str,
         fighter_name: str,
         stats: dict[str, Any],
         star_rating: float,
@@ -2565,9 +2585,18 @@ class FighterRepository:
         breakthrough_stage: int,
         martial_art_id: str,
         raw_stats: dict[str, float],
+        *,
+        item_id: str | None = None,
+        quantity: int = 1,
+        neigong_id: str | None = None,
+        qinggong_id: str | None = None,
         martial_reroll_count: int | None = None,
     ) -> None:
         with self._connect() as connection:
+            # The item, stats and all three loadout slots must commit together.
+            connection.execute("BEGIN IMMEDIATE")
+            if item_id is not None:
+                self._change_item_quantity(connection, user_id, item_id, -quantity)
             parameters: list[Any] = [
                 stats["hp"],
                 stats["atk"],
@@ -2595,9 +2624,18 @@ class FighterRepository:
             if martial_reroll_count is not None:
                 sql += ", martial_reroll_count = ?"
                 parameters.append(martial_reroll_count)
-            sql += " WHERE name = ?"
-            parameters.append(fighter_name)
-            connection.execute(sql, tuple(parameters))
+            if neigong_id is not None:
+                sql += ", neigong_id = ?"
+                parameters.append(neigong_id)
+            if qinggong_id is not None:
+                sql += ", qinggong_id = ?"
+                parameters.append(qinggong_id)
+            sql += """ WHERE name = ? AND EXISTS (
+                SELECT 1 FROM user_fighters WHERE user_id = ? AND fighter_name = fighters.name
+            )"""
+            parameters.extend((fighter_name, user_id))
+            if connection.execute(sql, tuple(parameters)).rowcount != 1:
+                raise ValueError("你名下没有这个角色")
             connection.commit()
 
     @serialized_user_action
@@ -2631,7 +2669,6 @@ class FighterRepository:
         used_quantity = min(quantity, max(1, (exp_needed + item_exp - 1) // item_exp))
         unused_quantity = max(0, quantity - used_quantity)
         total_exp = item_exp * used_quantity
-        self._consume_item(user_id, item_id, used_quantity)
         level_ups = 0
         while star_rating < 5.0 and total_exp > 0:
             requirement = STAR_EXP_REQUIREMENTS[self._star_rating_key(star_rating)]
@@ -2649,6 +2686,7 @@ class FighterRepository:
             star_exp = 0
         stats = self._recalculate_final_stats(raw_stats, star_rating, int(record.get("breakthrough_stage") or 0), fighter["martial_art"], fighter["neigong"], fighter["qinggong"])
         self._persist_fighter_progression(
+            user_id,
             fighter_name,
             stats,
             star_rating,
@@ -2656,6 +2694,8 @@ class FighterRepository:
             int(record.get("breakthrough_stage") or 0),
             fighter["martial_art_id"],
             raw_stats,
+            item_id=item_id,
+            quantity=used_quantity,
         )
         updated = self.get_user_fighter_by_name(user_id, fighter_name)
         next_requirement = None if star_rating >= 5.0 else STAR_EXP_REQUIREMENTS[self._star_rating_key(star_rating)]
@@ -2692,12 +2732,12 @@ class FighterRepository:
             raise ValueError("\u89d2\u8272\u5c1a\u672a\u8fbe\u5230 5 \u661f, \u4e0d\u80fd\u7a81\u7834")
         if breakthrough_stage >= BREAKTHROUGH_STAGE_MAX or star_rating >= 6.0:
             raise ValueError("\u89d2\u8272\u5df2\u7ecf\u5b8c\u6210\u5f53\u524d\u7248\u672c\u7684\u5168\u90e8\u7a81\u7834")
-        self._consume_item(user_id, "breakthrough_pill", 1)
         raw_stats = self._resolve_raw_stats(record, fighter["martial_art"], fighter["neigong"], fighter["qinggong"])
         breakthrough_stage = 1
         star_rating = 6.0
         stats = self._recalculate_final_stats(raw_stats, 5.0, breakthrough_stage, fighter["martial_art"], fighter["neigong"], fighter["qinggong"])
         self._persist_fighter_progression(
+            user_id,
             fighter_name,
             stats,
             star_rating,
@@ -2705,6 +2745,7 @@ class FighterRepository:
             breakthrough_stage,
             fighter["martial_art_id"],
             raw_stats,
+            item_id="breakthrough_pill",
         )
         updated = self.get_user_fighter_by_name(user_id, fighter_name)
         return {
@@ -2740,6 +2781,7 @@ class FighterRepository:
         neigong_id: str | None = None,
         qinggong_id: str | None = None,
         increment_martial_reroll: bool = False,
+        item_id: str | None = None,
     ) -> dict[str, Any]:
         fighter = self.get_user_fighter_by_name(user_id, fighter_name)
         if fighter is None:
@@ -2759,6 +2801,7 @@ class FighterRepository:
             reroll_count += 1
         stats = self._recalculate_final_stats(raw_stats, star_rating, breakthrough_stage, next_martial, next_neigong, next_qinggong)
         self._persist_fighter_progression(
+            user_id,
             fighter_name,
             stats,
             star_rating,
@@ -2766,26 +2809,15 @@ class FighterRepository:
             breakthrough_stage,
             next_martial_id,
             raw_stats,
+            item_id=item_id,
+            neigong_id=next_neigong_id,
+            qinggong_id=next_qinggong_id,
             martial_reroll_count=reroll_count,
         )
-        with self._connect() as connection:
-            connection.execute(
-                "UPDATE fighters SET neigong_id = ?, qinggong_id = ? WHERE name = ?",
-                (next_neigong_id, next_qinggong_id, fighter_name),
-            )
-            connection.commit()
         updated = self.get_user_fighter_by_name(user_id, fighter_name)
         if updated is None:
             raise RuntimeError("fighter loadout update failed")
         return updated
-
-    def _update_fighter_martial(self, user_id: str, fighter_name: str, martial_art_id: str) -> dict[str, Any]:
-        return self._update_fighter_loadout(
-            user_id,
-            fighter_name,
-            martial_art_id=martial_art_id,
-            increment_martial_reroll=True,
-        )
 
     def _random_pool_for_category(self, fighter: dict[str, Any], category: str) -> list[dict[str, Any]]:
         if category == "martial_art":
@@ -2809,13 +2841,13 @@ class FighterRepository:
         if item_id not in ("martial_token_basic", "martial_token_type"):
             raise ValueError("\u8be5\u9053\u5177\u4e0d\u80fd\u7528\u4e8e\u66f4\u6362\u529f\u6cd5")
         pool = self._random_pool_for_category(fighter, category)
-        self._consume_item(user_id, item_id, 1)
         chosen = random.choice(pool)
         kwargs = {category + '_id': chosen['id']} if category in ('neigong', 'qinggong') else {'martial_art_id': chosen['id']}
         updated = self._update_fighter_loadout(
             user_id,
             fighter_name,
             increment_martial_reroll=(category == 'martial_art'),
+            item_id=item_id,
             **kwargs,
         )
         target_label = {
@@ -2848,9 +2880,11 @@ class FighterRepository:
             raise ValueError("\u8be5\u9053\u5177\u4e0d\u80fd\u7528\u4e8e\u968f\u673a\u6d17\u6b66\u5b66")
         mode = "basic" if item_id == "martial_token_basic" else "type"
         pool = self._martial_pool_by_mode(fighter["martial_art"], mode)
-        self._consume_item(user_id, item_id, 1)
         martial_art = random.choice(pool)
-        updated = self._update_fighter_martial(user_id, fighter_name, martial_art["id"])
+        updated = self._update_fighter_loadout(
+            user_id, fighter_name, martial_art_id=martial_art["id"],
+            increment_martial_reroll=True, item_id=item_id,
+        )
         return {
             "fighter": updated,
             "item_id": item_id,
@@ -2865,12 +2899,19 @@ class FighterRepository:
 
     @serialized_user_action
     def create_loadout_choice_options(self, user_id: str, fighter_name: str, category: str) -> dict[str, Any]:
-        fighter = self.get_user_fighter_by_name(user_id, fighter_name)
-        if fighter is None:
-            raise ValueError("\u4f60\u540d\u4e0b\u6ca1\u6709\u8fd9\u4e2a\u89d2\u8272")
-        self._consume_item(user_id, "martial_token_choice", 1)
-        pool = self._random_pool_for_category(fighter, category)
-        options = random.sample(pool, min(3, len(pool)))
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT f.* FROM fighters f JOIN user_fighters u ON u.fighter_name = f.name "
+                "WHERE u.user_id = ? AND f.name = ?", (user_id, fighter_name),
+            ).fetchone()
+            if row is None:
+                raise ValueError("你名下没有这个角色")
+            fighter = self._hydrate_fighter(dict(row))
+            pool = self._random_pool_for_category(fighter, category)
+            options = random.sample(pool, min(3, len(pool)))
+            self._change_item_quantity(connection, user_id, "martial_token_choice", -1)
+            connection.commit()
         target_label = {
             "martial_art": "\u6b66\u529f",
             "neigong": "\u5185\u529f",
@@ -2878,6 +2919,7 @@ class FighterRepository:
         }[category]
         old_entry = fighter["martial_art" if category == "martial_art" else category]
         return {
+            "fighter_id": fighter["id"],
             "fighter_name": fighter_name,
             "category": category,
             "target_label": target_label,
@@ -2903,7 +2945,8 @@ class FighterRepository:
     def get_web_loadout_choice(self, user_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:
             row = connection.execute(
-                "SELECT fighter_name, category, old_entry_id, option_ids_json FROM web_loadout_choices WHERE user_id = ?",
+                "SELECT offer_id, fighter_name, category, old_entry_id, option_ids_json "
+                "FROM web_loadout_choices WHERE user_id = ?",
                 (user_id,),
             ).fetchone()
         if row is None:
@@ -2911,6 +2954,7 @@ class FighterRepository:
         category = str(row["category"])
         catalog = self._choice_catalog(category)
         return {
+            "offer_id": row["offer_id"],
             "fighter_name": str(row["fighter_name"]),
             "category": category,
             "target_label": {"martial_art": "武功", "neigong": "内功", "qinggong": "轻功"}[category],
@@ -2938,40 +2982,56 @@ class FighterRepository:
             ).fetchone():
                 raise ValueError("你名下没有这个角色")
             current = connection.execute(
-                f"SELECT {category}_id FROM fighters WHERE name = ?", (fighter_name,)
+                f"SELECT id, {category}_id FROM fighters WHERE name = ?", (fighter_name,)
             ).fetchone()
-            if current is None or str(current[0]) != old_entry_id:
+            if current is None or current["id"] != fighter["id"] or str(current[f"{category}_id"]) != old_entry_id:
                 raise ValueError("角色功法已变化, 请重新打开背包")
             self._change_item_quantity(connection, user_id, "martial_token_choice", -1)
             connection.execute(
-                "INSERT INTO web_loadout_choices (user_id, fighter_name, category, old_entry_id, option_ids_json, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO web_loadout_choices "
+                "(user_id, fighter_name, category, old_entry_id, option_ids_json, created_at, offer_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (user_id, fighter_name, category, old_entry_id,
-                 json.dumps([str(option["id"]) for option in options]), int(time.time())),
+                 json.dumps([str(option["id"]) for option in options]), int(time.time()), uuid.uuid4().hex),
             )
             connection.commit()
         return self.get_web_loadout_choice(user_id)
 
     @serialized_user_action
-    def apply_web_loadout_choice(self, user_id: str, fighter_name: str, category: str, choice_id: str) -> dict[str, Any]:
+    def apply_web_loadout_choice(
+        self, user_id: str, fighter_name: str, category: str, choice_id: str, *, offer_id: str,
+    ) -> dict[str, Any]:
+        return self._commit_loadout_choice(user_id, fighter_name, category, choice_id, web=True, offer_id=offer_id)
+
+    def _commit_loadout_choice(
+        self, user_id: str, fighter_name: str, category: str, choice_id: str, *,
+        web: bool = False, offer_id: str | None = None,
+        expected_fighter_id: int | None = None, expected_entry_id: str | None = None,
+    ) -> dict[str, Any]:
         self._choice_catalog(category)
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                "SELECT fighter_name, category, old_entry_id, option_ids_json FROM web_loadout_choices WHERE user_id = ?",
-                (user_id,),
+            if web:
+                row = connection.execute(
+                    "SELECT fighter_name, category, old_entry_id, option_ids_json "
+                    "FROM web_loadout_choices WHERE user_id = ? AND offer_id = ? AND offer_id != ''",
+                    (user_id, offer_id),
+                ).fetchone()
+                if row is None or row["fighter_name"] != fighter_name or row["category"] != category:
+                    raise StalePreviewError("天机候选已变化，请刷新后重新选择。")
+                if choice_id not in json.loads(row["option_ids_json"]):
+                    raise ValueError("只能选择本次生成的候选")
+                expected_entry_id = row["old_entry_id"]
+            record_row = connection.execute(
+                "SELECT f.* FROM fighters f JOIN user_fighters u ON u.fighter_name = f.name "
+                "WHERE u.user_id = ? AND f.name = ?", (user_id, fighter_name),
             ).fetchone()
-            if row is None or row["fighter_name"] != fighter_name or row["category"] != category:
-                raise ValueError("当前没有该角色的天机候选")
-            if choice_id not in json.loads(row["option_ids_json"]):
-                raise ValueError("只能选择本次生成的候选")
-            if not connection.execute(
-                "SELECT 1 FROM user_fighters WHERE user_id = ? AND fighter_name = ?", (user_id, fighter_name)
-            ).fetchone():
-                raise ValueError("你名下没有这个角色")
-            record_row = connection.execute("SELECT * FROM fighters WHERE name = ?", (fighter_name,)).fetchone()
-            if record_row is None or str(record_row[f"{category}_id"]) != str(row["old_entry_id"]):
-                raise ValueError("角色功法已变化, 请放弃旧候选后重新使用")
+            if record_row is None or (expected_fighter_id is not None and record_row["id"] != expected_fighter_id):
+                raise ValueError("原角色已被替换或移除，天机候选已失效。")
+            if expected_entry_id is not None and str(record_row[f"{category}_id"]) != str(expected_entry_id):
+                if web:
+                    raise ValueError("角色功法已变化, 请放弃旧候选后重新使用")
+                raise ValueError("角色功法已变化，天机候选已失效。")
             record = dict(record_row)
             martial = self.martial_arts_map[str(record["martial_art_id"])]
             neigong = self.neigong_map[str(record["neigong_id"])]
@@ -2994,40 +3054,33 @@ class FighterRepository:
                  raw_stats["hp"], raw_stats["atk"], raw_stats["def"], raw_stats["spd"], raw_stats["crt"],
                  raw_stats["eva"], 1 if category == "martial_art" else 0, fighter_name),
             )
-            connection.execute("DELETE FROM web_loadout_choices WHERE user_id = ?", (user_id,))
+            if web:
+                connection.execute("DELETE FROM web_loadout_choices WHERE user_id = ?", (user_id,))
             connection.commit()
         return {"fighter": self.get_user_fighter_by_name(user_id, fighter_name), "category": category,
                 "target_label": {"martial_art": "武功", "neigong": "内功", "qinggong": "轻功"}[category],
                 "new_entry": self._choice_catalog(category)[choice_id]}
 
     @serialized_user_action
-    def abandon_web_loadout_choice(self, user_id: str) -> None:
+    def abandon_web_loadout_choice(self, user_id: str, *, offer_id: str) -> None:
         with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            if not connection.execute("SELECT 1 FROM web_loadout_choices WHERE user_id = ?", (user_id,)).fetchone():
-                raise ValueError("当前没有天机候选")
-            connection.execute("DELETE FROM web_loadout_choices WHERE user_id = ?", (user_id,))
+            deleted = connection.execute(
+                "DELETE FROM web_loadout_choices WHERE user_id = ? AND offer_id = ? AND offer_id != ''",
+                (user_id, offer_id),
+            )
+            if not deleted.rowcount:
+                raise StalePreviewError("天机候选已变化，请刷新后重新选择。")
             connection.commit()
 
     @serialized_user_action
-    def apply_loadout_choice(self, user_id: str, fighter_name: str, category: str, choice_id: str) -> dict[str, Any]:
-        kwargs = {category + "_id": choice_id} if category in ("neigong", "qinggong") else {"martial_art_id": choice_id}
-        updated = self._update_fighter_loadout(
-            user_id,
-            fighter_name,
-            increment_martial_reroll=(category == "martial_art"),
-            **kwargs,
+    def apply_loadout_choice(
+        self, user_id: str, fighter_name: str, category: str, choice_id: str, *,
+        expected_fighter_id: int | None = None, expected_entry_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._commit_loadout_choice(
+            user_id, fighter_name, category, choice_id,
+            expected_fighter_id=expected_fighter_id, expected_entry_id=expected_entry_id,
         )
-        return {
-            "fighter": updated,
-            "category": category,
-            "target_label": {
-                "martial_art": "\u6b66\u529f",
-                "neigong": "\u5185\u529f",
-                "qinggong": "\u8f7b\u529f",
-            }[category],
-            "new_entry": updated["martial_art" if category == "martial_art" else category],
-        }
 
     def apply_martial_choice(self, user_id: str, fighter_name: str, martial_art_id: str) -> dict[str, Any]:
         result = self.apply_loadout_choice(user_id, fighter_name, "martial_art", martial_art_id)
@@ -3103,26 +3156,79 @@ class FighterRepository:
         }
 
 
+    @serialized_user_action
+    def dismiss_unfunded_web_summon(self, user_id: str, *, preview_id: str) -> None:
+        """Release a legacy preview whose token was already spent in QQ."""
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            fighter = self._read_summon_preview(connection, user_id)
+            if fighter is None:
+                raise StalePreviewError("只能放弃缺少召唤令的旧预览，请刷新后重试")
+            if fighter["preview_id"] != preview_id:
+                raise StalePreviewError("召唤预览已变化，请刷新后重新确认。")
+            # Check and delete together, including when a token was just bought
+            # from another process. Funded previews must never be rerolled.
+            deleted = connection.execute(
+                """DELETE FROM web_summon_previews
+                   WHERE user_id = ? AND NOT EXISTS (
+                       SELECT 1 FROM user_items
+                       WHERE user_id = ? AND item_id = 'special_summon_token' AND quantity > 0
+                   )""",
+                (user_id, user_id),
+            )
+            if not deleted.rowcount:
+                raise ValueError("只能放弃缺少召唤令的旧预览，请刷新后重试")
+            connection.commit()
+
+    @staticmethod
+    def _read_summon_preview(connection: sqlite3.Connection, user_id: str) -> dict[str, Any] | None:
+        row = connection.execute(
+            "SELECT fighter_json FROM web_summon_previews WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        raw = str(row["fighter_json"])
+        fighter = json.loads(raw)
+        # Old saves have no version. Reading one must not reroll or rewrite it.
+        if "preview_id" not in fighter:
+            fighter["preview_id"] = hashlib.sha256(raw.encode()).hexdigest()
+        return fighter
+
     def get_web_summon_preview(self, user_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:
-            row = connection.execute(
-                "SELECT fighter_json FROM web_summon_previews WHERE user_id = ?", (user_id,)
-            ).fetchone()
-        return json.loads(str(row["fighter_json"])) if row else None
+            return self._read_summon_preview(connection, user_id)
 
     @serialized_user_action
-    def create_web_summon_preview(self, user_id: str, fighter_name: str) -> dict[str, Any]:
+    def create_web_summon_preview(
+        self, user_id: str, fighter_name: str, *, preview_id: str | None = None,
+    ) -> dict[str, Any]:
         name = fighter_name.strip()
         if not name:
             raise ValueError("角色名不能为空")
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            if connection.execute(
-                "SELECT 1 FROM web_summon_previews WHERE user_id = ?", (user_id,)
-            ).fetchone():
-                raise ValueError("请先确认已有的召唤预览")
+            pending = self._read_summon_preview(connection, user_id)
+            if preview_id is not None and (pending is None or pending["preview_id"] != preview_id):
+                raise StalePreviewError("召唤预览已变化，请刷新后重新确认。")
+            if pending is not None:
+                # A name is not reserved by a preview. Keep the original roll if
+                # another player has claimed it before confirmation.
+                fighter = pending
+                if not connection.execute("SELECT 1 FROM fighters WHERE name = ?", (fighter["name"],)).fetchone():
+                    raise ValueError("请先确认已有的召唤预览")
             if connection.execute("SELECT 1 FROM fighters WHERE name = ?", (name,)).fetchone():
                 raise ValueError("角色名已存在: " + name)
+            if pending is not None:
+                if preview_id is None:
+                    raise StalePreviewError("召唤预览已变化，请刷新后重新确认。")
+                fighter["name"] = name
+                fighter["preview_id"] = uuid.uuid4().hex
+                connection.execute(
+                    "UPDATE web_summon_previews SET fighter_json = ? WHERE user_id = ?",
+                    (json.dumps(fighter, ensure_ascii=False), user_id),
+                )
+                connection.commit()
+                return fighter
             owned = connection.execute(
                 "SELECT quantity FROM user_items WHERE user_id = ? AND item_id = ?",
                 (user_id, "special_summon_token"),
@@ -3131,6 +3237,7 @@ class FighterRepository:
                 raise ValueError("特殊召唤令数量不足")
             base_star = 6.0 if random.random() < 0.10 else 5.0
             fighter = self._build_generated_fighter(name, forced_base_star=base_star)
+            fighter["preview_id"] = uuid.uuid4().hex
             connection.execute(
                 "INSERT INTO web_summon_previews (user_id, fighter_json, created_at) VALUES (?, ?, ?)",
                 (user_id, json.dumps(fighter, ensure_ascii=False), int(time.time())),
@@ -3139,20 +3246,24 @@ class FighterRepository:
         return fighter
 
     @serialized_user_action
-    def commit_web_summon_preview(self, user_id: str, replace_slot: int | None = None) -> tuple[str | None, dict[str, Any]]:
+    def commit_web_summon_preview(
+        self, user_id: str, replace_slot: int | None = None, *,
+        preview_id: str, expected_fighter_id: int | None = None,
+    ) -> tuple[str | None, dict[str, Any]]:
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            pending = connection.execute(
-                "SELECT fighter_json FROM web_summon_previews WHERE user_id = ?", (user_id,)
-            ).fetchone()
-            if pending is None:
-                raise ValueError("没有待确认的召唤预览")
-            fighter = json.loads(str(pending["fighter_json"]))
+            fighter = self._read_summon_preview(connection, user_id)
+            if fighter is None:
+                raise StalePreviewError("没有待确认的召唤预览，请刷新后重试。")
+            if fighter["preview_id"] != preview_id:
+                raise StalePreviewError("召唤预览已变化，请刷新后重新确认。")
             name = str(fighter["name"])
             if connection.execute("SELECT 1 FROM fighters WHERE name = ?", (name,)).fetchone():
                 raise ValueError("角色名已存在: " + name)
             roster = connection.execute(
-                "SELECT fighter_name, slot_index FROM user_fighters WHERE user_id = ? ORDER BY slot_index",
+                """SELECT uf.fighter_name, uf.slot_index, f.id
+                   FROM user_fighters uf JOIN fighters f ON f.name = uf.fighter_name
+                   WHERE uf.user_id = ? ORDER BY uf.slot_index""",
                 (user_id,),
             ).fetchall()
             old_name: str | None = None
@@ -3160,6 +3271,8 @@ class FighterRepository:
                 old = next((row for row in roster if int(row["slot_index"]) == replace_slot), None)
                 if old is None:
                     raise ValueError("角色栏已满, 请选择要替换的角色")
+                if old["id"] != expected_fighter_id:
+                    raise StalePreviewError("该栏位的角色已变化，请刷新角色列表后重新选择。")
                 old_name = str(old["fighter_name"])
                 slot_index = int(old["slot_index"])
             else:
@@ -3173,31 +3286,7 @@ class FighterRepository:
                 )
                 connection.execute("DELETE FROM fighters WHERE name = ?", (old_name,))
                 connection.execute("DELETE FROM fighter_scores WHERE fighter_name = ?", (old_name,))
-            raw_stats = fighter["raw_stats"]
-            connection.execute(
-                """
-                INSERT INTO fighters (
-                    name, hp, atk, def, spd, crt, eva,
-                    martial_art_id, neigong_id, qinggong_id, star_rating,
-                    base_star_rating, star_exp, breakthrough_stage, martial_reroll_count,
-                    raw_hp, raw_atk, raw_def, raw_spd, raw_crt, raw_eva, avatar_path
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    name, fighter["stats"]["hp"], fighter["stats"]["atk"], fighter["stats"]["def"],
-                    fighter["stats"]["spd"], fighter["stats"]["crt"], fighter["stats"]["eva"],
-                    fighter["martial_art_id"], fighter["neigong_id"], fighter["qinggong_id"],
-                    fighter["star_rating"], fighter["base_star_rating"], fighter["star_exp"],
-                    fighter["breakthrough_stage"], fighter["martial_reroll_count"],
-                    raw_stats["hp"], raw_stats["atk"], raw_stats["def"], raw_stats["spd"],
-                    raw_stats["crt"], raw_stats["eva"], fighter.get("avatar_path"),
-                ),
-            )
-            connection.execute("UPDATE user_fighters SET is_active = 0 WHERE user_id = ?", (user_id,))
-            connection.execute(
-                "INSERT INTO user_fighters (user_id, fighter_name, slot_index, is_active) VALUES (?, ?, ?, 1)",
-                (user_id, name, slot_index),
-            )
+            self._bind_generated_fighter(connection, user_id, fighter, slot_index)
             self._change_item_quantity(connection, user_id, "special_summon_token", -1)
             connection.execute("DELETE FROM web_summon_previews WHERE user_id = ?", (user_id,))
             connection.commit()
@@ -3207,13 +3296,35 @@ class FighterRepository:
         return old_name, bound
 
     @serialized_user_action
-    def special_summon_preview_fighter(self, user_id: str, fighter_name: str) -> dict[str, Any]:
+    def special_summon_preview_fighter(
+        self, user_id: str, fighter_name: str, *, bind_if_room: bool = False,
+    ) -> dict[str, Any]:
+        """Charge once, optionally binding immediately when no replacement is required."""
         item_id = "special_summon_token"
-        if self.get_fighter_by_name(fighter_name) is not None:
-            raise ValueError("\u89d2\u8272\u540d\u5df2\u5b58\u5728: " + fighter_name)
-        forced_base_star = 6.0 if random.random() < 0.10 else 5.0
-        fighter = self._build_generated_fighter(fighter_name, forced_base_star=forced_base_star)
-        remaining = self._consume_item(user_id, item_id, 1)
+        slot_index = None
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if connection.execute("SELECT 1 FROM fighters WHERE name = ?", (fighter_name,)).fetchone():
+                raise ValueError("角色名已存在: " + fighter_name)
+            # Web charges at confirmation. Roll back if QQ would spend its reserved token.
+            remaining = self._change_item_quantity(connection, user_id, item_id, -1)
+            if remaining == 0 and connection.execute(
+                "SELECT 1 FROM web_summon_previews WHERE user_id = ?", (user_id,)
+            ).fetchone():
+                raise ValueError("已有网页召唤预览，请先在网页确认，最后 1 枚特殊召唤令已预留。")
+            forced_base_star = 6.0 if random.random() < 0.10 else 5.0
+            fighter = self._build_generated_fighter(fighter_name, forced_base_star=forced_base_star)
+            if bind_if_room:
+                slots = connection.execute(
+                    "SELECT slot_index FROM user_fighters WHERE user_id = ?", (user_id,)
+                ).fetchall()
+                if len(slots) < MAX_FIGHTERS_PER_USER:
+                    slot_index = self._next_slot_index([dict(row) for row in slots])
+                    self._bind_generated_fighter(connection, user_id, fighter, slot_index)
+        if slot_index is not None:
+            fighter = self.get_user_fighter_by_name(user_id, fighter_name)
+            if fighter is None:
+                raise RuntimeError("summoned fighter lookup failed")
         fighter["summon_item_id"] = item_id
         fighter["summon_item_name"] = ITEM_CATALOG[item_id]["name"]
         fighter["summon_remaining"] = remaining
@@ -3230,18 +3341,8 @@ class FighterRepository:
         existing = self.get_fighter_by_name(preview_name)
         if existing is not None:
             raise ValueError("\u89d2\u8272\u540d\u5df2\u5b58\u5728: " + preview_name)
-        self._insert_generated_fighter(prepared_fighter)
-        slot_index = self._next_slot_index(roster)
         with self._connect() as connection:
-            connection.execute("UPDATE user_fighters SET is_active = 0 WHERE user_id = ?", (user_id,))
-            connection.execute(
-                """
-                INSERT INTO user_fighters (user_id, fighter_name, slot_index, is_active)
-                VALUES (?, ?, ?, 1)
-                """,
-                (user_id, preview_name, slot_index),
-            )
-            connection.commit()
+            self._bind_generated_fighter(connection, user_id, prepared_fighter, self._next_slot_index(roster))
         bound = self.get_user_fighter_by_name(user_id, preview_name)
         if bound is None:
             raise RuntimeError("fighter binding failed")

@@ -11,6 +11,7 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
+from urllib.parse import quote
 
 from database import FighterRepository
 from fastapi.testclient import TestClient
@@ -189,6 +190,80 @@ class WebAccountHttpTests(unittest.TestCase):
         self.assertIn("SameSite=strict", result.headers["set-cookie"])
         self.assertIn("Secure", result.headers["set-cookie"])
 
+    def test_old_tab_cannot_abandon_or_apply_a_new_scroll(self):
+        old, new = self.client(), self.client()
+        uid = "10000001"
+        self.login(old, uid)
+        self.login(new, uid)
+        for name in ("Alpha", "Bravo"):
+            self.repo.create_fighter_for_user(uid, name)
+        with self.repo._connect() as db:
+            self.repo._change_item_quantity(db, uid, "martial_token_choice", 2)
+
+        def create(client, name):
+            result = client.post(
+                f"/api/fighters/{name}/choices", json={"itemId": "martial_token_choice", "category": "martial_art"}
+            )
+            self.assertEqual(result.status_code, 200)
+            return result.json()["state"]["pendingChoice"]
+
+        first = create(old, "Alpha")
+        choice = {"choiceId": first["options"][0]["id"], "offerId": first["offer_id"]}
+        self.assertEqual(new.post("/api/fighters/Alpha/choices/apply", json=choice).status_code, 200)
+        second = create(new, "Bravo")
+        apply = "/api/fighters/Bravo/choices/apply"
+        abandon = "/api/fighters/choices/abandon"
+        option = {"choiceId": second["options"][0]["id"]}
+        for response in (
+            old.post(abandon),
+            old.post(abandon, json={"offerId": first["offer_id"]}),
+            old.post(apply, json=option),
+            old.post(apply, json={**option, "offerId": first["offer_id"]}),
+        ):
+            self.assertEqual(response.status_code, 409)
+        state = old.get("/api/session/bootstrap").json()
+        self.assertEqual(state["pendingChoice"], second)
+        self.assertEqual(state["items"], [])
+        dismissed = old.post(abandon, json={"offerId": second["offer_id"]})
+        self.assertEqual(dismissed.status_code, 200)
+        self.assertIsNone(dismissed.json()["state"]["pendingChoice"])
+        self.assertEqual(new.post(abandon, json={"offerId": second["offer_id"]}).status_code, 409)
+
+    def test_replacement_requests_must_match_the_displayed_candidate_and_target(self):
+        user = "10000001"
+        client = self.client()
+        self.login(client, user)
+        for i in range(5):
+            self.repo.create_fighter_for_user(user, f"Old{i}")
+        with self.repo._connect() as db:
+            self.repo._change_item_quantity(db, user, "special_summon_token", 2)
+        first = client.post("/api/summon/preview", json={"name": "First"}).json()["state"]
+        version = first["pendingSummon"]["previewId"]
+        target = first["fighters"][0]["id"]
+        old = {"previewId": version, "replaceSlot": 1, "replaceFighterId": target}
+        for missing in ("previewId", "replaceFighterId"):
+            incomplete = {k: v for k, v in old.items() if k != missing}
+            self.assertEqual(client.post("/api/summon/confirm", json=incomplete).status_code, 409)
+        self.assertEqual(client.post("/api/fighters", json={"name": "New", "replaceSlot": 1}).status_code, 409)
+        # Another tab confirmed the first preview for slot 2 and generated a second candidate.
+        other = dict(old, replaceSlot=2, replaceFighterId=first["fighters"][1]["id"])
+        self.assertEqual(client.post("/api/summon/confirm", json=other).status_code, 200)
+        second = client.post("/api/summon/preview", json={"name": "Second"}).json()["state"]
+        self.assertEqual(client.post("/api/summon/confirm", json=old).status_code, 409)
+        self.assertEqual(self.repo.get_fighter_by_name("Old0")["id"], target)
+        # A different client replaces slot 1 before the web confirmation.
+        replacement = {"name": "New", "replaceSlot": 1, "replaceFighterId": target}
+        self.assertEqual(client.post("/api/fighters", json=replacement).status_code, 200)
+        self.assertEqual(client.post("/api/fighters", json=dict(replacement, name="Late")).status_code, 409)
+        confirm = dict(old, previewId=second["pendingSummon"]["previewId"])
+        self.assertEqual(client.post("/api/summon/confirm", json=confirm).status_code, 409)
+        fresh = client.get("/api/session/bootstrap").json()
+        self.assertEqual(fresh["pendingSummon"], second["pendingSummon"])
+        self.assertEqual(fresh["fighters"][0]["name"], "New")
+        confirm["replaceFighterId"] = fresh["fighters"][0]["id"]
+        self.assertEqual(client.post("/api/summon/confirm", json=confirm).status_code, 200)
+        self.assertEqual(self.repo.get_user_fighter_by_name(user, "Second")["slot_index"], 1)
+
     def test_anonymous_and_cross_origin_access(self):
         client = self.client()
         for path in [
@@ -311,6 +386,62 @@ class WebAccountHttpTests(unittest.TestCase):
         self.assertEqual(desktop.post("/api/auth/logout").status_code, 200)
         self.assertEqual(desktop.get("/api/session/bootstrap").status_code, 401)
         self.assertEqual(mobile.get("/api/session/bootstrap").status_code, 200)
+
+    def test_slash_in_fighter_name_keeps_owner_and_action_routes(self):
+        owner, other = self.client(), self.client()
+        uid, name = "10000001", "云/海"
+        self.login(owner, uid)
+        self.login(other, "10000002")
+        created = owner.post("/api/fighters", json={"name": name})
+        self.assertEqual(created.status_code, 200)
+        base = "/api/fighters/" + quote(name, safe="")
+        self.assertEqual(created.json()["state"]["fighters"][0]["cardUrl"], base + "/card")
+        with self.repo._connect() as db:
+            for item in ("martial_token_choice", "martial_token_basic", "star_exp_pill_s", "breakthrough_pill"):
+                self.repo._change_item_quantity(db, uid, item, 1)
+        self.assertEqual(other.get(base + "/card").status_code, 404)
+        with patch("render_profile.render_star_card", return_value=None) as render:
+            self.assertEqual(owner.get(base + "/card").status_code, 404)
+            self.assertEqual(render.call_args.args[0]["name"], name)
+        image = BytesIO()
+        Image.new("RGB", (32, 32), "red").save(image, "PNG")
+        upload = owner.put(base + "/avatar", content=image.getvalue(), headers={"Content-Type": "image/png"})
+        self.assertEqual(upload.status_code, 200)
+        url = upload.json()["fighter"]["avatarPath"]
+        self.assertTrue(url.startswith(base + "/avatar?v="))
+        self.assertEqual(other.get(url).status_code, 404)
+        self.assertEqual(owner.get(url).status_code, 200)
+        self.assertEqual(owner.delete(base + "/avatar").status_code, 200)
+        self.assertEqual(owner.post(base + "/feed", json={"itemId": "star_exp_pill_s"}).status_code, 200)
+        self.assertEqual(owner.post(base + "/reroll", json={}).status_code, 200)
+        request = {"itemId": "martial_token_choice"}
+        self.assertEqual(other.post(base + "/choices", json=request).status_code, 400)
+        offer = owner.post(base + "/choices", json=request).json()["state"]["pendingChoice"]
+        choice = {"choiceId": offer["options"][0]["id"], "offerId": offer["offer_id"]}
+        self.assertEqual(owner.post(base + "/choices/apply", json=choice).status_code, 200)
+        with self.repo._connect() as db:
+            db.execute("UPDATE fighters SET star_rating=5 WHERE name=?", (name,))
+        self.assertEqual(owner.post(base + "/breakthrough").status_code, 200)
+        self.assertEqual(self.repo.get_user_fighter_by_name(uid, name)["breakthrough_stage"], 1)
+
+    def test_implicit_duel_uses_a_temporary_shadow_even_if_its_name_is_taken(self):
+        owner = self.client()
+        self.login(owner)
+        self.repo.create_fighter_for_user("10000001", "青竹")
+        name = "试炼影身-青竹"
+        self.repo.create_fighter_for_user("10000002", name)
+        real = self.repo.get_fighter_by_name(name)
+        shadow = owner.post("/api/battles/duel", json={"attackerName": "青竹"})
+        self.assertEqual(shadow.status_code, 200)
+        defender = shadow.json()["defender"]
+        self.assertEqual(defender["name"], name)
+        self.assertIsNone(defender["id"])
+        self.assertIsNone(defender.get("cardUrl"))
+        self.assertEqual(self.repo.get_fighter_by_name(name), real)
+        explicit = owner.post("/api/battles/duel", json={"attackerName": "青竹", "defenderName": name})
+        self.assertEqual(explicit.json()["defender"]["id"], real["id"])
+        with self.assertRaises(ValueError):
+            self.repo.generate_preview_fighter(name)
 
     def test_custom_avatar_upload_and_reset_are_owner_only(self):
         owner, other = self.client(), self.client()
