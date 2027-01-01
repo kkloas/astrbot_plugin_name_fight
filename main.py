@@ -244,41 +244,35 @@ def _walk_nested(root: Any, depth: int = 0, seen: set[int] | None = None):
 
 
 def extract_mentioned_user_id(event: AstrMessageEvent) -> str | None:
-    roots = (
-        event,
-        getattr(event, 'message_obj', None),
-        getattr(event, 'raw_message', None),
-        _safe_call(event, 'get_platform_event'),
-        _safe_call(event, 'get_message_obj'),
-    )
-    for root in roots:
-        for node in _walk_nested(root):
-            if isinstance(node, dict) and str(node.get('type', '')).lower() == 'at':
-                data = node.get('data', {}) if isinstance(node.get('data', {}), dict) else {}
-                value = data.get('qq') or data.get('user_id') or data.get('id') or data.get('target')
-                numeric = _extract_numeric_tail(value) or (str(value) if value not in (None, '') else None)
-                if numeric:
-                    return numeric
-    message_text = str(getattr(event, 'message_str', '') or '')
-    match = re.search(r'\[CQ:at,qq=(\d{5,})\]', message_text)
-    if match:
-        return match.group(1)
-    return None
-
-
-def extract_gift_recipient(event: AstrMessageEvent) -> str | None:
-    """Find the first actual mention after the gift command, not a wake-up mention."""
+    """Read only a target after the command. An earlier @ may wake the bot."""
     from astrbot.api.message_components import At, Plain
 
+    command = re.compile(r'^\s*(?:[/!?？])?(?:赠送|gift|排位挑战3|挑战3|fc3|t3)(?=\s|[0-9+-]|$)', re.I)
+    components = _safe_call(event, 'get_messages') or getattr(getattr(event, 'message_obj', None), 'message', None)
+    if not components:
+        raw = getattr(event, 'raw_message', None)
+        components = raw.get('message') if isinstance(raw, dict) else None
+    if not components or isinstance(components, str):
+        text = str(components or getattr(event, 'message_str', '') or '')
+        match = re.search(r'\[CQ:at,qq=(\d{5,})\]', text)
+        return match.group(1) if match and command.match(text) else None
     command_seen = False
-    for component in _safe_call(event, 'get_messages') or []:
-        if isinstance(component, Plain):
-            if re.match(r'^\s*(?:[/!?？])?(?:赠送|gift)(?=\s|[0-9+-]|$)', component.text or '', re.IGNORECASE):
-                command_seen = True
-        elif command_seen and isinstance(component, At):
-            value = getattr(component, 'qq', None)
-            if value not in (None, '', 'all'):
-                return str(value)
+    for component in components:
+        if isinstance(component, (Plain, At)):
+            text = component.text if isinstance(component, Plain) else None
+            value = component.qq if isinstance(component, At) else None
+        elif isinstance(component, dict):
+            data = component.get('data') or {}
+            if not isinstance(data, dict):
+                continue
+            text = data.get('text') if component.get('type') == 'text' else None
+            value = (data.get('qq') or data.get('user_id') or data.get('id') or data.get('target')) if component.get('type') == 'at' else None
+        else:
+            continue
+        if text and command.match(text):
+            command_seen = True
+        elif command_seen and value is not None:
+            return str(value) if value not in (None, '', 'all') else None
     return None
 
 
@@ -621,53 +615,16 @@ class Main(Star):
         iso_year, iso_week, _iso_weekday = today.isocalendar()
         return f'{iso_year}-W{iso_week:02d}'
 
-    def _rank_reward_bonus(self, mode: str, winner_before: float, loser_before: float) -> int:
-        diff = loser_before - winner_before
-        if mode == '1v1':
-            if diff >= 200:
-                return 18
-            if diff >= 100:
-                return 12
-            if diff > 0:
-                return 6
-            return 0
-        if diff >= 200:
-            return 30
-        if diff >= 100:
-            return 20
-        if diff > 0:
-            return 10
-        return 0
+    @staticmethod
+    def _ranked_reward_message(changes: dict[str, dict[str, Any]], labels: tuple[str, str]) -> str:
+        def describe(label: str, change: dict[str, Any]) -> str:
+            bonus, gain = change["bonus"], change["gain"]
+            detail = f"基础{gain - bonus}" + (f" + 挑战奖励{bonus}" if bonus else "")
+            return f"{label} +{gain} ({detail}，现有 {change['wallet_points']})"
 
-    def _grant_ranked_battle_points(
-        self,
-        mode: str,
-        rating_change: dict[str, dict[str, float | str]],
-        attacker_user_id: str,
-        attacker_label: str,
-        defender_user_id: str,
-        defender_label: str,
-        winner_side: str | None,
-    ) -> tuple[int, int, int, int, int, int]:
-        win_key = f'accepted_{mode}_win'
-        loss_key = f'accepted_{mode}_loss'
-        attacker_base = BATTLE_POINT_REWARDS[loss_key]
-        defender_base = BATTLE_POINT_REWARDS[loss_key]
-        attacker_bonus = 0
-        defender_bonus = 0
-        attacker_before = float(rating_change['attacker']['before'])
-        defender_before = float(rating_change['defender']['before'])
-        if winner_side == 'attacker':
-            attacker_base = BATTLE_POINT_REWARDS[win_key]
-            attacker_bonus = self._rank_reward_bonus(mode, attacker_before, defender_before)
-        elif winner_side == 'defender':
-            defender_base = BATTLE_POINT_REWARDS[win_key]
-            defender_bonus = self._rank_reward_bonus(mode, defender_before, attacker_before)
-        attacker_gain = attacker_base + attacker_bonus
-        defender_gain = defender_base + defender_bonus
-        attacker_points = self.repo.grant_points(attacker_user_id, attacker_gain)
-        defender_points = self.repo.grant_points(defender_user_id, defender_gain)
-        return attacker_points, defender_points, attacker_gain, defender_gain, attacker_bonus, defender_bonus
+        return "【积分奖励】" + " | ".join(
+            describe(label, changes[side]) for label, side in zip(labels, ("attacker", "defender"))
+        )
 
     def _format_weekly_settlement_lines(self, result: dict[str, Any]) -> list[str]:
         board = '1v1' if result['board_type'] == '1v1' else '3v3'
@@ -704,6 +661,19 @@ class Main(Star):
         for key in expired_team3_keys:
             self.pending_team3_challenges.pop(key, None)
 
+    def _invited_fighters(
+        self, challenge: dict[str, Any], defender_id: str,
+    ) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        attacker = self.repo.get_user_fighter_by_name(
+            str(challenge["challenger_user_id"]), challenge["challenger_fighter_name"]
+        )
+        defender = self.repo.get_user_fighter_by_name(defender_id, challenge["defender_fighter_name"])
+        if (not attacker or not defender
+                or attacker["id"] != challenge.get("challenger_fighter_id")
+                or defender["id"] != challenge.get("defender_fighter_id")):
+            return None
+        return attacker, defender
+
     def _consume_pending_challenge(self, group_id: str, defender_user_id: str) -> dict[str, Any] | None:
         self._cleanup_expired_challenges()
         return self.pending_challenges.pop(self._challenge_key(group_id, defender_user_id), None)
@@ -711,6 +681,20 @@ class Main(Star):
     def _consume_pending_team3_challenge(self, group_id: str, defender_user_id: str) -> dict[str, Any] | None:
         self._cleanup_expired_challenges()
         return self.pending_team3_challenges.pop(self._challenge_key(group_id, defender_user_id), None)
+
+    @staticmethod
+    def _team3_ids(team: list[dict[str, Any]]) -> tuple[int, ...]:
+        return tuple(fighter['id'] for fighter in team)
+
+    def _invited_teams(
+        self, challenge: dict[str, Any], defender_id: str,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        attacker = self._get_ready_team3_fighters(str(challenge['challenger_user_id']))
+        defender = self._get_ready_team3_fighters(defender_id)
+        if (self._team3_ids(attacker) != challenge['challenger_team_ids']
+                or self._team3_ids(defender) != challenge['defender_team_ids']):
+            raise ValueError('双方出战阵容或顺序已变化，原 3v3 挑战作废，请重新发起挑战。')
+        return attacker, defender
 
     def _format_team3_names(self, fighters: list[dict[str, Any]]) -> str:
         return ' / '.join(fighter['name'] for fighter in fighters)
@@ -921,13 +905,6 @@ class Main(Star):
         self._battling_groups.add(group_id)
         try:
             lines, winner_side, replay_segments = self._battle_team3_with_result(attacker_label, attacker_team, defender_label, defender_team)
-            await self._announce_replay(event, f"{opener}\n{lines[0]}", replay_segments, winner_side or "draw")
-            animation_sent = await self._send_battle_sequence_safe(event, replay_segments, "3v3 江湖对决回放")
-            if animation_sent is BattleDeliveryState.FAILED:
-                await self._send_lines(event, lines)
-            elif animation_sent is BattleDeliveryState.UNKNOWN:
-                winner_label = attacker_label if winner_side == 'attacker' else defender_label if winner_side == 'defender' else '平局'
-                await self._send_text_safe(event, f'本轮 3v3 结果: {winner_label}. 回放未确认, 积分按下方结算.')
             winner_user_id = None
             if winner_side == 'attacker':
                 winner_user_id = attacker_user_id
@@ -941,7 +918,15 @@ class Main(Star):
                 defender_label,
                 winner_user_id,
                 elo_scale=elo_scale,
+                reward_enabled=reward_enabled,
             )
+            await self._announce_replay(event, f"{opener}\n{lines[0]}", replay_segments, winner_side or "draw")
+            animation_sent = await self._send_battle_sequence_safe(event, replay_segments, "3v3 江湖对决回放")
+            if animation_sent is BattleDeliveryState.FAILED:
+                await self._send_lines(event, lines)
+            elif animation_sent is BattleDeliveryState.UNKNOWN:
+                winner_label = attacker_label if winner_side == 'attacker' else defender_label if winner_side == 'defender' else '平局'
+                await self._send_text_safe(event, f'本轮 3v3 结果: {winner_label}. 回放未确认, 积分按下方结算.')
             self._remember_bot_battle(event, group_id, {
                 "mode": "3v3", "attacker": attacker_label, "defender": defender_label,
                 "attacker_team": [f["name"] for f in attacker_team],
@@ -951,7 +936,7 @@ class Main(Star):
                 "report": self._team3_full_report(lines, replay_segments),
             })
             await asyncio.sleep(self.broadcast_delay)
-            await event.send(event.plain_result(
+            await self._send_text_safe(event, (
                 f'\u30103v3 \u79ef\u5206\u53d8\u5316\u3011: '
                 f'{rating_change["attacker"]["name"]} {rating_change["attacker"]["delta"]:+.2f} '
                 f'({rating_change["attacker"]["before"]:.2f} -> {rating_change["attacker"]["after"]:.2f}) | '
@@ -959,22 +944,10 @@ class Main(Star):
                 f'({rating_change["defender"]["before"]:.2f} -> {rating_change["defender"]["after"]:.2f})'
             ))
             if reward_enabled:
-                attacker_points, defender_points, gain_a, gain_d, bonus_a, bonus_d = self._grant_ranked_battle_points(
-                    '3v3',
-                    rating_change,
-                    attacker_user_id,
-                    attacker_label,
-                    defender_user_id,
-                    defender_label,
-                    winner_side,
-                )
-                reward_detail_a = f'\u57fa\u7840{gain_a - bonus_a}' + (f' + \u6311\u6218\u5956\u52b1{bonus_a}' if bonus_a else '')
-                reward_detail_d = f'\u57fa\u7840{gain_d - bonus_d}' + (f' + \u6311\u6218\u5956\u52b1{bonus_d}' if bonus_d else '')
                 await asyncio.sleep(self.broadcast_delay)
-                await event.send(event.plain_result(
-                    f'\u3010\u79ef\u5206\u5956\u52b1\u3011{attacker_label} +{gain_a} ({reward_detail_a}\uff0c\u73b0\u6709 {attacker_points}) | '
-                    f'{defender_label} +{gain_d} ({reward_detail_d}\uff0c\u73b0\u6709 {defender_points})'
-                ))
+                await self._send_text_safe(
+                    event, self._ranked_reward_message(rating_change, (attacker_label, defender_label))
+                )
         finally:
             self._battling_groups.discard(group_id)
             event.stop_event()
@@ -1416,26 +1389,30 @@ class Main(Star):
         self._battling_groups.add(group_id)
         try:
             battle_result = self.engine.battle_with_events(attacker, defender)
-            await self._announce_replay(
-                event, f"{opener}\n{battle_overview_line(attacker, defender)}",
-                [{"fighter_a": attacker, "fighter_b": defender, "result": battle_result}],
-            )
             logs = battle_result["logs"]
             winner_name = battle_result["winner"]
             attacker_owner = self.repo.get_owner_user_id_by_fighter_name(attacker["name"])
             defender_owner = self.repo.get_owner_user_id_by_fighter_name(defender["name"])
+            ranked_fighters = None
+            if reward_users is not None:
+                ranked_fighters = ((reward_users[0], attacker["id"]), (reward_users[1], defender["id"]))
+            try:
+                rating_change = self.repo.record_group_battle(
+                    group_id, attacker["name"], defender["name"], winner_name,
+                    elo_scale=elo_scale, ranked_fighters=ranked_fighters,
+                )
+            except ValueError as exc:
+                await self._send_text_safe(event, str(exc))
+                return
+            await self._announce_replay(
+                event, f"{opener}\n{battle_overview_line(attacker, defender)}",
+                [{"fighter_a": attacker, "fighter_b": defender, "result": battle_result}],
+            )
             animation_sent = await self._send_battle_animation_safe(event, attacker, defender, battle_result)
             if animation_sent is BattleDeliveryState.FAILED:
                 await self._send_lines(event, compact_battle_logs(logs))
             elif animation_sent is BattleDeliveryState.UNKNOWN:
                 await self._send_text_safe(event, f'本场胜者: {winner_name}. GIF 未确认, 积分按下方结算.')
-            rating_change = self.repo.record_group_battle(
-                group_id,
-                attacker["name"],
-                defender["name"],
-                winner_name,
-                elo_scale=elo_scale,
-            )
             self._remember_bot_battle(event, group_id, {
                 "mode": "1v1", "attacker": attacker["name"], "defender": defender["name"],
                 "attacker_id": attacker_owner, "defender_id": defender_owner,
@@ -1445,7 +1422,7 @@ class Main(Star):
             attacker_change = rating_change['attacker']
             defender_change = rating_change['defender']
             await asyncio.sleep(self.broadcast_delay)
-            await event.send(event.plain_result(
+            await self._send_text_safe(event, (
                 f'\u3010\u79ef\u5206\u53d8\u5316\u3011: '
                 f'{attacker_change["name"]} {attacker_change["delta"]:+.2f} '
                 f'({attacker_change["before"]:.2f} -> {attacker_change["after"]:.2f}) | '
@@ -1453,29 +1430,9 @@ class Main(Star):
                 f'({defender_change["before"]:.2f} -> {defender_change["after"]:.2f})'
             ))
             if reward_users is not None:
-                attacker_user_id, defender_user_id = reward_users
-                attacker_label, defender_label = reward_labels or (attacker['name'], defender['name'])
-                winner_side = None
-                if winner_name == attacker['name']:
-                    winner_side = 'attacker'
-                elif winner_name == defender['name']:
-                    winner_side = 'defender'
-                attacker_points, defender_points, gain_a, gain_d, bonus_a, bonus_d = self._grant_ranked_battle_points(
-                    '1v1',
-                    rating_change,
-                    attacker_user_id,
-                    attacker_label,
-                    defender_user_id,
-                    defender_label,
-                    winner_side,
-                )
-                reward_detail_a = f'\u57fa\u7840{gain_a - bonus_a}' + (f' + \u6311\u6218\u5956\u52b1{bonus_a}' if bonus_a else '')
-                reward_detail_d = f'\u57fa\u7840{gain_d - bonus_d}' + (f' + \u6311\u6218\u5956\u52b1{bonus_d}' if bonus_d else '')
+                labels = reward_labels or (attacker["name"], defender["name"])
                 await asyncio.sleep(self.broadcast_delay)
-                await event.send(event.plain_result(
-                    f'\u3010\u79ef\u5206\u5956\u52b1\u3011{attacker_label} +{gain_a} ({reward_detail_a}\uff0c\u73b0\u6709 {attacker_points}) | '
-                    f'{defender_label} +{gain_d} ({reward_detail_d}\uff0c\u73b0\u6709 {defender_points})'
-                ))
+                await self._send_text_safe(event, self._ranked_reward_message(rating_change, labels))
         finally:
             self._battling_groups.discard(group_id)
             event.stop_event()
@@ -1613,14 +1570,11 @@ class Main(Star):
             return "机器人当前没有等待回应的排位挑战。"
         if group_id in self._battling_groups:
             return "群里已有战斗正在进行，请稍后再接受挑战。"
-        attacker = self.repo.get_fighter_by_name(challenge['challenger_fighter_name'])
-        defender = self.repo.get_fighter_by_name(challenge['defender_fighter_name'])
-        if (attacker is None or defender is None
-                or self.repo.get_owner_user_id_by_fighter_name(attacker['name']) != str(challenge['challenger_user_id'])
-                or self.repo.get_owner_user_id_by_fighter_name(defender['name']) != bot_id):
-            self.pending_challenges.pop(key, None)
-            return "挑战双方的角色信息已改变，本次挑战作废。"
+        fighters = self._invited_fighters(challenge, bot_id)
         self.pending_challenges.pop(key, None)
+        if fighters is None:
+            return "挑战双方的角色信息已改变，本次挑战作废。"
+        attacker, defender = fighters
         await self._start_battle(
             event, group_id, attacker, defender,
             f"【对决开始】机器人接受了【{challenge['challenger_fighter_name']}】的挑战。",
@@ -1914,6 +1868,7 @@ class Main(Star):
         self.pending_challenges[key] = {
             'group_id': group_id, 'challenger_user_id': bot_id,
             'challenger_label': '机器人', 'challenger_fighter_name': attacker['name'],
+            'challenger_fighter_id': attacker['id'], 'defender_fighter_id': defender['id'],
             'defender_fighter_name': defender['name'],
             'expires_at': time.monotonic() + CHALLENGE_TIMEOUT,
         }
@@ -2009,8 +1964,7 @@ class Main(Star):
             return "群里已有战斗正在进行，请稍后再接受挑战。"
         attacker_id = str(challenge['challenger_user_id'])
         try:
-            attacker_team = self._get_ready_team3_fighters(attacker_id)
-            defender_team = self._get_ready_team3_fighters(bot_id)
+            attacker_team, defender_team = self._invited_teams(challenge, bot_id)
         except ValueError as exc:
             self.pending_team3_challenges.pop(key, None)
             return str(exc)
@@ -2037,8 +1991,8 @@ class Main(Star):
             owner = str(owner)
             if owner == bot_id:
                 return "不能挑战机器人自己。"
-            self._get_ready_team3_fighters(bot_id)
-            self._get_ready_team3_fighters(owner)
+            challenger_team = self._get_ready_team3_fighters(bot_id)
+            defender_team = self._get_ready_team3_fighters(owner)
         except ValueError as exc:
             return str(exc)
         self._cleanup_expired_challenges()
@@ -2047,6 +2001,8 @@ class Main(Star):
             return "对方已有等待回应的 3v3 挑战，请先处理该挑战。"
         self.repo.set_group_user_label(group_id, bot_id, "机器人")
         self.pending_team3_challenges[key] = {
+            'challenger_team_ids': self._team3_ids(challenger_team),
+            'defender_team_ids': self._team3_ids(defender_team),
             'group_id': group_id, 'challenger_user_id': bot_id, 'challenger_label': '机器人',
             'expires_at': time.monotonic() + CHALLENGE_TIMEOUT,
         }
@@ -2312,9 +2268,8 @@ class Main(Star):
         user_id = await self._require_user_id(event)
         if user_id is None:
             return
-        today = date.today().isoformat()
         try:
-            wallet = self.repo.claim_daily_signin(user_id, today)
+            wallet = self.repo.claim_daily_signin(user_id)
         except ValueError as exc:
             await event.send(event.plain_result(str(exc)))
             event.stop_event()
@@ -2343,7 +2298,7 @@ class Main(Star):
         group_id = await self._require_group_id(event)
         if group_id is None:
             return
-        target_user_id = extract_gift_recipient(event)
+        target_user_id = extract_mentioned_user_id(event)
         if target_user_id is None:
             await event.send(event.plain_result('\u7528\u6cd5: /\u8d60\u9001 @\u5bf9\u65b9 100'))
             event.stop_event()
@@ -2817,7 +2772,9 @@ class Main(Star):
             'challenger_user_id': challenger_user_id,
             'challenger_label': challenger_label,
             'challenger_fighter_name': challenger['name'],
+            'challenger_fighter_id': challenger['id'],
             'defender_fighter_name': defender['name'],
+            'defender_fighter_id': defender['id'],
             'expires_at': time.monotonic() + CHALLENGE_TIMEOUT,
         }
         try:
@@ -2925,17 +2882,21 @@ class Main(Star):
         group_id = await self._require_group_id(event)
         if group_id is None:
             return
+        if group_id in self._battling_groups:
+            await self._send_text_safe(event, "当前已有战斗正在进行，请稍后再试。")
+            event.stop_event()
+            return
         challenge = self._consume_pending_challenge(group_id, defender_user_id)
         if challenge is None:
             await event.send(event.plain_result('\u5f53\u524d\u6ca1\u6709\u7b49\u5f85\u4f60\u56de\u5e94\u7684\u6311\u6218\u3002'))
             event.stop_event()
             return
-        attacker = self.repo.get_fighter_by_name(challenge['challenger_fighter_name'])
-        defender = self.repo.get_fighter_by_name(challenge['defender_fighter_name'])
-        if attacker is None or defender is None:
-            await event.send(event.plain_result('\u6311\u6218\u53cc\u65b9\u7684\u89d2\u8272\u4fe1\u606f\u4e0d\u5b8c\u6574\uff0c\u672c\u6b21\u6311\u6218\u5df2\u4f5c\u5e9f\u3002'))
+        fighters = self._invited_fighters(challenge, defender_user_id)
+        if fighters is None:
+            await self._send_text_safe(event, "挑战双方的角色信息已改变，本次挑战作废。")
             event.stop_event()
             return
+        attacker, defender = fighters
         opener = f'\u3010\u5bf9\u51b3\u5f00\u59cb\u3011{challenge["challenger_label"]} \u5411\u3010{defender["name"]}\u3011\u53d1\u8d77\u7684\u6311\u6218\u5df2\u88ab\u63a5\u53d7\u3002'
         await self._start_battle(
             event,
@@ -3036,6 +2997,8 @@ class Main(Star):
             return
         challenge_key = self._challenge_key(group_id, target_user_id)
         self.pending_team3_challenges[challenge_key] = {
+            'challenger_team_ids': self._team3_ids(challenger_team),
+            'defender_team_ids': self._team3_ids(defender_team),
             'group_id': group_id,
             'challenger_user_id': challenger_user_id,
             'challenger_label': challenger_label,
@@ -3066,6 +3029,10 @@ class Main(Star):
         group_id = await self._require_group_id(event)
         if group_id is None:
             return
+        if group_id in self._battling_groups:
+            await self._send_text_safe(event, "当前已有战斗正在进行，请稍后再试。")
+            event.stop_event()
+            return
         challenge = self._consume_pending_team3_challenge(group_id, defender_user_id)
         if challenge is None:
             await event.send(event.plain_result('当前没有等待你回应的 3v3 挑战。'))
@@ -3074,8 +3041,7 @@ class Main(Star):
         attacker_label = str(challenge['challenger_label'])
         defender_label = extract_user_label(event)
         try:
-            attacker_team = self._get_ready_team3_fighters(str(challenge['challenger_user_id']))
-            defender_team = self._get_ready_team3_fighters(defender_user_id)
+            attacker_team, defender_team = self._invited_teams(challenge, defender_user_id)
         except ValueError as exc:
             await event.send(event.plain_result(str(exc)))
             event.stop_event()
@@ -3144,7 +3110,7 @@ class Main(Star):
             await event.send(event.plain_result('【世界BOSS】当前群还没有正在进行的世界BOSS活动。'))
             event.stop_event()
             return
-        used_attempts = self.repo.get_group_boss_attempt_usage(activity['boss_id'], group_id, user_id, date.today().isoformat())
+        used_attempts = self.repo.get_group_boss_attempt_usage(activity['boss_id'], group_id, user_id, self.repo.game_day())
         remaining_attempts = max(0, WORLD_BOSS_DAILY_LIMIT - int(used_attempts))
         entries = self.repo.get_group_boss_rank(group_id, activity['boss_id'], limit=5)
         await self._send_world_boss_cards_safe(event, activity)
@@ -3267,7 +3233,7 @@ class Main(Star):
         await event.send(
             event.plain_result(
                 '【世界BOSS已关闭】本期世界BOSS未被击杀。'
-                '现在可使用 /bosssettle 发放未击杀版贡献奖励。'
+                f"现在可使用 /bosssettle {updated['boss_id']} 发放未击杀版贡献奖励。"
             )
         )
         event.stop_event()
@@ -3282,7 +3248,15 @@ class Main(Star):
         group_id = await self._require_group_id(event)
         if group_id is None:
             return
-        activity = self.repo.get_latest_group_boss(group_id)
+        parts = str(getattr(event, "message_str", "") or "").split()
+        if len(parts) > 1:
+            if len(parts) != 2 or not re.fullmatch(r"[1-9][0-9]{0,18}", parts[1]) or int(parts[1]) > 2**63 - 1:
+                await self._send_text_safe(event, "用法: /bosssettle [活动编号]")
+                event.stop_event()
+                return
+            activity = self.repo.get_group_boss_by_id(group_id, int(parts[1]))
+        else:
+            activity = self.repo.get_latest_group_boss(group_id)
         if activity is None:
             await event.send(event.plain_result('当前群还没有世界BOSS结算记录。'))
             event.stop_event()
@@ -3340,7 +3314,7 @@ class Main(Star):
         if len(parts) >= 3:
             day_key = parts[2].strip()
         try:
-            datetime.strptime(day_key, '%Y-%m-%d')
+            day_key = datetime.strptime(day_key, '%Y-%m-%d').date().isoformat()
         except ValueError:
             await event.send(event.plain_result('\u7528\u6cd5: /\u65e5\u699c\u7ed3\u7b97 [1v1|3v3|all] [YYYY-MM-DD]'))
             event.stop_event()
@@ -3351,7 +3325,7 @@ class Main(Star):
             try:
                 result = self.repo.settle_daily_leaderboard(group_id, board, day_key)
             except ValueError as exc:
-                lines.append(f'\u3010\u5468\u699c\u7ed3\u7b97\u3011{board}: {exc}')
+                lines.append(f'【日榜结算】{board}: {exc}')
                 continue
             lines.extend(self._format_daily_settlement_lines(result))
         if not lines:

@@ -8,7 +8,6 @@ import os
 import sqlite3
 import secrets
 import sys
-from datetime import date
 from io import BytesIO
 from tempfile import NamedTemporaryFile
 from hashlib import sha256
@@ -405,7 +404,7 @@ def _world_boss_payload(identity: WebIdentity) -> dict[str, Any]:
         activity["boss_id"],
         identity.group_id,
         identity.user_id,
-        date.today().isoformat(),
+        repo.game_day(),
     )
     base.update(
         rank=repo.get_group_boss_rank(identity.group_id, activity["boss_id"], limit=10),
@@ -504,7 +503,7 @@ def fighter_card(name: str, identity: WebIdentity = Depends(require_session)):
 @app.post("/api/signin")
 def signin(identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
     try:
-        result = repo.claim_daily_signin(identity.user_id, date.today().isoformat())
+        result = repo.claim_daily_signin(identity.user_id)
         return {"result": result, "state": _state_payload(identity)}
     except ValueError as exc:
         raise _api_error(exc)
