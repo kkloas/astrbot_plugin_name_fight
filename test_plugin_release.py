@@ -44,6 +44,8 @@ def load_bot_functions():
         "daily_settle_command",
         "weekly_settle_command",
         "_start_battle",
+        "_send_text_safe",
+        "_ranked_reward_message",
         "extract_group_id",
         "extract_user_id",
         "extract_first_image_ref",
@@ -263,7 +265,8 @@ class GifImportFallbackTests(unittest.IsolatedAsyncioTestCase):
             bot._battling_groups = set()
             bot._battle_tasks = set()
             bot._send_lines = AsyncMock()
-            bot._grant_ranked_battle_points = Mock(return_value=(20, 8, 20, 8, 0, 0))
+            bot._send_text_safe = BOT["_send_text_safe"].__get__(bot)
+            bot._ranked_reward_message = BOT["_ranked_reward_message"]
             result = {"winner": "A", "logs": ["A wins"]}
             bot.engine = SimpleNamespace(battle_with_events=Mock(return_value=result))
             bot._send_battle_animation_safe = BOT[
@@ -289,7 +292,8 @@ class GifImportFallbackTests(unittest.IsolatedAsyncioTestCase):
                 event, compact_battle_logs(result["logs"])
             )
             self.assertEqual(repo.get_group_leaderboard("g1")[0]["fighter_name"], "A")
-            bot._grant_ranked_battle_points.assert_called_once()
+            self.assertEqual(repo.get_user_points("u1"), 20)
+            self.assertEqual(repo.get_user_points("u2"), 8)
             self.assertIn("积分奖励", event.send.await_args_list[-1].args[0])
             self.assertEqual(bot._battling_groups, set())
             self.assertEqual(bot._battle_tasks, set())
