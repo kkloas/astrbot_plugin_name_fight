@@ -156,6 +156,19 @@ STATE_TEXT = {
 }
 
 
+def battle_winner_side(result: dict[str, Any], attacker: dict[str, Any], defender: dict[str, Any]) -> str | None:
+    """Prefer the engine's side even when the player and NPC share a display name."""
+    if "winner_side" in result["state"]:
+        return result["state"]["winner_side"]
+    # Older recorded duels and custom engines only have the winner's display name.
+    if attacker["name"] != defender["name"]:
+        if result["winner"] == attacker["name"]:
+            return "a"
+        if result["winner"] == defender["name"]:
+            return "b"
+    return None
+
+
 class CombatEngine:
     def __init__(self, max_ticks: int = 100, max_actions: int = 50, rng: Any = None) -> None:
         self.max_ticks = max_ticks
@@ -326,13 +339,14 @@ class CombatEngine:
                     winner_name = winner["name"]
                     if collect_replay:
                         replay_frames.append(self._replay_snapshot(actor_a, actor_b, actions, winner["name"], loser["name"], logs[-1:], "outcome"))
-                    return logs, winner_name, self._battle_state(actor_a, actor_b, actions, replay_frames, collect_replay)
+                    return logs, winner_name, self._battle_state(actor_a, actor_b, actions, replay_frames, collect_replay, winner)
                 if actions >= self.max_actions:
                     break
 
         hp_ratio_a = actor_a["hp"] / actor_a["max_hp"]
         hp_ratio_b = actor_b["hp"] / actor_b["max_hp"]
         if abs(hp_ratio_a - hp_ratio_b) < 0.01:
+            winner = None
             logs.append(self.rng.choice(DRAW_TEMPLATES))
         else:
             winner, loser = (actor_a, actor_b) if hp_ratio_a > hp_ratio_b else (actor_b, actor_a)
@@ -340,7 +354,7 @@ class CombatEngine:
             winner_name = winner["name"]
         if collect_replay:
             replay_frames.append(self._replay_snapshot(actor_a, actor_b, actions, winner_name, None, logs[-1:], "outcome"))
-        return logs, winner_name, self._battle_state(actor_a, actor_b, actions, replay_frames, collect_replay)
+        return logs, winner_name, self._battle_state(actor_a, actor_b, actions, replay_frames, collect_replay, winner)
 
     def _battle_state(
         self,
@@ -349,8 +363,10 @@ class CombatEngine:
         actions: int,
         replay_frames: list[dict[str, Any]],
         collect_replay: bool,
+        winner: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         state: dict[str, Any] = {
+            "winner_side": "a" if winner is actor_a else "b" if winner is actor_b else None,
             "fighter_a_hp": int(actor_a["hp"]),
             "fighter_b_hp": int(actor_b["hp"]),
             "fighter_a_max_hp": int(actor_a["max_hp"]),
