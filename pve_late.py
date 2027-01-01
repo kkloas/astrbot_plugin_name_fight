@@ -4,6 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from engine import battle_winner_side
 from pve_switch import SwitchDecisions
 
 
@@ -102,10 +103,11 @@ class LatePveBattle:
             actions = int(result["state"].get("actions", 1))
             total_actions += actions
             boundary = enemy["hp"] <= floor or bool(result["state"].get("phase_boundary"))
-            if result["winner"] == attacker["name"]:
+            winner_side = battle_winner_side(result, attacker, defender)
+            if winner_side == "a":
                 enemy["hp"] = 0
                 boundary = True
-            elif result["winner"] == defender["name"]:
+            elif winner_side == "b":
                 player["hp"] = 0
             elif not boundary:
                 player["hp"] = 0
