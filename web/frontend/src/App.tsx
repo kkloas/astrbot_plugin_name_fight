@@ -54,6 +54,7 @@ function EntryDetails({ entry, label }: { entry: Entry; label?: string }) {
 }
 
 type Fighter = {
+  id?: number;
   name: string;
   slotIndex?: number;
   isActive: boolean;
@@ -85,6 +86,7 @@ type Item = {
 };
 
 type PendingChoice = {
+  offer_id: string;
   fighter_name: string;
   category: string;
   target_label: string;
@@ -108,7 +110,7 @@ type GameState = {
   wallet: { points: number; last_signin_date: string };
   items: Item[];
   pendingChoice: PendingChoice | null;
-  pendingSummon: Fighter | null;
+  pendingSummon: (Fighter & { previewId: string }) | null;
   shop: Item[];
   leaderboard: LeaderboardEntry[];
   worldBoss: any;
@@ -216,9 +218,16 @@ export function App() {
   const [replaceMode, setReplaceMode] = useState(false);
   const [notice, setNotice] = useState('');
   const [choiceOpen, setChoiceOpen] = useState(false);
-  const [abandonChoiceConfirm, setAbandonChoiceConfirm] = useState(false);
+  const [abandonOffer, setAbandonOffer] = useState<string | null>(null);
+  const pendingChoice = game?.pendingChoice;
   const [summonOpen, setSummonOpen] = useState(false);
-  const [summonReplaceSlot, setSummonReplaceSlot] = useState<number | null>(null);
+  const [summonRename, setSummonRename] = useState('');
+  const [summonTarget, setSummonTarget] = useState<{ slot: number; id: number } | null>(null);
+  const summonPreviewId = game?.pendingSummon?.previewId;
+  const summonReplaceSlot = summonTarget && game?.fighters.some(f =>
+    f.slotIndex === summonTarget.slot && f.id === summonTarget.id
+  ) ? summonTarget.slot : null;
+  useEffect(() => setSummonTarget(null), [summonPreviewId]);
   const summonActionLock = useRef(false);
   const [summonBusy, setSummonBusy] = useState(false);
   const [itemUse, setItemUse] = useState<{ itemId: string; fighterName: string } | null>(null);
@@ -232,7 +241,11 @@ export function App() {
       setSelectedName('');
       setEditing('');
       setChoiceOpen(false);
+      setAbandonOffer(null);
       setSummonOpen(false);
+      setSummonRename('');
+      setSummonTarget(null);
+      summonActionLock.current = false;
       setItemUse(null);
     }
     window.addEventListener('nfight-session-expired', expireSession);
@@ -298,7 +311,10 @@ export function App() {
       () =>
         api('/api/fighters', {
           method: 'POST',
-          body: JSON.stringify({ name: newName.trim(), replaceSlot: slot }),
+          body: JSON.stringify({
+            name: newName.trim(), replaceSlot: slot,
+            replaceFighterId: slot ? game?.fighters.find(f => f.slotIndex === slot)?.id : undefined,
+          }),
         }),
       slot ? '旧命格已替换' : '角色已入江湖',
     );
@@ -339,9 +355,32 @@ export function App() {
     if (result) {
       setItemUse(null);
       if (itemId === 'martial_token_choice') { choiceActionLock.current = false; setChoiceOpen(true); }
-      if (itemId === 'special_summon_token') { summonActionLock.current = false; setSummonOpen(true); }
+      if (itemId === 'special_summon_token') { summonActionLock.current = false; setSummonRename(''); setSummonOpen(true); }
     }
     return !!result;
+  }
+
+  async function finishChoice(offer: PendingChoice, option?: Entry) {
+    if (choiceActionLock.current) return;
+    choiceActionLock.current = true;
+    setChoiceBusy(true);
+    try {
+      const result = await mutate(() => option
+        ? api(`/api/fighters/${encodeURIComponent(offer.fighter_name)}/choices/apply`, {
+            method: 'POST',
+            body: JSON.stringify({ offerId: offer.offer_id, category: offer.category, choiceId: option.id }),
+          })
+        : api('/api/fighters/choices/abandon', {
+            method: 'POST', body: JSON.stringify({ offerId: offer.offer_id }),
+          }),
+        option ? `已选择 ${option.name}` : '已放弃候选',
+      );
+      if (result) setChoiceOpen(false);
+    } finally {
+      choiceActionLock.current = false;
+      setChoiceBusy(false);
+      setAbandonOffer(null);
+    }
   }
 
   async function logout() {
@@ -357,6 +396,7 @@ export function App() {
     return <div className="loading"><p>{notice || '正在铺开江湖卷轴...'}</p><button onClick={() => refresh().catch((error) => setNotice(String(error)))}>重新连接</button></div>;
   }
 
+  const hasSummonToken = game.items.some(item => item.item_id === 'special_summon_token' && (item.quantity ?? 0) > 0);
   return (
     <>
     <div data-screen={view} className={`app-shell${view === 'pve' || view==='leaderboard' || view==='showcase' || view==='boss' ? ' battle-page' : ''}`}>
@@ -499,83 +539,116 @@ export function App() {
             {notice && <p className="item-feedback" role="alert">{notice}</p>}
             <HeroCard fighter={game.pendingSummon} />
             <p>武功 {game.pendingSummon.martialArt.name} / 内功 {game.pendingSummon.neigong.name} / 轻功 {game.pendingSummon.qinggong.name}</p>
-            <p className="item-effect">确认后消耗 1 枚特殊召唤令, 新角色自动设为出战。关闭后预览会保留, 刷新可继续确认, 确认前不能重抽。</p>
-            {game.fighters.length >= game.session.maxFighters && <>
-              <label>选择要替换的角色
-                <select value={summonReplaceSlot || ''} onChange={(event) => setSummonReplaceSlot(Number(event.target.value) || null)}>
-                  <option value="">请选择角色栏位</option>
-                  {game.fighters.map((fighter) => <option key={fighter.name} value={fighter.slotIndex}>{fighter.slotIndex}. {fighter.name} - {fighter.starRating.toFixed(1)} 星</option>)}
-                </select>
-              </label>
-              {summonReplaceSlot && <p className="item-warning">确认后将永久删除 {game.fighters.find((fighter) => fighter.slotIndex === summonReplaceSlot)?.name} 及其战绩。</p>}
-            </>}
+            {hasSummonToken ? <>
+              <p className="item-effect">已预留 1 枚特殊召唤令，确认后扣除并将新角色设为出战。关闭后保留预览，确认前不能重抽。</p>
+              <details>
+                <summary>名字被占用？保留属性重新取名</summary>
+                <label>新角色名
+                  <input maxLength={32} value={summonRename} disabled={summonBusy}
+                    onChange={event => setSummonRename(event.target.value)} />
+                </label>
+                <button disabled={summonBusy || !summonRename.trim()} onClick={async () => {
+                  if (summonActionLock.current) return;
+                  summonActionLock.current = true;
+                  setSummonBusy(true);
+                  try {
+                    const result = await mutate(() => api('/api/summon/preview', {
+                      method: 'POST', body: JSON.stringify({ name: summonRename.trim(), previewId: summonPreviewId }),
+                    }), '已更新角色名，原召唤属性已保留');
+                    if (result) setSummonRename('');
+                  } finally {
+                    summonActionLock.current = false;
+                    setSummonBusy(false);
+                  }
+                }}>更换被占用的名字</button>
+              </details>
+              {game.fighters.length >= game.session.maxFighters && <>
+                <label>选择要替换的角色
+                  <select value={summonReplaceSlot || ''} disabled={summonBusy} onChange={(event) => {
+                    const slot = Number(event.target.value);
+                    const id = game.fighters.find(f => f.slotIndex === slot)?.id;
+                    setSummonTarget(id == null ? null : { slot, id });
+                  }}>
+                    <option value="">请选择角色栏位</option>
+                    {game.fighters.map((fighter) => <option key={fighter.name} value={fighter.slotIndex}>{fighter.slotIndex}. {fighter.name} - {fighter.starRating.toFixed(1)} 星</option>)}
+                  </select>
+                </label>
+                {summonReplaceSlot && <p className="item-warning">确认后将永久删除 {game.fighters.find((fighter) => fighter.slotIndex === summonReplaceSlot)?.name} 及其战绩。</p>}
+              </>}
+            </> : <p className="item-warning">旧预览缺少召唤令。可关闭预览，补齐 1 枚后刷新继续确认。也可放弃本次预览，解除联动存档限制。放弃后无法找回此候选。</p>}
             <div className="item-modal-actions">
-              <button disabled={summonBusy || (game.fighters.length >= game.session.maxFighters && !summonReplaceSlot)} onClick={async () => {
+              <button disabled={summonBusy || (hasSummonToken && game.fighters.length >= game.session.maxFighters && !summonReplaceSlot)} onClick={async () => {
                 if (summonActionLock.current) return;
+                if (!hasSummonToken && !window.confirm('确定放弃此候选？放弃后无法恢复。')) return;
                 summonActionLock.current = true;
                 setSummonBusy(true);
-                const result: any = await mutate(() => api('/api/summon/confirm', {
-                  method: 'POST', body: JSON.stringify({ replaceSlot: game.fighters.length >= game.session.maxFighters ? summonReplaceSlot : null }),
-                }), '特殊召唤已完成');
-                if (result) {
-                  setSelectedName(result.fighter.name);
+                try {
+                  const result = hasSummonToken
+                    ? await mutate(() => api('/api/summon/confirm', {
+                        method: 'POST', body: JSON.stringify({
+                          previewId: summonPreviewId,
+                          replaceSlot: game.fighters.length >= game.session.maxFighters ? summonReplaceSlot : null,
+                          replaceFighterId: summonReplaceSlot ? summonTarget?.id : undefined,
+                        }),
+                      }), '特殊召唤已完成')
+                    : await mutate(() => api('/api/summon/dismiss-unfunded', {
+                        method: 'POST', body: JSON.stringify({ previewId: summonPreviewId }),
+                      }), '已放弃缺少召唤令的旧预览');
+                  if (!result) return;
+                  if (hasSummonToken) {
+                    setSelectedName(result.fighter.name);
+                    setView('fighters');
+                  }
                   setSummonOpen(false);
-                  setSummonReplaceSlot(null);
-                  setView('fighters');
-                } else summonActionLock.current = false;
-                setSummonBusy(false);
-              }}>{summonBusy ? '确认中...' : '确认召唤'}</button>
+                  setSummonRename('');
+                  setSummonTarget(null);
+                } finally {
+                  summonActionLock.current = false;
+                  setSummonBusy(false);
+                }
+              }}>{summonBusy ? '处理中...' : hasSummonToken ? '确认召唤' : '放弃旧预览'}</button>
               <button disabled={summonBusy} onClick={() => setSummonOpen(false)}>关闭预览, 保留结果</button>
+              <button disabled={summonBusy} onClick={() => {
+                setSummonTarget(null);
+                setSummonRename('');
+                setNotice('');
+                refresh().catch(error => setNotice(String(error)));
+              }}>刷新预览</button>
             </div>
           </div>
         </div>
       )}
-      {choiceOpen && game.pendingChoice && (
-        <div className="item-modal-backdrop" role="presentation">
+      {choiceOpen && pendingChoice && (
+        <div key={pendingChoice.offer_id} className="item-modal-backdrop" role="presentation">
           <div className="item-modal" role="dialog" aria-modal="true" aria-label="天机候选">
             <h2>天机候选</h2>
             {notice && <p className="item-feedback" role="alert">{notice}</p>}
-            <p>{game.pendingChoice.fighter_name} 的{game.pendingChoice.target_label}</p>
-            <details className="entry-disclosure"><summary>查看当前功法：{game.pendingChoice.old_entry.name}</summary><EntryDetails entry={game.pendingChoice.old_entry} /></details>
+            <p>{pendingChoice.fighter_name} 的{pendingChoice.target_label}</p>
+            <details className="entry-disclosure"><summary>查看当前功法：{pendingChoice.old_entry.name}</summary><EntryDetails entry={pendingChoice.old_entry} /></details>
             <div className="choice-options">
-              {game.pendingChoice.options.map((option) => (
+              {pendingChoice.options.map((option) => (
                 <div className="choice-option" key={option.id}>
                 <details className="entry-disclosure" open><summary>{option.name}</summary><EntryDetails entry={option} /></details>
-                <button disabled={choiceBusy} onClick={async () => {
-                  if (choiceActionLock.current) return;
-                  choiceActionLock.current = true;
-                  setChoiceBusy(true);
-                  const result = await mutate(() => api(
-                    `/api/fighters/${encodeURIComponent(game.pendingChoice!.fighter_name)}/choices/apply`,
-                    { method: 'POST', body: JSON.stringify({ category: game.pendingChoice!.category, choiceId: option.id }) },
-                  ), `已选择 ${option.name}`);
-                  if (result) setChoiceOpen(false);
-                  else choiceActionLock.current = false;
-                  setChoiceBusy(false);
-                }}>
+                <button disabled={choiceBusy} onClick={() => finishChoice(pendingChoice, option)}>
                   选择 {option.name}
                 </button>
                 </div>
               ))}
             </div>
-            {abandonChoiceConfirm ? (
+            {abandonOffer === pendingChoice.offer_id ? (
               <div className="item-modal-actions">
                 <span>放弃后残卷不退还</span>
-                <button disabled={choiceBusy} onClick={async () => {
-                  if (choiceActionLock.current) return;
-                  choiceActionLock.current = true;
-                  setChoiceBusy(true);
-                  const result = await mutate(() => api('/api/fighters/choices/abandon', { method: 'POST' }), '已放弃候选');
-                  if (result) { setChoiceOpen(false); setAbandonChoiceConfirm(false); }
-                  else choiceActionLock.current = false;
-                  setChoiceBusy(false);
-                }}>确认放弃</button>
-                <button onClick={() => setAbandonChoiceConfirm(false)}>返回</button>
+                <button disabled={choiceBusy} onClick={() => finishChoice(pendingChoice)}>确认放弃</button>
+                <button disabled={choiceBusy} onClick={() => setAbandonOffer(null)}>返回</button>
               </div>
             ) : (
               <div className="item-modal-actions">
-                <button onClick={() => setChoiceOpen(false)}>稍后选择</button>
-                <button onClick={() => setAbandonChoiceConfirm(true)}>放弃候选</button>
+                <button disabled={choiceBusy} onClick={() => setChoiceOpen(false)}>稍后选择</button>
+                <button disabled={choiceBusy} onClick={() => setAbandonOffer(pendingChoice.offer_id)}>放弃候选</button>
+                <button disabled={choiceBusy} onClick={() => {
+                  setNotice('');
+                  refresh().catch(error => setNotice(String(error)));
+                }}>刷新候选</button>
               </div>
             )}
           </div>

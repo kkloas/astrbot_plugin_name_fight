@@ -26,6 +26,7 @@ from database import (  # noqa: E402
     MAX_FIGHTERS_PER_USER,
     STAR_EXP_REQUIREMENTS,
     FighterRepository,
+    StalePreviewError,
 )
 from engine import CombatEngine  # noqa: E402
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -182,6 +183,7 @@ def health():
 class CreateFighterRequest(BaseModel):
     name: str = Field(min_length=1, max_length=32)
     replaceSlot: int | None = None
+    replaceFighterId: int | None = None
 
 
 class ActiveFighterRequest(BaseModel):
@@ -207,17 +209,27 @@ class RerollRequest(BaseModel):
     itemId: str = "martial_token_basic"
 
 
-class ChoiceRequest(BaseModel):
+class ChoiceVersion(BaseModel):
+    offerId: str = ""
+
+
+class ChoiceRequest(ChoiceVersion):
     category: str = "martial_art"
     choiceId: str
 
 
 class SummonPreviewRequest(BaseModel):
     name: str = Field(min_length=1, max_length=32)
+    previewId: str | None = None
 
 
-class SummonConfirmRequest(BaseModel):
+class SummonVersion(BaseModel):
+    previewId: str = ""
+
+
+class SummonConfirmRequest(SummonVersion):
     replaceSlot: int | None = None
+    replaceFighterId: int | None = None
 
 
 class DuelRequest(BaseModel):
@@ -309,6 +321,8 @@ def _fighter_payload(fighter: dict[str, Any] | None) -> dict[str, Any] | None:
     )
     return {
         "name": fighter["name"],
+        "id": fighter.get("id"),
+        "previewId": fighter.get("preview_id"),
         "slotIndex": fighter.get("slot_index"),
         "isActive": bool(fighter.get("is_active")),
         "starRating": float(fighter.get("star_rating", 3.0)),
@@ -323,7 +337,7 @@ def _fighter_payload(fighter: dict[str, Any] | None) -> dict[str, Any] | None:
         "neigong": _entry_payload(fighter["neigong"]),
         "qinggong": _entry_payload(fighter["qinggong"]),
         "avatarPath": avatar_url,
-        "cardUrl": f"/api/fighters/{quote(fighter['name'], safe='')}/card",
+        "cardUrl": f"/api/fighters/{quote(fighter['name'], safe='')}/card" if fighter.get("id") is not None else None,
     }
 
 
@@ -444,7 +458,7 @@ def _public_boss_replay(result, identity):
 
 
 def _api_error(exc: Exception) -> HTTPException:
-    return HTTPException(status_code=400, detail=str(exc))
+    return HTTPException(status_code=409 if isinstance(exc, StalePreviewError) else 400, detail=str(exc))
 
 
 @app.get("/api/session/bootstrap")
@@ -464,12 +478,16 @@ def create_fighter(payload: CreateFighterRequest, identity: WebIdentity = Depend
         raise HTTPException(status_code=400, detail="角色名不能为空")
     try:
         if payload.replaceSlot is not None:
-            old_name, fighter = repo.replace_fighter_for_user(identity.user_id, payload.replaceSlot, fighter_name=name)
+            if payload.replaceFighterId is None:
+                raise StalePreviewError("角色列表需要更新，请刷新后重新确认。")
+            old_name, fighter = repo.replace_fighter_for_user(
+                identity.user_id, payload.replaceSlot, fighter_name=name, expected_fighter_id=payload.replaceFighterId,
+            )
             return {"fighter": _fighter_payload(fighter), "replaced": old_name, "state": _state_payload(identity)}
         fighter = repo.create_fighter_for_user(identity.user_id, name)
         return {"fighter": _fighter_payload(fighter), "state": _state_payload(identity)}
     except ValueError as exc:
-        status = 409 if "最多" in str(exc) else 400
+        status = 409 if "最多" in str(exc) or isinstance(exc, StalePreviewError) else 400
         raise HTTPException(status_code=status, detail=str(exc))
 
 
@@ -482,7 +500,7 @@ def set_active_fighter(payload: ActiveFighterRequest, identity: WebIdentity = De
         raise _api_error(exc)
 
 
-@app.get("/api/fighters/{name}/card")
+@app.get("/api/fighters/{name:path}/card")
 def fighter_card(name: str, identity: WebIdentity = Depends(require_session)):
     fighter = repo.get_user_fighter_by_name(identity.user_id, name)
     if fighter is None:
@@ -536,8 +554,17 @@ def buy_item(payload: BuyItemRequest, identity: WebIdentity = Depends(require_se
 @app.post("/api/summon/preview")
 def create_summon_preview(payload: SummonPreviewRequest, identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
     try:
-        fighter = repo.create_web_summon_preview(identity.user_id, payload.name)
+        fighter = repo.create_web_summon_preview(identity.user_id, payload.name, preview_id=payload.previewId)
         return {"fighter": _fighter_payload(fighter), "state": _state_payload(identity)}
+    except ValueError as exc:
+        raise _api_error(exc)
+
+
+@app.post("/api/summon/dismiss-unfunded")
+def dismiss_unfunded_summon(payload: SummonVersion, identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
+    try:
+        repo.dismiss_unfunded_web_summon(identity.user_id, preview_id=payload.previewId)
+        return {"state": _state_payload(identity)}
     except ValueError as exc:
         raise _api_error(exc)
 
@@ -545,7 +572,9 @@ def create_summon_preview(payload: SummonPreviewRequest, identity: WebIdentity =
 @app.post("/api/summon/confirm")
 def confirm_summon(payload: SummonConfirmRequest, identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
     try:
-        replaced, fighter = repo.commit_web_summon_preview(identity.user_id, payload.replaceSlot)
+        replaced, fighter = repo.commit_web_summon_preview(
+            identity.user_id, payload.replaceSlot, preview_id=payload.previewId, expected_fighter_id=payload.replaceFighterId,
+        )
         return {"fighter": _fighter_payload(fighter), "replaced": replaced, "state": _state_payload(identity)}
     except ValueError as exc:
         raise _api_error(exc)
@@ -565,7 +594,7 @@ def use_item(payload: UseItemRequest, identity: WebIdentity = Depends(require_se
         raise _api_error(exc)
 
 
-@app.post("/api/fighters/{name}/feed")
+@app.post("/api/fighters/{name:path}/feed")
 def feed_fighter(name: str, payload: FeedRequest, identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
     try:
         result = repo.feed_fighter_star_exp(identity.user_id, name, payload.itemId, payload.quantity)
@@ -574,7 +603,7 @@ def feed_fighter(name: str, payload: FeedRequest, identity: WebIdentity = Depend
         raise _api_error(exc)
 
 
-@app.post("/api/fighters/{name}/breakthrough")
+@app.post("/api/fighters/{name:path}/breakthrough")
 def breakthrough_fighter(name: str, identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
     try:
         result = repo.breakthrough_fighter(identity.user_id, name)
@@ -583,7 +612,7 @@ def breakthrough_fighter(name: str, identity: WebIdentity = Depends(require_sess
         raise _api_error(exc)
 
 
-@app.post("/api/fighters/{name}/reroll")
+@app.post("/api/fighters/{name:path}/reroll")
 def reroll_fighter(name: str, payload: RerollRequest, identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
     try:
         if payload.itemId == "martial_token_basic" and payload.category != "martial_art":
@@ -596,7 +625,7 @@ def reroll_fighter(name: str, payload: RerollRequest, identity: WebIdentity = De
         raise _api_error(exc)
 
 
-@app.post("/api/fighters/{name}/choices")
+@app.post("/api/fighters/{name:path}/choices")
 def create_choice_options(name: str, payload: RerollRequest, identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
     try:
         if payload.itemId != "martial_token_choice":
@@ -607,19 +636,21 @@ def create_choice_options(name: str, payload: RerollRequest, identity: WebIdenti
         raise _api_error(exc)
 
 
-@app.post("/api/fighters/{name}/choices/apply")
+@app.post("/api/fighters/{name:path}/choices/apply")
 def apply_choice(name: str, payload: ChoiceRequest, identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
     try:
-        result = repo.apply_web_loadout_choice(identity.user_id, name, payload.category, payload.choiceId)
+        result = repo.apply_web_loadout_choice(
+            identity.user_id, name, payload.category, payload.choiceId, offer_id=payload.offerId,
+        )
         return {"result": result, "state": _state_payload(identity)}
     except ValueError as exc:
         raise _api_error(exc)
 
 
 @app.post("/api/fighters/choices/abandon")
-def abandon_choice(identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
+def abandon_choice(payload: ChoiceVersion | None = None, identity: WebIdentity = Depends(require_session)) -> dict[str, Any]:
     try:
-        repo.abandon_web_loadout_choice(identity.user_id)
+        repo.abandon_web_loadout_choice(identity.user_id, offer_id=payload.offerId if payload else "")
         return {"state": _state_payload(identity)}
     except ValueError as exc:
         raise _api_error(exc)
@@ -633,7 +664,7 @@ def duel(payload: DuelRequest, identity: WebIdentity = Depends(require_session))
     if payload.defenderName:
         defender = repo.get_fighter_by_name(payload.defenderName)
     else:
-        defender = repo.generate_preview_fighter(f"试炼影身-{attacker['name']}")
+        defender = repo.generate_training_shadow(attacker["name"])
     if defender is None:
         raise HTTPException(status_code=404, detail="未找到对手")
     result = engine.battle_with_events(attacker, defender)
@@ -865,7 +896,7 @@ def _save_avatar(user_id: str, name: str, data: bytes | None) -> dict[str, Any]:
         return {"fighter": _fighter_payload(updated)}
 
 
-@app.put("/api/fighters/{name}/avatar")
+@app.put("/api/fighters/{name:path}/avatar")
 async def upload_avatar(name: str, request: Request, identity: WebIdentity = Depends(require_session)):
     if request.headers.get("content-type", "").split(";")[0].lower() not in {"image/jpeg", "image/png", "image/webp"}:
         raise HTTPException(status_code=415, detail="仅支持 JPG、PNG、WebP")
@@ -877,12 +908,12 @@ async def upload_avatar(name: str, request: Request, identity: WebIdentity = Dep
     return await run_in_threadpool(_save_avatar, identity.user_id, name, bytes(content))
 
 
-@app.delete("/api/fighters/{name}/avatar")
+@app.delete("/api/fighters/{name:path}/avatar")
 def reset_avatar(name: str, identity: WebIdentity = Depends(require_session)):
     return _save_avatar(identity.user_id, name, None)
 
 
-@app.get("/api/fighters/{name}/avatar")
+@app.get("/api/fighters/{name:path}/avatar")
 def fighter_avatar(name: str, identity: WebIdentity = Depends(require_session)):
     fighter = repo.get_user_fighter_by_name(identity.user_id, name)
     path = _avatar_file(fighter) if fighter else None

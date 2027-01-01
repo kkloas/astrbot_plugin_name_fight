@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 import time
 
-from database import FighterRepository, MAX_FIGHTERS_PER_USER
+from database import FighterRepository, MAX_FIGHTERS_PER_USER, StalePreviewError
 from engine import CombatEngine
 from text_resources import (
     HELP_LINES,
@@ -231,6 +231,7 @@ def main() -> None:
                     continue
                 pending_creations[current_user] = {
                     'fighter': fighter,
+                    'slots': {f["slot_index"]: f["id"] for f in roster},
                     'expires_at': time.monotonic() + PENDING_CREATE_TIMEOUT,
                 }
                 print(join_lines(fighter_summary_lines(fighter, True) + [pending_replace_message(new_name, roster, int(PENDING_CREATE_TIMEOUT))]))
@@ -245,7 +246,7 @@ def main() -> None:
             if not require_login(current_user):
                 continue
             part = raw.split(maxsplit=1)[1].strip()
-            if not part.isdigit():
+            if len(part) != 1 or not part.isdecimal() or not 1 <= int(part) <= MAX_FIGHTERS_PER_USER:
                 print('用法: /choose 序号')
                 continue
             pending = pending_creations.get(current_user)
@@ -255,12 +256,21 @@ def main() -> None:
                 continue
             slot_index = int(part)
             try:
-                old_name, fighter = repo.replace_fighter_for_user(current_user, slot_index, prepared_fighter=pending['fighter'])
+                old_name, fighter = repo.replace_fighter_for_user(
+                    current_user, slot_index, prepared_fighter=pending['fighter'],
+                    expected_fighter_id=pending['slots'].get(slot_index, -1),
+                )
                 pending_creations.pop(current_user, None)
                 print(join_lines([
                     f'【角色更替】已由【{fighter["name"]}】顶替【{old_name}】入列，并自动设为当前出战角色。',
                     *fighter_summary_lines(fighter, False),
                 ]))
+            except StalePreviewError:
+                roster = repo.get_user_fighters(current_user)
+                pending['slots'] = {f["slot_index"]: f["id"] for f in roster}
+                pending['expires_at'] = time.monotonic() + PENDING_CREATE_TIMEOUT
+                print("该栏位的角色已变化，未替换任何角色。请核对最新列表后重新选择。")
+                print(pending_replace_message(pending['fighter']['name'], roster, int(PENDING_CREATE_TIMEOUT)))
             except ValueError as exc:
                 print(str(exc))
             continue
