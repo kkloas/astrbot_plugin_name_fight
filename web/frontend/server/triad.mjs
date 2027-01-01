@@ -81,6 +81,7 @@ export function createTriad(db,clock=Date.now){
    const a=team(heroes,q)
    const other=opponent(p,q.ticket)
    // A team keeps its ticket across changes. Charge only for the lineup the player confirmed.
+   check(q.targetCards!==undefined,'三侠论剑已更新，请刷新网页后重新确认对手',409)
    check(Array.isArray(q.targetCards)&&other.cards===JSON.stringify(q.targetCards),
      '对方阵容已变更，请刷新后重新确认',409)
    check(used(p.id,day)<daily,'今日三侠挑战次数已用完')

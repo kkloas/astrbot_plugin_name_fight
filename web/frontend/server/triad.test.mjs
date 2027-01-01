@@ -101,6 +101,7 @@ test('a stable team ticket cannot settle a different lineup or charge for a stal
  assert.equal(current.ticket,ticket)
  const before=send({op:'lobby'})
  const fight={op:'fight',ticket,...team(a),request:'confirmation-1'}
+ assert.throws(()=>send(fight),e=>e.status===409&&/刷新网页/.test(e.message))
  for(const targetCards of [undefined,seen.cards,current.cards.slice(1)]){
    assert.throws(()=>send({...fight,targetCards}),e=>e.status===409&&/重新确认/.test(e.message))
  }
