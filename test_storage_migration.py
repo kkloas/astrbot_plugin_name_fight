@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
@@ -33,7 +34,7 @@ class StorageMigrationTests(unittest.TestCase):
         patch("database._legacy_db_paths", return_value=[self.old]).start()
 
     def test_backup_preserves_wal_wallet_inventory_and_avatar_on_repeat_start(self):
-        with sqlite3.connect(self.old) as writer:
+        with closing(sqlite3.connect(self.old)) as writer:
             writer.execute("PRAGMA journal_mode=WAL")
             writer.execute("PRAGMA wal_autocheckpoint=0")
             writer.execute("UPDATE user_wallets SET points = 1234 WHERE user_id = 'u1'")
